@@ -29,3 +29,24 @@ API 前綴為 /api，/analyze、/decision、/jira、/preview、/review、/reconc
 - test_jira.py 驗證五條分支、重試與版本唯一性。test_contracts.py 驗證 HTTP 契約、舊 revision、遠端已成功但本地失敗的恢復。
 - test_auth.py 檢查角色及正式模式登入限制。test_evaluation.py 僅用合成資料驗證評估匯入，不作為人工評分。
 - 真實雲端讀寫、企業身分、語義正確性、使用者滿意度與營收影響無結果。
+
+## Sprint 7–8 交付追蹤
+
+R7、R8 對應 [PRD](01_Product_Requirements_Document.md)。故事及驗收分見 [03](03_User_Stories.md) 與 [04](04_Acceptance_Criteria.md)。/delivery 與 /sync 接在 /requirements/{rid} 後。交付分頁、清單側欄和角色隔離為 [Playwright 新增的三組](../frontend/e2e/delivery.spec.ts)，其餘對應 [pytest](../backend/tests/test_delivery.py) 及 [Vitest](../frontend/src/delivery.test.ts)。每項結果限本機測試。
+
+|需求|故事|功能需求|API|驗收|測試案例及依據|結果|
+|---|---|---|---|---|---|---|
+|R7|US-021|FR-021 只讀取已連結工單|GET /delivery|AC-021|TC-021 · 交付分頁、test_read_fields_rbac_and_tenant|本機通過|
+|R7|US-022|FR-022 分離開發、審核與驗收|POST /sync|AC-022|TC-022 · 交付分頁、test_stages_and_versions|本機通過|
+|R7|US-023|FR-023 去重並阻擋舊狀態覆寫|POST /jira/webhook、/sync|AC-023|TC-023 · 交付分頁、test_scenario_events|本機通過|
+|R8|US-024|FR-024 保留審核操作並提供五分頁|GET /requirements/{rid}、/versions/{number}|AC-024|TC-024 · 交付分頁|本機通過|
+|R8|US-025|FR-025 合併需求稽核和工單歷史|GET /requirements/{rid}、/delivery|AC-025|TC-025 · 交付分頁、delivery.test.ts|本機通過|
+|R8|US-026|FR-026 清單搜尋與快速篩選|GET /requirements|AC-026|TC-026 · 清單側欄、test_stages_and_versions|本機通過|
+|R8|US-027|FR-027 快速同步、側欄與進度對帳|POST /sync|AC-027|TC-027 · 清單側欄、交付分頁|本機通過|
+|R8|US-028|FR-028 保存雙語欄位與響應式側欄|GET /requirements、/delivery|AC-028|TC-028 · 清單側欄、delivery.test.ts|本機通過|
+|R8|US-029|FR-029 依會員驗證讀取和操作|GET /delivery、POST /sync|AC-029|TC-029 · 角色隔離、test_read_fields_rbac_and_tenant、test_disable_jira_preserves_history|本機通過|
+|R7|US-030|FR-030 HMAC、事件大小及組織驗證|POST /jira/webhook|AC-030|TC-030 · test_signed_events_and_replay|本機通過|
+|R7|US-031|FR-031 排程、退避、限流和手動對帳|GET /delivery、POST /sync|AC-031|TC-031 · test_worker_lifespan、test_failure_retry_rate_limit_and_scheduler|本機通過|
+|R7|US-032|FR-032 驗證專案、欄位及 Webhook 回讀|GET /delivery、POST /jira/webhook|AC-032|TC-032 · test_live_contract_and_rate、test_webhook_live_queues_then_reads|本機攔截通過，沙箱待驗證|
+|R7|US-033|FR-033 依版本選擇與每工單排序|GET /delivery?issue_id、/requirements|AC-033|TC-033 · test_delivery_versions_and_clock_rollback|本機通過|
+|R8|US-034|FR-034 以集合查詢取得快照|GET /requirements|AC-034|TC-034 · test_list_query_count|本機通過|

@@ -4,10 +4,11 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 
-from . import auth, jira, requests, workflow
+from . import auth, delivery, jira, jira_events, requests, workflow
 from .db import engine
+from .sync import lifespan
 
-app = FastAPI(title="SpecFlow AI", version="0.1.0")
+app = FastAPI(title="SpecFlow AI", version="0.2.0", lifespan=lifespan)
 app.include_router(auth.router, prefix="/api")
 
 
@@ -37,3 +38,5 @@ app.include_router(requests.router, prefix="/api")
 app.include_router(workflow.router, prefix="/api")
 
 app.include_router(jira.router, prefix="/api")
+app.include_router(delivery.router, prefix="/api")
+app.include_router(jira_events.router, prefix="/api")

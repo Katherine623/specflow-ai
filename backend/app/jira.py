@@ -1,4 +1,3 @@
-import re
 from datetime import timedelta
 from typing import Literal
 from uuid import UUID
@@ -7,16 +6,11 @@ import httpx
 from fastapi import APIRouter, HTTPException
 
 from .auth import DB, Editor, check, log
-from .db import Integration, Issue, Org, env, now
+from .db import Integration, Issue, Org, now
+from .jira_client import PRIORITY, client, target
 from .requests import Rev, current, find, info, modes, scoped
 
 router = APIRouter()
-PRIORITY = {
-    "Must Have": "High",
-    "Should Have": "Medium",
-    "Could Have": "Low",
-    "Won't Have This Release": "Lowest",
-}
 
 
 class Create(Rev):
@@ -26,26 +20,6 @@ class Create(Rev):
 
 class Reconcile(Rev):
     verified_absent: bool = False
-
-
-def target(settings):
-    base = env("JIRA_BASE_URL", "").rstrip("/") if settings["jira"] == "Live" else "mock://local"
-    key = settings["project_key"]
-    check(re.fullmatch(r"[A-Z][A-Z0-9_]*", key), "Invalid project key", 422)
-    check(
-        base == "mock://local" or re.fullmatch(r"https://[a-zA-Z0-9-]+\.atlassian\.net", base),
-        "Invalid Jira Cloud URL",
-        422,
-    )
-    return base + "/" + key
-
-
-def client(settings):
-    return httpx.Client(
-        base_url=target(settings).rsplit("/", 1)[0] + "/rest/api/3/",
-        auth=(env("JIRA_EMAIL"), env("JIRA_API_TOKEN")),
-        timeout=12,
-    )
 
 
 def metadata(c, path, key):
@@ -171,6 +145,9 @@ def finish(s, m, r, i, key=None, error=None, unknown=False):
     i.key = key
     if key:
         i.url = i.remote.rsplit("/", 1)[0] + "/browse/" + key
+        from .sync import initialize
+
+        initialize(s, i, current(s, r), s.get(Org, i.organization_id))
     r.error = error
     event(s, m, r, i, r.status)
     s.commit()

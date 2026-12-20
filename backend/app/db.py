@@ -11,6 +11,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     UniqueConstraint,
@@ -47,7 +48,7 @@ def database_url():
     return env("DATABASE_URL", "sqlite:///./specflow.db")
 
 
-engine = create_engine(database_url(), pool_pre_ping=True)
+engine = create_engine(database_url(), pool_pre_ping=True, hide_parameters=True)
 if engine.dialect.name == "sqlite":
 
     @event.listens_for(engine, "connect")
@@ -249,3 +250,68 @@ class Feedback(Tenant):
     requirement_id = fk("requirements")
     user_id = fk("users")
     content = field()
+
+
+class Delivery(Tenant):
+    """每個已建單版本一份最新快照，讀取失敗不覆蓋最後有效值。"""
+
+    __tablename__ = "jira_snapshots"
+    issue_id = fk("jira_issues")
+    key = Column(String, index=True)
+    summary = Column(String)
+    status = Column(String)
+    category = Column(String)
+    category_key = Column(String)
+    stage = Column(String, index=True)
+    assignee = Column(String)
+    priority = Column(String)
+    due_date = Column(Date, index=True)
+    remote_updated_at = Column(DateTime)
+    resolution = Column(String)
+    url = Column(String)
+    run_number = Column(Integer, nullable=False, server_default="0")
+    sync_state = field("pending")
+    last_synced_at = Column(DateTime)
+    next_sync_at = Column(DateTime, index=True)
+    retry_after = Column(DateTime)
+    failures = Column(Integer, default=0, nullable=False)
+    error_code = Column(String)
+    __table_args__ = (UniqueConstraint("issue_id"),)
+
+
+class SyncRun(Tenant):
+    __tablename__ = "jira_sync_runs"
+    issue_id = fk("jira_issues")
+    ordinal = Column(Integer, nullable=False, server_default="0")
+    __table_args__ = (Index("uq_sync_run_ordinal", "issue_id", "ordinal", unique=True),)
+    actor_id = fk("users", True)
+    trigger = field()
+    outcome = field()
+    code = Column(String)
+    retry_at = Column(DateTime)
+    remote_updated_at = Column(DateTime)
+    changes = Column(JSON, nullable=False)
+
+
+class WebhookReceipt(Tenant):
+    __tablename__ = "jira_webhook_events"
+    issue_id = fk("jira_issues")
+    event_id = field()
+    body_digest = field()
+    event_at = Column(DateTime)
+    state = Column(String, nullable=False, index=True)
+    duplicates = Column(Integer, nullable=False, default=0)
+    __table_args__ = (
+        UniqueConstraint("organization_id", "event_id"),
+        UniqueConstraint("organization_id", "body_digest"),
+    )
+
+
+class StatusHistory(Tenant):
+    __tablename__ = "jira_status_history"
+    issue_id = fk("jira_issues")
+    run_id = fk("jira_sync_runs")
+    previous = Column(String)
+    status = field()
+    category = field()
+    remote_updated_at = Column(DateTime, nullable=False)

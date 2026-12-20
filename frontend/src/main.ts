@@ -4,6 +4,7 @@ import { createPinia } from "pinia";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/noto-sans-tc";
 import "./style.css";
+import "./delivery.css";
 import App from "./App.vue";
 import Dashboard from "./Dashboard.vue";
 const router = createRouter({

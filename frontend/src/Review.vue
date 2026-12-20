@@ -25,12 +25,30 @@ import {
   priorities,
   type Data,
 } from "./store";
+import DeliveryPanel from "./DeliveryPanel.vue";
+import ActivityTimeline from "./ActivityTimeline.vue";
+import { stamp } from "./delivery";
+import { ListChecks, Activity } from "lucide-vue-next";
 import Badge from "./Badge.vue";
 import Fields from "./Fields.vue";
 import Modal from "./Modal.vue";
 const s = useStore(),
   { t } = s,
   path = "/requirements/" + useRoute().params.id;
+const route = useRoute();
+const tabs = computed(
+  () =>
+    [
+      ["overview", t("需求總覽", "Requirement overview"), ListChecks],
+      ["analysis", t("AI 分析", "AI analysis"), Sparkles],
+      ["delivery", t("Jira 交付", "Jira delivery"), Layers],
+      ["versions", t("歷史版本", "Version history"), History],
+      ["timeline", t("活動時間軸", "Activity timeline"), Activity],
+    ] as const,
+);
+const tab = computed(
+  () => tabs.value.find((x) => x[0] === route.query.tab)?.[0] || "analysis",
+);
 const doc = ref<Data>(),
   result = ref<Data>(),
   view = ref<Data>(),
@@ -193,7 +211,22 @@ function updateLabels(item: Data, e: Event) {
       </div>
       <h1>{{ doc.input.title }}</h1>
     </div>
-    <div class="toolbar row wrap">
+    <div
+      class="reviewTabs"
+      role="tablist"
+      :aria-label="t('需求詳情', 'Requirement details')"
+    >
+      <RouterLink
+        v-for="[k, title, icon] in tabs"
+        :key="k"
+        role="tab"
+        :aria-selected="k === tab"
+        :to="{ path, query: { tab: k } }"
+        replace
+        ><component :is="icon" />{{ title }}</RouterLink
+      >
+    </div>
+    <div v-if="tab === 'analysis'" class="toolbar row wrap">
       <template v-if="s.canEdit">
         <button
           v-if="!locked"
@@ -256,7 +289,7 @@ function updateLabels(item: Data, e: Event) {
       </button>
     </div>
     <p v-if="doc.error" class="warn">{{ s.tr(doc.error) }}</p>
-    <div v-if="doc.issue" class="hint">
+    <div v-if="doc.issue && tab === 'analysis'" class="hint">
       {{ doc.issue.mode }} · {{ s.tr(doc.issue.status) }} ·
       {{ doc.issue.attempts }}
       {{ t("次嘗試", doc.issue.attempts === 1 ? "attempt" : "attempts") }}　
@@ -270,7 +303,38 @@ function updateLabels(item: Data, e: Event) {
       >
       <b v-else>{{ doc.issue.key || doc.issue.marker }}</b>
     </div>
-    <div class="split">
+    <DeliveryPanel
+      v-if="tab === 'delivery'"
+      :rid="doc.id"
+      :issue-id="
+        typeof route.query.issue === 'string' ? route.query.issue : undefined
+      "
+    />
+    <ActivityTimeline v-else-if="tab === 'timeline'" :rid="doc.id" />
+    <section v-else-if="tab === 'versions'" class="panel pad">
+      <h2 class="row"><History />{{ t("歷史版本", "Version history") }}</h2>
+      <p class="muted">
+        {{
+          t(
+            "選擇版本，檢查原文、分析結果與對應工單。",
+            "Select a version to inspect the original input, analysis and issue.",
+          )
+        }}
+      </p>
+      <button
+        class="option"
+        v-for="v in doc.history"
+        :key="v.number"
+        @click="history(v.number)"
+      >
+        <span
+          >v{{ v.number }} · {{ s.tr(v.action) }}
+          {{ v.number === doc.version ? t("（最新）", "(latest)") : "" }}</span
+        >
+        <small>{{ stamp(v.created_at) }}</small>
+      </button>
+    </section>
+    <div v-else class="split">
       <div class="original">
         <section class="panel pad">
           <header class="row between">
@@ -347,7 +411,43 @@ function updateLabels(item: Data, e: Event) {
           </details>
         </section>
       </div>
-      <section v-if="result" class="panel analysis">
+      <section v-if="tab === 'overview'" class="panel pad overview">
+        <h2>{{ t("需求總覽", "Requirement overview") }}</h2>
+        <dl>
+          <dt>{{ t("審核與建單", "Review & creation") }}</dt>
+          <dd>{{ s.tr(doc.status) }}</dd>
+          <dt>{{ t("優先順序", "Priority") }}</dt>
+          <dd>{{ s.tr(doc.priority) }}</dd>
+          <dt>{{ t("目前版本工單", "Issue for this version") }}</dt>
+          <dd>{{ doc.issue?.key || "—" }}</dd>
+          <dt>{{ t("驗收條件", "Acceptance criteria") }}</dt>
+          <dd>{{ doc.result?.criteria?.length || 0 }}</dd>
+        </dl>
+        <h3>{{ t("已儲存的摘要", "Saved summary") }}</h3>
+        <p>
+          {{ doc.result?.summary?.content || t("尚未分析", "No analysis yet") }}
+        </p>
+        <template v-if="doc.result"
+          ><h3>{{ t("使用者故事", "User story") }}</h3>
+          <p class="quote">{{ doc.result.story.content }}</p>
+          <h3>{{ t("功能需求", "Functional requirements") }}</h3>
+          <p v-for="f in doc.result.functional" :key="f.id">
+            <b>{{ f.id }}</b> · {{ f.content }}
+          </p></template
+        >
+        <div class="row wrap">
+          <RouterLink
+            class="btn primary"
+            :to="{ path, query: { tab: 'analysis' } }"
+            ><Sparkles />{{
+              t("AI 分析與審核", "AI analysis & review")
+            }}</RouterLink
+          ><RouterLink class="btn" :to="{ path, query: { tab: 'delivery' } }"
+            ><Layers />{{ t("Jira 交付", "Jira delivery") }}</RouterLink
+          >
+        </div>
+      </section>
+      <section v-else-if="result" class="panel analysis">
         <header class="row between wrap">
           <div>
             <h2 class="row">

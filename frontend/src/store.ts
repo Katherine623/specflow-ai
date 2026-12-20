@@ -80,6 +80,8 @@ export const zh: Record<string, string> = {
   "Conflict. Please refresh.": "資料已異動，請重新整理。",
   "No match. Verify remotely.": "查無結果，請向遠端確認。",
   "Verified absent": "已確認遠端無此議題，可手動重試。",
+  "Wait for Jira retry window": "請等候 Jira 限流時間結束再同步。",
+  "Live reads disabled or unconfigured": "尚未啟用 Live 讀取，請檢查後端設定。",
   "Jira disabled": "組織已停用 Jira。",
   "Not found": "找不到資料或無權檢視。",
   "Operation still running": "處理中，請等候五分鐘後再操作。",

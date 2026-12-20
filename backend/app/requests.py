@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 
 from .auth import DB, Actor, Editor, check, log, profile
 from .db import (
@@ -28,6 +28,7 @@ from .db import (
     now,
 )
 from .db import Requirement as R
+from .delivery_query import Filter, filtered, projection, serialize
 
 router = APIRouter()
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -71,7 +72,13 @@ def modes(s, m):
 
 @router.get("/me")
 def me(s: DB, m: Actor):
-    return {**profile(s, m), **modes(s, m)}
+    settings = modes(s, m)
+    return {
+        **profile(s, m),
+        **settings,
+        "jira_read_enabled": settings["jira"] == "Live"
+        and env("JIRA_READ_ENABLED", "false").lower() == "true",
+    }
 
 
 def scoped(model, m):
@@ -306,6 +313,7 @@ def listing(
     q: str = "",
     status: str = "",
     priority: str = "",
+    delivery: Filter = "all",
     sort: str = "updated_at",
     desc: bool = True,
     page: int = Query(1, ge=1),
@@ -322,17 +330,28 @@ def listing(
         "created_at": R.created_at,
         "updated_at": R.updated_at,
     }
+    p = projection(m.organization_id)
+    cols["version"] = R.version
+    cols.update({c.key: c for c in p.c if c.key not in ("rank", "rid")})
     query = (
         select(*(c.label(k) for k, c in cols.items()))
-        .join(User)
-        .join(Customer)
+        .select_from(R)
+        .join(User, User.id == R.owner_id)
+        .join(
+            Customer, and_(Customer.id == R.customer_id, Customer.organization_id == m.organization_id)
+        )
+        .outerjoin(p, and_(p.c.rid == R.id, p.c.rank == 1))
         .where(R.organization_id == m.organization_id)
     )
+    query = filtered(query, p.c, delivery)
     if q.strip():
         word = "%" + q.strip() + "%"
         query = query.where(
             or_(
                 R.title.ilike(word),
+                p.c.jira_key.ilike(word),
+                p.c.assignee.ilike(word),
+                p.c.jira_summary.ilike(word),
                 Customer.name.ilike(word),
                 User.name.ilike(word),
                 R.number == int(q.upper().removeprefix("REQ-"))
@@ -345,13 +364,17 @@ def listing(
     if priority:
         query = query.where(R.priority == priority)
     count = s.scalar(select(func.count()).select_from(query.subquery()))
+    cols["risk"] = p.c.risk_score
+    cols["overdue_days"] = case((p.c.late.is_(True), p.c.due_date))
+    if sort == "overdue_days":
+        desc = not desc
     col = cols.get(sort, R.updated_at)
     rows = s.execute(
-        query.order_by(col.desc() if desc else col, R.number.desc())
+        query.order_by((col.desc() if desc else col).nulls_last(), R.number.desc())
         .limit(size)
         .offset((page - 1) * size)
     )
-    return {"total": count, "items": [dict(x._mapping) for x in rows]}
+    return {"total": count, "items": [serialize(x) for x in rows]}
 
 
 @router.get("/dashboard")

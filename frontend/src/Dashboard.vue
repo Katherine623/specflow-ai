@@ -22,6 +22,17 @@ import {
   Inbox,
   LoaderCircle,
 } from "lucide-vue-next";
+import DeliveryGrid from "./DeliveryGrid.vue";
+import {
+  Columns3,
+  RefreshCw,
+  LayoutList,
+  FileMinus2,
+  CircleDashed,
+  TriangleAlert,
+  FlaskConical,
+  CloudOff,
+} from "lucide-vue-next";
 import Chart from "./Chart.vue";
 import Badge from "./Badge.vue";
 import {
@@ -46,12 +57,27 @@ const q = ref(""),
   page = ref(1),
   sort = ref("updated_at"),
   desc = ref(true);
+const quick = ref("all");
+const grid = ref<InstanceType<typeof DeliveryGrid>>();
+const filters = computed(
+  () =>
+    [
+      ["all", t("全部", "All"), LayoutList],
+      ["unlinked", t("尚未建單", "Unlinked"), FileMinus2],
+      ["progress", t("開發中", "In progress"), CircleDashed],
+      ["overdue", t("已逾期", "Overdue"), TriangleAlert],
+      ["testing", t("待測試", "Ready for QA"), FlaskConical],
+      ["done", t("已完成", "Done"), CircleCheckBig],
+      ["error", t("同步異常", "Sync errors"), CloudOff],
+    ] as const,
+);
 const size = dash ? 6 : 12;
 let seq = 0,
   timer: number;
 async function list() {
   const id = ++seq;
   const params = new URLSearchParams({
+    delivery: quick.value,
     q: q.value,
     status: status.value,
     priority: priority.value,
@@ -61,14 +87,21 @@ async function list() {
     size: String(size),
   });
   const res = await s.api("/requirements?" + params);
-  if (id === seq) rows.value = res;
+  if (id === seq) {
+    if (page.value > 1 && !res.items.length) {
+      page.value = 1;
+      await list();
+      return;
+    }
+    rows.value = res;
+  }
 }
 function load() {
   if (dash) s.api("/dashboard").then((x) => (d.value = x));
   list();
 }
 onMounted(load);
-watch([q, status, priority], () => {
+watch([q, status, priority, quick], () => {
   page.value = 1;
   clearTimeout(timer);
   timer = window.setTimeout(list, 180);
@@ -260,8 +293,8 @@ const line = computed(() => {
                 "Track requirements, reviews and delivery across your workspace.",
               )
             : t(
-                "搜尋、篩選並追蹤客戶需求。",
-                "Search, filter and track customer requests.",
+                "追蹤客戶需求、Jira 開發進度與交付風險。",
+                "Track customer requests, Jira progress and delivery risk.",
               )
         }}
       </p>
@@ -285,8 +318,7 @@ const line = computed(() => {
           <i><component :is="c.icon" /></i>{{ c.name }}
         </div>
         <div class="row between">
-          <strong>{{ d[c.key] }}</strong
-          ><Chart
+          <strong>{{ d[c.key] }}</strong><Chart
             class="spark"
             :option="spark(c.data, c.color)"
             :title="t('近 30 天，每兩日加總', '30 days, grouped in pairs')"
@@ -341,8 +373,7 @@ const line = computed(() => {
           <div class="donutRing">
             <Chart :option="donut" />
             <div>
-              <strong>{{ total }}</strong
-              >{{
+              <strong>{{ total }}</strong>{{
                 metric === "edits"
                   ? t("核准次數", "Approvals")
                   : t("需求總數", "Requests")
@@ -378,7 +409,7 @@ const line = computed(() => {
       </div>
     </div>
   </template>
-  <div v-if="rows" class="panel tablebox">
+  <div v-if="rows" class="panel tablebox" :class="{ deliveryTable: !dash }">
     <header class="row between">
       <h2>
         {{
@@ -391,17 +422,51 @@ const line = computed(() => {
       <RouterLink v-if="dash" class="link row" to="/requirements"
         >{{ t("查看全部", "View all") }}<ArrowRight
       /></RouterLink>
+      <div v-else class="row">
+        <button
+          class="ghost"
+          :aria-label="t('重新整理清單', 'Refresh list')"
+          :title="t('重新整理清單', 'Refresh list')"
+          :disabled="!!s.busy"
+          @click="list"
+        >
+          <RefreshCw :class="{ spin: s.busy }" />
+        </button>
+        <button @click="grid && (grid.customize = true)" aria-label="Columns">
+          <Columns3 />{{ t("顯示欄位", "Columns") }}
+        </button>
+      </div>
     </header>
+    <div
+      v-if="!dash"
+      class="quickFilters"
+      role="group"
+      :aria-label="t('快速篩選', 'Quick filters')"
+    >
+      <button
+        v-for="[k, n, icon] in filters"
+        :key="k"
+        :aria-pressed="quick === k"
+        @click="quick = k"
+      >
+        <component :is="icon" />{{ n }}
+      </button>
+    </div>
     <div class="filters row">
       <div class="search">
         <Search /><input
           v-model="q"
           type="search"
           :placeholder="
-            t(
-              '搜尋編號、標題、客戶或負責人',
-              'Search ID, title, customer or owner',
-            )
+            !dash
+              ? t(
+                  '搜尋需求、Jira 工單或負責人',
+                  'Search requests, issues or assignees',
+                )
+              : t(
+                  '搜尋編號、標題、客戶或負責人',
+                  'Search ID, title, customer or owner',
+                )
           "
         />
       </div>
@@ -422,7 +487,16 @@ const line = computed(() => {
         ><ChevronDown />
       </div>
     </div>
-    <div class="overflow-x-auto">
+    <DeliveryGrid
+      v-if="!dash"
+      ref="grid"
+      :items="rows.items"
+      :sort="sort"
+      :desc="desc"
+      @order="order"
+      @refresh="list"
+    />
+    <div v-else class="overflow-x-auto">
       <table>
         <thead>
           <tr>
@@ -455,8 +529,7 @@ const line = computed(() => {
               <div class="row">
                 <i class="avatar" :class="{ peach: r.owner[0] === 'O' }">{{
                   initials(r.owner)
-                }}</i
-                >{{ r.owner }}
+                }}</i>{{ r.owner }}
               </div>
             </td>
             <td>{{ date(r.created_at) }}</td>

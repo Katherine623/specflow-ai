@@ -1,5 +1,5 @@
 # SpecFlow AI
-AI 智慧需求分析與專案交付管理平台 · 本機 MVP 0.1.0
+AI 智慧需求分析與專案交付管理平台 · 本機版 0.2.0
 
 從客戶原文到有驗收條件、可回查版本的 Jira 議題。預設是免費的雙 Mock，所有示範企業、使用者、客戶、KPI 及議題都屬模擬資料。程式不會自動送出 Jira。
 ## 快速啟動
@@ -26,6 +26,11 @@ docker compose up --build
 3. Jira 使用 JIRA_MODE=live，設定 JIRA_BASE_URL（https 開頭的站點根網址，限 *.atlassian.net）、JIRA_EMAIL、JIRA_API_TOKEN、JIRA_PROJECT_KEY。預設使用 Task、Medium 進行測試。建單前會驗證所選類型、權限、必要欄位與 priority。自訂必填欄位無法映射時會擋下。切回時設 JIRA_MODE=mock。
 4. 再執行 `docker compose up --build -d --wait` 並重新登入。在設定檢查兩種實際模式與 Jira 連線。兩種服務獨立切換，僅 primary 組織的非 Demo 會員可走 Live。缺少任一服務的必要憑證時該服務會顯示 Mock。已選 Live 但請求失敗不捏造成功結果。恢復完整 Demo 可使用初始環境或移開 .env 後重啟。
 5. API 由 [OpenAI Structured Outputs 文件](https://developers.openai.com/api/docs/guides/structured-outputs) 與 [Atlassian Jira Cloud v3](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/) 設計。[API 規格](docs/07_API_Specification.md) 含連線與對帳依據。正式 SaaS 試點前仍須強化企業認證、憑證輪替、租戶級配置、TLS、資料保留與監控。
+## Sprint 7–8 交付追蹤
+- 既有環境請先備份 PostgreSQL。執行 `docker compose up --build -d --wait` 會套用 Alembic 並為已建單版本補快照。沿用原有資料庫與 volumes，不需清空資料。
+- 在 [需求清單](http://localhost:5173/requirements) 選「開發中」或「已逾期」，點列尾的詳情按鈕查看 Jira。使用 PM 或 Admin，在 Mock 同步情境選「開發延期」後按「立即同步」。再選「工單完成」和「重新開啟」，到「活動時間軸」核對轉換。這些操作會在本機新增同步紀錄。
+- 清單預設顯示最近成功建單的版本。需求審核、Jira 開發和使用者驗收各自判讀。背景工作預設每 15 分鐘讀取，每次更新清單按重新整理即可查看新快照。Live 讀取及外部 Webhook 預設關閉。
+- 在根目錄執行 `docker compose exec -T backend python -m app.jira_probe` 可離線檢查。詳見[操作手冊](docs/17_User_Manual.md)、[唯讀沙箱驗證](docs/21_Jira_Delivery.md)及[本次檔案清單](docs/22_Sprint_7_8_Changes.md)。
 ## 專案與分工
 |目錄|技術與選擇|
 |---|---|
@@ -50,6 +55,7 @@ Set-Location ../frontend
 npm.cmd ci
 npx.cmd playwright install chromium
 npm.cmd run lint
+npx.cmd vue-tsc --noEmit
 npm.cmd test
 npm.cmd run build
 npm.cmd run e2e
@@ -66,6 +72,6 @@ docker compose exec -T backend alembic check
 [進度](DEVELOPMENT_STATUS.md) 與 [SIT](docs/11_SIT_Test_Plan.md) 記錄已執行測試。Mock 以規則回放，對一般文字採拆句及通用提示，無法驗證客戶回答的真實性。語義品質、OpenAI 真實延遲與費用、企業 Jira 寫入、UAT、備援還原、雲端與商業成果均待驗證。
 
 ## 實際畫面
-[儀表板](docs/screenshots/dashboard.png) · [平板新增需求](docs/screenshots/new-tablet.png) · [左右審查](docs/screenshots/review.png)
+[交付清單](docs/screenshots/delivery.png) · [手機交付清單](docs/screenshots/delivery-mobile.png) · [儀表板](docs/screenshots/dashboard.png) · [平板新增需求](docs/screenshots/new-tablet.png) · [左右審查](docs/screenshots/review.png)
 
 ![SpecFlow AI Dashboard](docs/screenshots/dashboard.png)

@@ -9,9 +9,26 @@
 |AI|五組補答、假引用、模擬失敗|原文可重讀、錯誤不進審核、必要問題阻擋|
 |Jira|無權、逾時、遺失回應、本地提交故障|不得重送，找到唯一標籤後復原|
 |前端|輸入空白、身分、切換語言、重新整理|雙語狀態、必填限制、資料保留|
-|端對端|參照 13 追溯矩陣|20 項 AC 在 Mock 跑通|
-## 執行紀錄
+|端對端|參照 13 追溯矩陣|原 20 項 AC 與新增介面案例於 Mock 跑通|
+## Sprint 6 執行紀錄
 SQLite 與 PostgreSQL 各 19 項 pytest、4 項 Vitest、8 組 Playwright 通過。30 筆 Mock 評估可產生 CSV。Docker 前端經 Nginx 到 PostgreSQL 完成建單並重整，確認單次嘗試。線上企業連線、真實模型及真人驗收待驗證。測試失敗應保留 Playwright trace 或 pytest 斷言、登錄缺陷、修正後重跑原案例。
 
 ## 補充本地檢查
 以 Docker PostgreSQL 的獨立 SQL 聚合核對 A、B 兩組織各七個 KPI 與分布總和。小時與百分比容許畫面四捨五入差異，兩組皆通過。另以暫存資料庫設定 APP_ENV=production 且 DEMO_LOGIN=true，驗證 accounts 為空、demo-login 為 403，Admin 初始登入、加入 Viewer 再改 PM、停用 Jira 及無金鑰回到 Mock 皆如預期。此為本機設定測試，企業部署仍待驗證。
+
+## Sprint 7–8 驗證紀錄 · 2026-12-20
+
+|項目|修改前 aa87926|交付版 0.2.0|驗證重點|
+|---|---|---|---|
+|pytest 暫存 SQLite|19|30 通過|新增 11 項交付測試|
+|pytest PostgreSQL 16 專用測試庫|19|30 通過|保留原庫，專用資料庫驗證遷移與交易|
+|Vitest|4|8 通過|雙語、欄位偏好、時間軸、權限與 UAT 提示|
+|Playwright Chromium|8 組|11 組通過|原始案例及新交付流程，涵蓋桌機與平板|
+|靜態檢查及建置|本次另驗|通過|Ruff check、Ruff format、ESLint、vue-tsc --noEmit、Vite production build|
+|Docker 與資料庫|231ddc2df260|78bd670f2a43|Compose config、建置啟動、Alembic check、Nginx 健康檢查與 Mock 連線檢查|
+
+- 升級前備份。升級後對原展示庫比對整表內容摘要及筆數，162 筆需求、338 個版本、49 張工單、96 筆核准紀錄一致。保留 credentials 和 pgdata。初始化 49 份 Mock 快照，資料庫另觀察到 49 筆 scheduled 讀取。實查 1366 與 390 像素清單及 820 像素側欄。
+- [交付測試](../backend/tests/test_delivery.py) 覆蓋快照十項資訊、角色與租戶、組織停用、多版本、UTC 轉換、到期排程、異常恢復、簽章重送、亂序、防止資料倒退、限流及對帳。每頁 1 和 100 筆的 SQL 次數相同，含身分驗證不多於五次。
+- 本機攔截驗證 Live 流程只有 GET。通知中的 Done 未覆蓋實際回讀的 Testing。遇到 429 且有 Retry-After 時保留資料與待恢復記錄，無有效秒數時等下次週期。真實 Jira、Webhooks 網路傳遞及企業 UAT 待授權驗證。
+- 曾遇到 Docker 時鐘回退造成紀錄排序錯誤，改以每工單序號排序並加入回歸。Playwright 編輯步驟曾在重新分析完成前操作，改為等待實際狀態再編輯。修正後整套重跑。Starlette TestClient 使用 httpx 仍有棄用提醒，後續需追蹤相依套件更新。
+- [RTM](13_Requirements_Traceability_Matrix.md) 記錄每項本機測試依據。[真人驗收](12_UAT_Test_Plan.md) 獨立執行。

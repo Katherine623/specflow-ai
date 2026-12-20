@@ -38,3 +38,15 @@
 - 實測｜兩次 Docker Compose 建置與啟動、Swagger 200、代理健康檢查、Docker UI 建立 MOCK-0154-4 並在 PostgreSQL 核對僅一次嘗試。兩組織各 7 KPI 逐一對 SQL 一致。v2 SQLite / PostgreSQL 各 19 項 pytest、Vitest 4、Chromium 8 組含 20 AC、30 筆 Mock 評估均完成。兩種資料庫 Alembic check、Ruff、ESLint、vue-tsc 與 Vite 皆通過。獨立 production 設定檢查 Demo 403、Admin 登入、角色調整、Provider 缺金鑰回退與 Jira 停用
 - 未完與已知問題｜未執行付費 OpenAI、真實 Jira、企業 UAT、GitHub Actions 遠端、AWS、復原演練與真人效益評估。部分前端套件與後端 TestClient 有棄用警告；未實作完整金鑰輪替或企業 SSO。示範資料保留舊版模型結果，新增分析使用 mock-rules-v2
 - 下一步｜取得實際企業授權後進行測試專案驗證與人工評估。後續更新棄用依賴及加強身分與營運控制
+
+## Sprint 7 · Jira 唯讀交付同步
+- 已完成｜基於 aa87926 增量擴充，新增 4 表、2 個 Alembic revision、欄位讀取、手動與定期同步、簽章 Webhook、重試、限流、歷史及對帳。既有建單不受開發狀態影響。
+- 實測｜基準 SQLite / PostgreSQL 各 19、Vitest 4、Playwright 8。現有資料升級至 78bd670f2a43，49 筆工單完成快照初始化。Docker 時鐘回退曾造成重試紀錄排序錯誤，改用每工單序號，重跑 SQLite / PostgreSQL 各 27 項通過。
+- 未完與已知問題｜僅以本機 HTTP transport 測試 Live 讀取契約；未連線真實沙箱、未公開 Webhook。
+- 下一步｜Sprint 8 清單、側欄、分頁、驗收與文件。
+
+## Sprint 8 · 需求清單、交付詳情與時間軸 · 0.2.0
+- 已完成｜保留原審核入口、建單與建單對帳，擴充六項快速篩選、會員欄位偏好、側欄、五分頁、多版本工單與活動時間軸。Jira Done 保持 UAT 待驗證。新增十種 Mock 情境與可離線執行的沙箱檢查。詳見[操作手冊](docs/17_User_Manual.md)與[修改清單](docs/22_Sprint_7_8_Changes.md)。
+- 實測｜SQLite 與 PostgreSQL 各 30 項、Vitest 8 項、Chromium 11 組，含原 20 項 AC。Ruff、ESLint、TypeScript、正式建置、Compose、Alembic 與 Mock 檢查通過。Docker 觀察到 49 筆背景讀取。原 162 筆需求、338 個版本、49 筆工單、96 筆核准的整表內容比對一致，保留兩個 volumes。見 [SIT](docs/11_SIT_Test_Plan.md)。
+- 未完與已知問題｜Live 以本機模擬 HTTP 驗證，未接真實 Jira、公開接收端或付費服務，未做真人 UAT 或上線壓測。追蹤已連結工單與實際讀到的狀態，未匯入完整遠端歷史。TestClient 有相依套件棄用提醒。
+- 下一步｜獲授權後依[沙箱程序](docs/21_Jira_Delivery.md)核對唯讀權限、客製狀態與事件，安排[人工驗收](docs/12_UAT_Test_Plan.md)。再評估佇列監控、留存期限與獨立的 UAT 簽核。

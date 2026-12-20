@@ -148,3 +148,6 @@ if __name__ == "__main__":
         if DEMO:
             for org in s.scalars(select(Org).where(Org.slug.in_(["a", "b"]), Org.counter == 0)):
                 seed(s, org)
+        from .sync import backfill
+
+        backfill(s)

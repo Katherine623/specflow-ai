@@ -12,6 +12,7 @@ def main():
             DATABASE_URL="sqlite:///" + tmp + "/e2e.db",
             APP_ENV="development",
             DEMO_LOGIN="true",
+            JIRA_WORKER_ENABLED="false",
             AI_MODE="mock",
             JIRA_MODE="mock",
         )
