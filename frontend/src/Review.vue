@@ -1,0 +1,625 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import { useRoute, onBeforeRouteLeave } from "vue-router";
+import {
+  ArrowLeft,
+  History,
+  FileText,
+  Edit3,
+  Sparkles,
+  Check,
+  Save,
+  X,
+  Layers,
+  RefreshCw,
+  MessagesSquare,
+  Send,
+  Clock3,
+} from "lucide-vue-next";
+import {
+  useStore,
+  copy,
+  numberId,
+  blank,
+  valid,
+  priorities,
+  type Data,
+} from "./store";
+import Badge from "./Badge.vue";
+import Fields from "./Fields.vue";
+import Modal from "./Modal.vue";
+const s = useStore(),
+  { t } = s,
+  path = "/requirements/" + useRoute().params.id;
+const doc = ref<Data>(),
+  result = ref<Data>(),
+  view = ref<Data>(),
+  preview = ref<Data>(),
+  examples = ref<Data[]>([]),
+  original = ref(blank());
+const modal = ref(""),
+  editing = ref(""),
+  comment = ref(""),
+  scenario = ref("success");
+const sections = [
+  ["summary", "需求摘要", "Requirement summary"],
+  ["objective", "商業目的", "Business objective"],
+  ["story", "使用者故事", "User story"],
+  ["functional", "功能需求", "Functional requirements"],
+  ["nonfunctional", "非功能需求", "Non-functional requirements"],
+  ["missing", "資訊缺口", "Missing information"],
+  ["questions", "待確認問題", "Clarification questions"],
+  ["impact", "技術影響分析", "Technical impact"],
+  ["criteria", "驗收條件", "Acceptance criteria"],
+  ["risks", "風險評估", "Risk assessment"],
+  ["priority", "優先順序建議", "Priority recommendation"],
+  ["jira", "Jira 議題預覽", "Jira issue preview"],
+];
+const labels: Record<string, string[]> = {
+  approve: ["核准需求", "Approve"],
+  reject: ["退回需求", "Reject"],
+  jira: ["建立 Jira 議題", "Create Jira issue"],
+  regenerate: ["重新分析", "Regenerate"],
+  original: ["編輯原始需求", "Edit original"],
+  history: ["歷史版本", "Version history"],
+  raw: ["AI 原始輸出", "Raw AI output"],
+  reconcile: ["對帳", "Reconcile"],
+  absent: ["確認遠端無建單", "Verify issue is absent"],
+  recover: ["解除分析鎖定", "Recover analysis"],
+  discard: ["捨棄修改", "Discard changes"],
+};
+function name(key: string) {
+  return t(labels[key][0], labels[key][1]);
+}
+const dirty = computed(
+  () => JSON.stringify(doc.value?.result) !== JSON.stringify(result.value),
+);
+const locked = computed(
+  () =>
+    !s.canEdit ||
+    ["Analyzing", "Jira Creating", "Jira Unknown"].includes(doc.value?.status),
+);
+const approved = computed(() =>
+  ["Approved", "Jira Failed"].includes(doc.value?.status),
+);
+const sample = computed(
+  () =>
+    examples.value.find((x) => x.original === doc.value?.input.original)
+      ?.sample,
+);
+function accept(value: Data) {
+  doc.value = value;
+  result.value = copy(value.result);
+  editing.value = "";
+}
+async function load() {
+  accept(await s.api(path));
+}
+let poll: number;
+onMounted(async () => {
+  await load();
+  examples.value = await s.api("/examples");
+  poll = window.setInterval(() => {
+    if (!s.busy && ["Analyzing", "Jira Creating"].includes(doc.value?.status))
+      load();
+  }, 5000);
+});
+onBeforeUnmount(() => clearInterval(poll));
+onBeforeRouteLeave(
+  () =>
+    !dirty.value || confirm(t("放棄未儲存的編輯？", "Discard unsaved edits?")),
+);
+function items(key: string): Data[] {
+  const x = result.value![key];
+  return Array.isArray(x) ? x : [x];
+}
+async function history(n: number) {
+  view.value = await s.api(path + "/versions/" + n);
+  modal.value = "history";
+}
+async function open(key: string) {
+  if (key === "jira") {
+    preview.value = await s.api(path + "/preview");
+    scenario.value = "success";
+  }
+  if (key === "original") original.value = copy(doc.value!.input);
+  modal.value = key;
+}
+async function action(key: string) {
+  if (s.busy || !doc.value) return;
+  modal.value = "";
+  if (key === "discard") {
+    accept(doc.value);
+    return;
+  }
+  const revision = doc.value.revision;
+  const send = (url: string, data: Data = {}, method = "POST") =>
+    s.api(path + url, method, { revision, ...data });
+  let next;
+  if (key === "save")
+    next = await send("/review", { result: result.value }, "PATCH");
+  if (key === "original")
+    next = await send(
+      "",
+      { ...original.value, delivery: original.value.delivery || null },
+      "PUT",
+    );
+  if (["regenerate", "analyze", "failure"].includes(key)) {
+    const answers = Object.fromEntries(
+      (result.value?.questions || []).map((q: Data) => [q.id, q.answer]),
+    );
+    if (dirty.value) {
+      accept(await send("/review", { result: result.value }, "PATCH"));
+    }
+    next = await s.api(path + "/analyze", "POST", {
+      revision: doc.value.revision,
+      answers,
+      simulate_failure: key === "failure",
+    });
+  }
+  if (key === "approve" || key === "reject")
+    next = await send("/decision?approve=" + (key === "approve"));
+  if (key === "jira")
+    next = await send("/jira", { confirm: true, scenario: scenario.value });
+  if (["reconcile", "absent"].includes(key))
+    next = await send("/reconcile", { verified_absent: key === "absent" });
+  if (key === "recover") next = await send("/recover");
+  if (key === "feedback") {
+    const data = await send("/feedback", { content: comment.value });
+    doc.value.feedback = data.feedback;
+    comment.value = "";
+  } else accept(next);
+  if (!doc.value.error)
+    s.success(t("已更新", "Updated") + " · " + s.tr(doc.value.status));
+}
+function updateLabels(item: Data, e: Event) {
+  item.labels = (e.target as HTMLInputElement).value
+    .split(/[,， ]+/)
+    .filter(Boolean);
+}
+</script>
+<template>
+  <div v-if="doc" class="review">
+    <RouterLink to="/requirements" class="row back"
+      ><ArrowLeft />{{ t("需求清單", "Requirements") }}</RouterLink
+    >
+    <div class="pageHead">
+      <div class="row wrap">
+        <span class="muted"
+          >{{ numberId(doc.number) }} · v{{ doc.version }}</span
+        ><Badge :value="doc.status" /><small v-if="dirty" class="link">{{
+          t("尚未儲存", "Unsaved changes")
+        }}</small>
+      </div>
+      <h1>{{ doc.input.title }}</h1>
+    </div>
+    <div class="toolbar row wrap">
+      <template v-if="s.canEdit">
+        <button
+          v-if="!locked"
+          :disabled="!!s.busy"
+          :class="{ primary: !result }"
+          @click="result ? open('regenerate') : action('analyze')"
+        >
+          <Sparkles />{{
+            result ? name("regenerate") : t("AI 分析", "Analyze with AI")
+          }}
+        </button>
+        <button
+          v-if="result && !locked"
+          :disabled="!!s.busy || (!dirty && doc.status !== 'Rejected')"
+          @click="action('save')"
+        >
+          <Save />{{ t("儲存草稿", "Save draft") }}
+        </button>
+        <button v-if="dirty" :disabled="!!s.busy" @click="open('discard')">
+          {{ name("discard") }}
+        </button>
+        <template v-if="doc.status.startsWith('Pending')">
+          <button :disabled="!!s.busy || dirty" @click="open('reject')">
+            <X />{{ name("reject") }}
+          </button>
+          <button
+            class="primary"
+            :disabled="doc.status !== 'Pending Review' || !!s.busy || dirty"
+            @click="open('approve')"
+          >
+            <Check />{{ name("approve") }}
+          </button></template
+        >
+        <button
+          v-if="result"
+          :class="{ primary: approved }"
+          :disabled="!approved || dirty || !!s.busy || !s.me?.jira_enabled"
+          @click="open('jira')"
+        >
+          <Layers />{{ name("jira") }}
+        </button>
+        <template v-if="['Jira Creating', 'Jira Unknown'].includes(doc.status)"
+          ><button :disabled="!!s.busy" @click="action('reconcile')">
+            <RefreshCw />{{ name("reconcile") }}
+          </button>
+          <button
+            v-if="doc.error === 'No match. Verify remotely.'"
+            :disabled="!!s.busy"
+            @click="open('absent')"
+          >
+            {{ name("absent") }}
+          </button></template
+        >
+        <button v-if="doc.status === 'Analyzing'" @click="open('recover')">
+          {{ name("recover") }}
+        </button>
+      </template>
+      <button class="ghost ml-auto" @click="history(doc.version)">
+        <History />{{ name("history") }}
+      </button>
+    </div>
+    <p v-if="doc.error" class="warn">{{ s.tr(doc.error) }}</p>
+    <div v-if="doc.issue" class="hint">
+      {{ doc.issue.mode }} · {{ s.tr(doc.issue.status) }} ·
+      {{ doc.issue.attempts }}
+      {{ t("次嘗試", doc.issue.attempts === 1 ? "attempt" : "attempts") }}　
+      <a
+        v-if="doc.issue.key && doc.issue.mode === 'Live'"
+        :href="doc.issue.url"
+        target="_blank"
+        rel="noopener"
+        class="link"
+        >{{ doc.issue.key }} ↗</a
+      >
+      <b v-else>{{ doc.issue.key || doc.issue.marker }}</b>
+    </div>
+    <div class="split">
+      <div class="original">
+        <section class="panel pad">
+          <header class="row between">
+            <h2 class="row">
+              <FileText />{{ t("原始需求", "Original request") }}
+            </h2>
+            <button
+              v-if="!locked"
+              :disabled="dirty || !!s.busy"
+              class="ghost"
+              aria-label="Edit original"
+              @click="open('original')"
+            >
+              <Edit3 />
+            </button>
+          </header>
+          <dl>
+            <dt>{{ t("客戶", "Customer") }}</dt>
+            <dd>{{ doc.input.customer }}</dd>
+            <dt>{{ t("專案", "Project") }}</dt>
+            <dd>{{ doc.input.project }}</dd>
+            <dt>{{ t("來源", "Source") }}</dt>
+            <dd>{{ s.tr(doc.input.source) }}</dd>
+            <dt>{{ t("期望交付日", "Requested date") }}</dt>
+            <dd>{{ doc.input.delivery || "—" }}</dd>
+            <dt>{{ t("負責人", "Owner") }}</dt>
+            <dd>{{ doc.owner }}</dd>
+          </dl>
+          <p class="quote">{{ doc.input.original }}</p>
+          <div v-for="(a, q) in doc.ai?.inputs.answers" :key="q" class="note">
+            <small>{{ q }}</small>
+            <p>{{ a }}</p>
+          </div>
+          <details v-if="s.accounts.length && s.canEdit && !locked">
+            <summary>Mock · {{ t("測試情境", "Test scenarios") }}</summary>
+            <button :disabled="dirty || !!s.busy" @click="action('failure')">
+              {{ t("模擬分析失敗", "Simulate AI failure") }}
+            </button>
+          </details>
+        </section>
+        <section class="panel pad">
+          <h2 class="row">
+            <MessagesSquare />{{ t("技術回饋", "Technical feedback") }}
+          </h2>
+          <div v-for="x in doc.feedback" :key="x.created_at" class="note">
+            <small>{{ x.name }}</small>
+            <p>{{ x.content }}</p>
+          </div>
+          <p v-if="!doc.feedback.length" class="muted">
+            {{ t("尚無回饋", "No feedback yet") }}
+          </p>
+          <form
+            v-if="s.me?.role !== 'Viewer'"
+            class="row"
+            @submit.prevent="action('feedback')"
+          >
+            <input
+              v-model="comment"
+              maxlength="4000"
+              :placeholder="t('新增留言', 'Add a comment')"
+            /><button aria-label="Send" :disabled="!comment.trim() || !!s.busy">
+              <Send />
+            </button>
+          </form>
+        </section>
+        <section class="panel pad">
+          <details>
+            <summary><Clock3 />{{ t("活動紀錄", "Activity log") }}</summary>
+            <div v-for="x in doc.events" :key="x.created_at" class="note">
+              <small>{{
+                new Date(x.created_at + "Z").toLocaleString()
+              }}</small>{{ x.name }} · {{ s.tr(x.action) }}
+            </div>
+          </details>
+        </section>
+      </div>
+      <section v-if="result" class="panel analysis">
+        <header class="row between wrap">
+          <div>
+            <h2 class="row">
+              <Sparkles />{{ t("AI 分析與審核", "AI analysis & review") }}
+            </h2>
+            <small
+              >{{ doc.ai.provider }} · {{ doc.ai.model }} ·
+              {{ doc.ai.prompt_version }} ·
+              {{ new Date(doc.ai.created_at + "Z").toLocaleString() }}</small
+            >
+          </div>
+          <button @click="open('raw')">{{ name("raw") }}</button>
+        </header>
+        <a
+          v-if="doc.status === 'Pending Clarification'"
+          class="warn block"
+          href="#questions"
+          >{{
+            t(
+              "請先回答 Blocking 問題並重新分析，才能核准。",
+              "Answer blocking questions and regenerate before approval.",
+            )
+          }}
+          ↓</a
+        >
+        <div
+          v-for="([key, cn, en], index) in sections"
+          :id="key"
+          :key="key"
+          class="blockitem"
+        >
+          <header class="row between">
+            <h3>
+              <small>{{ String(index + 1).padStart(2, "0") }}</small>{{
+                t(cn, en)
+              }}
+            </h3>
+            <button
+              v-if="!locked && items(key).length"
+              :aria-label="'Edit ' + key"
+              class="ghost"
+              @click="editing = editing === key ? '' : key"
+            >
+              <component :is="editing === key ? Check : Edit3" />{{
+                editing === key ? t("完成", "Done") : t("編輯", "Edit")
+              }}
+            </button>
+          </header>
+          <p v-if="!items(key).length" class="muted">
+            {{ t("目前無項目", "None outstanding") }}
+          </p>
+          <div v-for="x in items(key)" :key="x.id" class="item">
+            <div class="row meta wrap">
+              <b>{{ x.id }}</b><span :class="x.classification">{{
+                s.tr(x.classification)
+              }}</span
+              ><b v-if="x.fr_id">{{ x.fr_id }} · {{ s.tr(x.category) }}</b
+              ><b
+                v-if="x.priority"
+                :class="{ red: x.priority === 'Blocking' }"
+                >{{ x.priority }}</b
+              ><b v-if="x.review_status === 'edited'">{{
+                t("人工修改", "Edited")
+              }}</b>
+            </div>
+            <div v-if="key === 'priority'">
+              <select v-if="editing === key" v-model="x.value">
+                <option v-for="val in priorities.slice(0, 4)" :key="val">
+                  {{ val }}
+                </option></select
+              ><Badge v-else :value="x.value" />
+            </div>
+            <template v-if="key === 'jira'"
+              ><p>{{ s.me?.jira }} · {{ s.me?.project_key }}</p>
+              <template v-if="editing === key"
+                ><input v-model="x.summary" maxlength="255" /><input
+                  v-model="x.issue_type" /><input
+                  :value="x.labels.join(', ')"
+                  @change="updateLabels(x, $event)"
+              /></template>
+              <p v-else>
+                {{ x.summary }} · {{ x.issue_type }} · {{ x.labels.join(", ") }}
+              </p></template
+            >
+            <textarea
+              v-if="editing === key"
+              v-model="x.content"
+              rows="3"
+              :aria-label="x.id"
+            />
+            <p v-else>{{ x.content }}</p>
+            <template v-if="key === 'risks'"
+              ><div
+                v-for="k in [
+                  'level',
+                  'probability',
+                  'impact',
+                  'mitigation',
+                  'owner',
+                ]"
+                :key="k"
+                class="risk"
+              >
+                <b>{{ k }}</b><template v-if="editing === key"
+                  ><select
+                    v-if="['level', 'probability', 'impact'].includes(k)"
+                    v-model="x[k]"
+                  >
+                    <option
+                      v-for="level in ['Low', 'Medium', 'High', 'Critical']"
+                      :key="level"
+                    >
+                      {{ level }}
+                    </option></select
+                  ><input v-else v-model="x[k]" /></template
+                ><span v-else>{{ x[k] }}</span>
+              </div></template
+            >
+            <details>
+              <summary>{{ t("原文引用", "Source reference") }}</summary>
+              <p class="quote">{{ x.source_reference }}</p>
+            </details>
+            <template v-if="key === 'questions'">
+              <textarea
+                v-model="x.answer"
+                :aria-label="'Answer ' + x.id"
+                :disabled="locked"
+                :placeholder="t('填寫客戶答覆…', 'Enter customer answer…')"
+                rows="2"
+              /><button
+                v-if="sample && x.priority === 'Blocking' && !locked"
+                class="link ghost"
+                @click="x.answer = sample"
+              >
+                {{ t("帶入示範答覆", "Use sample answer") }}
+              </button></template
+            >
+          </div>
+          <button
+            v-if="key === 'questions' && !locked && items(key).length"
+            class="mt-3"
+            :disabled="!!s.busy"
+            @click="open('regenerate')"
+          >
+            <RefreshCw />{{ t("依答覆重新分析", "Regenerate with answers") }}
+          </button>
+          <template v-if="key === 'jira'"
+            ><p class="muted">
+              {{
+                t(
+                  "完整描述包含使用者故事、功能需求與驗收條件。",
+                  "Includes the story, requirements and acceptance criteria.",
+                )
+              }}
+            </p>
+            <button
+              v-if="s.canEdit"
+              :disabled="dirty || !!s.busy"
+              @click="open('jira')"
+            >
+              {{ t("查看完整預覽", "Full preview") }}
+            </button></template
+          >
+        </div>
+      </section>
+      <div v-else class="panel empty">
+        <Sparkles />{{ t("尚未產生分析結果", "No analysis yet") }}
+      </div>
+    </div>
+    <Modal v-if="modal" :title="name(modal)" @close="modal = ''">
+      <template v-if="modal === 'history' && view"
+        ><div class="row wrap">
+          <button
+            v-for="h in doc.history"
+            :key="h.number"
+            :class="{ primary: view.version === h.number }"
+            @click="history(h.number)"
+          >
+            v{{ h.number }} · {{ s.tr(h.action) }}
+          </button>
+        </div>
+        <p class="quote">{{ view.input.original }}</p>
+        <p v-if="view.issue">
+          {{ view.issue.mode }} · {{ view.issue.key || view.issue.status }}
+        </p>
+        <pre>{{ view.result || view.input }}</pre>
+      </template>
+      <pre v-else-if="modal === 'raw'">{{ doc.ai.raw }}</pre>
+      <template v-else>
+        <template v-if="modal === 'jira' && preview"
+          ><p>
+            <b
+              >{{ preview.jira }} · {{ preview.project_key }} ·
+              {{ preview.issue_type }} · {{ preview.priority }}</b
+            >
+          </p>
+          <h3>{{ preview.summary }}</h3>
+          <pre>{{ preview.description }}</pre>
+          <p class="muted">{{ preview.labels.join(", ") }}</p>
+          <label v-if="preview.jira === 'Mock' && approved"
+            >Mock · {{ t("建單情境", "Scenario")
+            }}<select v-model="scenario" aria-label="Scenario">
+              <option
+                v-for="x in [
+                  'success',
+                  'failure',
+                  'forbidden',
+                  'timeout',
+                  'lost',
+                ]"
+                :key="x"
+                :value="x"
+              >
+                {{ x }}
+              </option>
+            </select></label
+          >
+          <p v-if="preview.jira === 'Live'" class="warn">
+            {{
+              t(
+                "確認後將寫入真實 Jira 專案。",
+                "Confirmation writes to your live Jira project.",
+              )
+            }}
+          </p></template
+        >
+        <template v-else-if="modal === 'original'"
+          ><Fields v-model="original" />
+          <p class="warn">
+            {{
+              t(
+                "修改後將回到草稿並需重新核准。",
+                "Changes reset approval and return this request to Draft.",
+              )
+            }}
+          </p></template
+        >
+        <p v-else-if="modal === 'regenerate'">
+          {{
+            t(
+              "保存目前版本和答覆後，重新產生草稿並重新審核。",
+              "Save current edits and answers, then regenerate a draft for review.",
+            )
+          }}
+        </p>
+        <p v-else-if="modal === 'absent'" class="warn">
+          {{
+            t(
+              "請確認已人工檢查遠端且無此議題。此操作只開放手動重試。",
+              "Confirm you checked Jira and found no issue. This enables manual retry only.",
+            )
+          }}
+        </p>
+        <p v-else>
+          {{ t("確認執行", "Confirm") }}「{{ name(modal) }}」 ·
+          {{ numberId(doc.number) }} v{{ doc.version }}?
+        </p>
+        <div class="actions">
+          <button @click="modal = ''">{{ t("取消", "Cancel") }}</button><button
+            v-if="modal !== 'jira' || approved"
+            class="primary"
+            :disabled="!!s.busy || (modal === 'original' && !valid(original))"
+            @click="action(modal)"
+          >
+            {{ t("確認", "Confirm") }}
+          </button>
+        </div>
+      </template></Modal
+    >
+  </div>
+  <div v-else class="empty">
+    {{ s.error || t("載入中…", "Loading…")
+    }}<button v-if="s.error" @click="load">{{ t("重試", "Retry") }}</button>
+  </div>
+</template>

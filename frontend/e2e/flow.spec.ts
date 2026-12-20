@@ -1,0 +1,169 @@
+import { test, expect, type Page } from "@playwright/test";
+const btn = (p: Page, name: string) =>
+  p.getByRole("button", { name, exact: true });
+const confirm = async (p: Page) => {
+  await p.locator("dialog .primary").click();
+  await expect(p.locator("dialog")).toHaveCount(0);
+};
+async function start(p: Page, n = 1, draft = false) {
+  await p.goto("/new");
+  await expect(btn(p, "AI 分析")).toBeDisabled();
+  await btn(p, "載入範例").click();
+  await p
+    .locator("dialog .option")
+    .nth(n - 1)
+    .click();
+  await btn(p, draft ? "儲存草稿" : "AI 分析").click();
+  await expect(p.locator(".review .badge")).toHaveText(
+    draft ? "草稿" : "待釐清",
+  );
+}
+async function answer(p: Page) {
+  await btn(p, "帶入示範答覆").click();
+  await btn(p, "依答覆重新分析").click();
+  await confirm(p);
+  await expect(p.locator(".review .badge")).toHaveText("待審核");
+}
+async function approve(p: Page) {
+  await btn(p, "核准需求").click();
+  await confirm(p);
+  await expect(p.locator(".review .badge")).toHaveText("已核准");
+}
+async function edit(p: Page) {
+  await btn(p, "Edit summary").click();
+  await p.getByLabel("SUM", { exact: true }).fill("主管匯出月報");
+  await btn(p, "儲存草稿").click();
+  await expect(p.locator("#summary")).toContainText("人工修改");
+}
+test("AC-001 002 003 004 005 006 007 008 009 014 016 017 018 019 020 • review and delivery", async ({
+  page: p,
+}) => {
+  let submits = 0;
+  p.on("request", (r) => {
+    if (r.url().endsWith("/jira") && r.method() === "POST") submits++;
+  });
+  await start(p);
+  await expect(btn(p, "核准需求")).toBeDisabled();
+  await expect(btn(p, "建立 Jira 議題")).toBeDisabled();
+  await expect(p.locator("#summary")).toContainText("推論");
+  await expect(p.locator("#objective")).toContainText("待確認");
+  await expect(p.locator(".blockitem")).toHaveCount(12);
+  await edit(p);
+  await p.reload();
+  await expect(p.locator("#summary")).toContainText("主管匯出月報");
+  await btn(p, "AI 原始輸出").click();
+  await expect(p.locator("dialog")).not.toContainText("主管匯出月報");
+  await btn(p, "Close").click();
+  await btn(p, "歷史版本").click();
+  await p.locator("dialog button").filter({ hasText: "v2" }).click();
+  await expect(p.locator("dialog pre")).toContainText("下載所屬部門的報表");
+  await btn(p, "Close").click();
+  await answer(p);
+  await approve(p);
+  await edit(p);
+  await expect(p.locator(".review .badge")).toHaveText("待審核");
+  await approve(p);
+  await btn(p, "建立 Jira 議題").click();
+  await expect(p.locator("dialog pre")).toContainText("Given");
+  await btn(p, "取消").click();
+  expect(submits).toBe(0);
+  await btn(p, "建立 Jira 議題").click();
+  await p.locator("dialog .primary").dblclick();
+  await expect(p.locator(".hint")).toContainText("MOCK-");
+  await expect(btn(p, "建立 Jira 議題")).toBeDisabled();
+  expect(submits).toBe(1);
+  await p.reload();
+  await expect(p.locator(".hint")).toContainText("MOCK-");
+});
+test("AC-010 011 015 • organizations, roles, KPI and filters", async ({
+  page: p,
+}) => {
+  await start(p, 2, true);
+  const url = p.url();
+  await p.goto("/");
+  const token = await p.evaluate(() => sessionStorage.token);
+  const headers = { Authorization: "Bearer " + token };
+  const res = await (
+    await p.request.get("/api/requirements", { headers })
+  ).json();
+  await expect(p.locator(".stat strong").first()).toHaveText(String(res.total));
+  await p.getByRole("searchbox").fill("退款");
+  await expect(p.locator("tbody tr").first()).toContainText("退款");
+  await p.getByLabel("Status", { exact: true }).selectOption("Draft");
+  await expect(p.locator("tbody tr").first()).toContainText("草稿");
+  await btn(p, "Profile").click();
+  await p
+    .locator("dialog .option")
+    .filter({ hasText: "Demo Company A" })
+    .filter({ hasText: "Viewer" })
+    .click();
+  await expect(p.locator(".profile")).toContainText("Viewer");
+  await p.goto(url);
+  await expect(p.locator(".review")).toBeVisible();
+  await expect(btn(p, "AI 分析")).toHaveCount(0);
+  await btn(p, "Profile").click();
+  await p
+    .locator("dialog .option")
+    .filter({ hasText: "Demo Company B" })
+    .filter({ hasText: "PM" })
+    .click();
+  await expect(p.locator(".org")).toContainText("Demo Company B");
+  await p.goto(url);
+  await expect(p.getByRole("alert")).toContainText("找不到資料");
+});
+test("AC-012 013 • failure preservation and reconciliation", async ({
+  page: p,
+}) => {
+  await start(p, 3, true);
+  await p.locator(".original summary").first().click();
+  await btn(p, "模擬分析失敗").click();
+  await expect(p.locator(".warn")).toContainText("原文已保存");
+  await p.reload();
+  await expect(p.locator(".quote")).toContainText("離職");
+  await btn(p, "AI 分析").click();
+  await answer(p);
+  await approve(p);
+  await btn(p, "建立 Jira 議題").click();
+  await p.getByLabel("Scenario").selectOption("timeout");
+  await confirm(p);
+  await expect(p.locator(".review .badge")).toHaveText("建單待確認");
+  await p.reload();
+  await expect(btn(p, "建立 Jira 議題")).toBeDisabled();
+  await btn(p, "對帳").click();
+  await btn(p, "確認遠端無建單").click();
+  await confirm(p);
+  await expect(p.locator(".hint")).toContainText("1 次嘗試");
+  await expect(btn(p, "建立 Jira 議題")).toBeEnabled();
+});
+for (const n of [2, 3, 4, 5]) {
+  test("Mock example " + n + " through Jira", async ({ page: p }) => {
+    await start(p, n);
+    await answer(p);
+    await approve(p);
+    await btn(p, "建立 Jira 議題").click();
+    await confirm(p);
+    await expect(p.locator(".hint")).toContainText("MOCK-");
+  });
+}
+test("tablet language switch and administrator", async ({ page: p }) => {
+  await p.setViewportSize({ width: 820, height: 1024 });
+  await p.goto("/");
+  await btn(p, "Language").click();
+  await expect(p.locator("h1")).toHaveText("Dashboard");
+  await p.getByLabel("Distribution").selectOption("edits");
+  await expect(p.locator(".plots")).toContainText("Human edits");
+  await btn(p, "Profile").click();
+  await p
+    .locator("dialog .option")
+    .filter({ hasText: "Demo Company A" })
+    .filter({ hasText: "Admin" })
+    .click();
+  await expect(p.locator(".profile")).toContainText("Admin");
+  await p.goto("/settings");
+  await expect(p.locator(".member")).toHaveCount(4);
+  await btn(p, "Test Jira connection").click();
+  await expect(p.getByRole("alert")).toContainText("Mock");
+  expect(
+    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBeTruthy();
+});

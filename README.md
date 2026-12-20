@@ -1,0 +1,71 @@
+# SpecFlow AI
+AI 智慧需求分析與專案交付管理平台 · 本機 MVP 0.1.0
+
+從客戶原文到有驗收條件、可回查版本的 Jira 議題。預設是免費的雙 Mock，所有示範企業、使用者、客戶、KPI 及議題都屬模擬資料。程式不會自動送出 Jira。
+## 快速啟動
+在 Windows 開啟 Docker Desktop 並使用 Linux 容器。在 specflow-ai 根目錄的 PowerShell 執行
+```powershell
+docker compose up --build
+```
+初次需要網路下載映像與套件。若偏好背景執行並開啟瀏覽器，使用 `./start.ps1` 或 `docker compose up --build -d --wait`。Docker Compose 需支援選填 env_file 與 --wait。本機驗證版本為 Compose v5.1.2。
+- [產品首頁](http://localhost:5173) 自動進入 Demo Company A 的 PM。右上角公司或頭像可切換企業與四種角色。
+- [API 健康檢查](http://localhost:8000/api/health) 及 [Swagger](http://localhost:8000/docs)。
+- `docker compose ps` 查服務，`docker compose logs --tail 80 backend` 看啟動問題。一次性 credentials 容器成功退出屬正常。停止用 `docker compose down`，保留 pgdata 和 credentials 兩個具名磁碟區。勿刪除資料或密碼磁碟區。
+- 初次啟動自動建立 PostgreSQL、執行 Alembic 與種子資料。既有租戶不重複填入種子。主機只綁定 127.0.0.1，資料庫不公開連接埠。
+## 兩分鐘試用
+1. 選「新增需求 → 載入範例 → 部門報表下載權限」，再選「AI 分析」。
+2. 打開左側原文、右側「原文引用」和「待確認問題」。點「帶入示範答覆 → 依答覆重新分析 → 確認」。
+3. 編輯需求摘要，按「完成」及「儲存草稿」。比對「AI 原始輸出」或「歷史版本」。
+4. 檢查驗收與 Jira 預覽。按「核准需求」並確認，再按「建立 Jira 議題」，選 success 確認。重整後可看到 MOCK 編號。換案例時可選 lost 或 timeout 演練對帳。
+5. [完整操作手冊](docs/17_User_Manual.md) 包含角色、設定、表單、審核、失敗恢復與五個案例。[英文逐字稿](docs/18_Demo_Script.md) 含按鍵和時間。[測試與追溯](docs/13_Requirements_Traceability_Matrix.md) 列出 20 個驗收條件。
+## Demo 與 Live
+沒有 .env 即以 Demo 模式啟動。登入令牌保存在當前瀏覽器分頁。Demo 模擬身分可切換，僅適合本機，不要對外開放。
+在授權後才啟用外部服務，真實 AI 會傳送需求資料並可能計費，Live Jira 確認會寫入指定專案。對機密建議使用非同步目錄下的獨立部署或受管密鑰。本工作區位於 OneDrive，.gitignore 不能阻止同步。不要將金鑰寫入程式碼、Git 或前端。
+1. 用獨立部署目錄和新資料庫，避免混用示範帳號。複製 .env.example 為 .env。設定 APP_ENV=production、DEMO_LOGIN=false、ORG_NAME 和 ADMIN_TOKEN。ADMIN_TOKEN 需至少 32 字元的隨機值，請由密碼管理器產生及保管。正式模式停用 Demo 帳號，首次會建立 primary 組織與 Admin。以 Access token 登入，再由 Admin 建立成員。
+2. OpenAI 使用 AI_MODE=openai、OPENAI_API_KEY、OPENAI_MODEL。請選帳號可使用且支援 Responses 和 Structured Outputs 的模型，不預設模型。切回時設 AI_MODE=mock。
+3. Jira 使用 JIRA_MODE=live，設定 JIRA_BASE_URL（https 開頭的站點根網址，限 *.atlassian.net）、JIRA_EMAIL、JIRA_API_TOKEN、JIRA_PROJECT_KEY。預設使用 Task、Medium 進行測試。建單前會驗證所選類型、權限、必要欄位與 priority。自訂必填欄位無法映射時會擋下。切回時設 JIRA_MODE=mock。
+4. 再執行 `docker compose up --build -d --wait` 並重新登入。在設定檢查兩種實際模式與 Jira 連線。兩種服務獨立切換，僅 primary 組織的非 Demo 會員可走 Live。缺少任一服務的必要憑證時該服務會顯示 Mock。已選 Live 但請求失敗不捏造成功結果。恢復完整 Demo 可使用初始環境或移開 .env 後重啟。
+5. API 由 [OpenAI Structured Outputs 文件](https://developers.openai.com/api/docs/guides/structured-outputs) 與 [Atlassian Jira Cloud v3](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/) 設計。[API 規格](docs/07_API_Specification.md) 含連線與對帳依據。正式 SaaS 試點前仍須強化企業認證、憑證輪替、租戶級配置、TLS、資料保留與監控。
+## 專案與分工
+|目錄|技術與選擇|
+|---|---|
+|frontend/src|Vue 3、TypeScript、Vite 加快表單迭代，Pinia / Router 管理身分、語言和路由。Tailwind、Lucide 統一樣式，Apache ECharts 產生圖表。Nginx 提供 SPA 與同源 API 代理。|
+|backend/app|Python 3.12、FastAPI、Pydantic 共用 API 和 AI 驗證。SQLAlchemy / Alembic 管理可遷移的資料庫，PostgreSQL 支援交易、列鎖及唯一約束。|
+|backend/evaluation|獨立 CLI，30 筆含標準字詞的模擬案例。[Mock CSV](backend/reports/mock.csv) 與 [原始輸出](backend/reports/mock-raw.json) 分檔。|
+|docs|[架構](docs/05_System_Architecture.md)、[ERD](docs/06_Database_ERD.md)、[技術取捨與替代方案](docs/09_Technical_Decision_Log.md)、[評估方法](docs/10_AI_Evaluation_Plan.md) 與其他 PM 文件。|
+|.github/workflows|推送或建立 PR 時執行 lint、單元與整合、Chromium、建置與 Docker 驗證。[查看 GitHub Actions](https://github.com/Katherine623/specflow-ai/actions)。|
+## 原生開發與測試
+本機已驗證 Python 3.12、Node 22 與 npm。原生環境需要後端虛擬環境與 npm 套件。若要同時啟動原生開發伺服器，先停止同埠 Compose。以下命令在根目錄開始。
+```powershell
+Set-Location backend
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.lock
+.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\alembic.exe check
+.\.venv\Scripts\ruff.exe check .
+.\.venv\Scripts\ruff.exe format --check .
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m evaluation.run
+Set-Location ../frontend
+npm.cmd ci
+npx.cmd playwright install chromium
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+npm.cmd run e2e
+```
+Windows 建立虛擬環境亦可使用 uv venv --python 3.12 與 uv pip install -r requirements.lock。原生預設 backend/specflow.db，請使用 Alembic 建表。另開終端機於 backend 執行 `.\.venv\Scripts\python.exe -m app.seed`，接著執行 `.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000`。前端從 frontend 執行 `npm.cmd run dev`。Playwright 另開 5174、8010 使用隔離暫存資料庫。未設定 OpenAI 或 Jira 金鑰也能跑完整套測試。
+### 在 Compose 驗證 PostgreSQL
+根目錄執行，第一條只在測試庫尚未存在時使用。專用資料庫會累積測試資料，請勿將 TEST_DATABASE_URL 指到展示庫或企業資料庫。
+```powershell
+docker compose exec -T db createdb -U specflow specflow_test
+docker compose exec -T backend sh -c 'export TEST_DATABASE_URL=postgresql+psycopg://specflow:$(cat /keys/postgres)@db/specflow_test && python -m pytest -q -p no:cacheprovider'
+docker compose exec -T backend alembic check
+```
+## 驗證邊界
+[進度](DEVELOPMENT_STATUS.md) 與 [SIT](docs/11_SIT_Test_Plan.md) 記錄已執行測試。Mock 以規則回放，對一般文字採拆句及通用提示，無法驗證客戶回答的真實性。語義品質、OpenAI 真實延遲與費用、企業 Jira 寫入、UAT、備援還原、雲端與商業成果均待驗證。
+
+## 實際畫面
+[儀表板](docs/screenshots/dashboard.png) · [平板新增需求](docs/screenshots/new-tablet.png) · [左右審查](docs/screenshots/review.png)
+
+![SpecFlow AI Dashboard](docs/screenshots/dashboard.png)

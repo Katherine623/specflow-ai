@@ -1,0 +1,59 @@
+name: specflow-ai
+services:
+  credentials:
+    image: python:3.12-slim
+    volumes:
+      - credentials:/keys
+    command:
+      - python
+      - -c
+      - |
+        import os,secrets,pathlib
+        p=pathlib.Path('/keys/postgres')
+        if not p.exists(): p.write_text(secrets.token_hex(32))
+        os.chown(p,10001,10001)
+        p.chmod(0o444)
+  db:
+    image: postgres:16-alpine
+    depends_on:
+      credentials:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: specflow
+      POSTGRES_DB: specflow
+      POSTGRES_PASSWORD_FILE: /keys/postgres
+    volumes:
+      - credentials:/keys:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U specflow -d specflow"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    ports: ["127.0.0.1:8000:8000"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_PASSWORD_FILE: /keys/postgres
+    volumes:
+      - credentials:/keys:ro
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports: ["127.0.0.1:5173:80"]
+volumes:
+  pgdata:
+  credentials:

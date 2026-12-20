@@ -1,0 +1,8 @@
+# 本機展示發布計畫
+版本 0.1.0。範圍為個人開發工作區的雙 Mock 展示。禁止以展示資料對外承諾 SLA。
+1. 保存當前程式與待回退版本、確認資料庫備份可用，檢查 .env 未追蹤。全新 Demo 不需建立 .env。
+2. 確認 5173、8000 空閒及 Docker Desktop Linux 引擎可用。執行 docker compose config --quiet 與 README 測試。另查核 migrations/versions 與 SQLAlchemy 對齊。
+3. 執行 docker compose up --build -d --wait。一次性 credentials 產生內部密碼，資料庫健康後後端自動遷移、建立缺少的種子並啟動，最後由 Nginx 提供網頁。
+4. 確認 docker compose ps、/api/health、/docs，登入 A 後切 B，依 18 腳本核對最新建單 Key 和歷史。credentials 正常退出碼為 0。
+5. 記錄映像版本、資料庫目前 revision、測試結果及異常。若無法登入、資料外洩或重複建單，先停止對外使用並依回退計畫處理。
+6. 進入企業試點前另行處理企業 UAT、憑證撤銷、網路 TLS、備份演練及 Live 測試專案授權。推送後至 [GitHub Actions](https://github.com/Katherine623/specflow-ai/actions) 核對該次提交的 CI 結果。

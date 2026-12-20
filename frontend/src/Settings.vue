@@ -1,0 +1,128 @@
+<script setup lang="ts">
+import { ref, onMounted } from "vue";
+import { useStore, type Data } from "./store";
+import { Cable, Save, UserPlus } from "lucide-vue-next";
+const s = useStore(),
+  { t } = s,
+  roles = ["Admin", "PM", "Engineer", "Viewer"];
+const members = ref<Data[]>([]),
+  org = ref({ ...s.me }),
+  newMember = ref({ name: "", email: "", role: "Viewer" }),
+  secret = ref("");
+async function load() {
+  if (s.me?.role === "Admin") members.value = await s.api("/members");
+}
+onMounted(load);
+async function save() {
+  s.me = await s.api("/organization", "PATCH", {
+    name: org.value.name,
+    jira_enabled: org.value.jira_enabled,
+  });
+  s.accounts = await s.api("/accounts");
+  s.success(t("已更新設定", "Settings saved"));
+}
+async function role(m: Data, event: Event) {
+  const input = event.target as HTMLSelectElement;
+  const value = input.value;
+  input.value = m.role;
+  if (confirm(t("確認變更角色？", "Confirm role change?"))) {
+    await s.api("/members/" + m.id, "PATCH", { role: value });
+    await load();
+    s.accounts = await s.api("/accounts");
+    s.success(t("角色已更新", "Role updated"));
+  }
+}
+async function add() {
+  secret.value = (await s.api("/members", "POST", newMember.value)).token;
+  newMember.value = { name: "", email: "", role: "Viewer" };
+  await load();
+}
+async function test() {
+  const x = await s.api("/jira/test");
+  s.success(
+    x.jira +
+      " · " +
+      x.project_key +
+      " · " +
+      t("連線與專案檢查成功", "Connection and project validated"),
+  );
+}
+</script>
+<template>
+  <div v-if="s.me" class="formpage">
+    <div class="pageHead">
+      <h1>{{ t("設定", "Settings") }}</h1>
+      <p>{{ s.me.org }} · {{ s.me.name }} · {{ s.me.role }}</p>
+    </div>
+    <section class="panel pad">
+      <h2>{{ t("服務連線", "Integrations") }}</h2>
+      <p>
+        AI · {{ s.me.ai }}　 Jira · {{ s.me.jira }} / {{ s.me.project_key }}
+      </p>
+      <p class="muted">
+        {{
+          t(
+            "模型、憑證與 Jira 專案由伺服器環境變數管理。Mock 模式僅使用模擬資料。",
+            "Models, credentials and Jira projects are configured on the server. Mock results are simulated.",
+          )
+        }}
+      </p>
+      <button v-if="s.canEdit" :disabled="!!s.busy" @click="test">
+        <Cable />{{ t("測試 Jira 連線", "Test Jira connection") }}
+      </button>
+    </section>
+    <template v-if="s.me.role === 'Admin'">
+      <form class="panel pad" @submit.prevent="save">
+        <h2>{{ t("組織設定", "Organization settings") }}</h2>
+        <label
+          >{{ t("名稱", "Name")
+          }}<input v-model="org.name" required maxlength="80" /></label
+        ><label class="row"
+          ><input v-model="org.jira_enabled" type="checkbox" />{{
+            t("啟用 Jira 建單", "Enable Jira creation")
+          }}</label
+        ><button :disabled="!!s.busy">
+          <Save />{{ t("儲存設定", "Save settings") }}
+        </button>
+      </form>
+      <section class="panel pad">
+        <h2>{{ t("成員與角色", "Members & roles") }}</h2>
+        <div v-for="m in members" :key="m.id" class="row between member">
+          {{ m.name
+          }}<select
+            :value="m.role"
+            :disabled="m.id === s.me.id || !!s.busy"
+            @change="role(m, $event)"
+          >
+            <option v-for="r in roles" :key="r">{{ r }}</option>
+          </select>
+        </div>
+        <form class="row mt-4 wrap" @submit.prevent="add">
+          <input
+            v-model="newMember.name"
+            required
+            :placeholder="t('姓名', 'Name')"
+          /><input
+            v-model="newMember.email"
+            type="email"
+            placeholder="Email"
+            required
+          /><select v-model="newMember.role">
+            <option v-for="r in roles" :key="r">{{ r }}</option></select
+          ><button :disabled="!!s.busy">
+            <UserPlus />{{ t("新增成員", "Add member") }}
+          </button>
+        </form>
+        <p v-if="secret" class="warn">
+          {{
+            t(
+              "僅顯示一次，請妥善保存登入金鑰",
+              "Copy this one-time display of the access token",
+            )
+          }}
+          · {{ secret }}
+        </p>
+      </section></template
+    >
+  </div>
+</template>

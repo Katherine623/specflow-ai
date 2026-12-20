@@ -1,0 +1,32 @@
+"""Playwright 專用暫存資料庫，僅綁定本機。"""
+
+import os
+import tempfile
+
+import uvicorn
+
+
+def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ.update(
+            DATABASE_URL="sqlite:///" + tmp + "/e2e.db",
+            APP_ENV="development",
+            DEMO_LOGIN="true",
+            AI_MODE="mock",
+            JIRA_MODE="mock",
+        )
+        os.environ.pop("DB_PASSWORD_FILE", None)
+        from app.auth import bootstrap
+        from app.db import Base, Session, engine
+
+        Base.metadata.create_all(engine)
+        with Session() as s:
+            bootstrap(s)
+        try:
+            uvicorn.run("app.main:app", host="127.0.0.1", port=8010, log_level="warning")
+        finally:
+            engine.dispose()
+
+
+if __name__ == "__main__":
+    main()
