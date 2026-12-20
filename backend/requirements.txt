@@ -14,3 +14,4 @@ defusedxml==0.7.1
 XlsxWriter==3.2.5
 
 argon2-cffi==25.1.0
+mangum==0.22.0

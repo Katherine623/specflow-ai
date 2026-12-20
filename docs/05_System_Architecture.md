@@ -107,3 +107,7 @@ flowchart LR
   Host -->|127.0.0.1 連接埠 18080| Web[Vue 與 FastAPI]
   Web -->|Docker 內部網路| DB[(PostgreSQL 16)]
 ```
+
+## 無伺服器試點
+
+[架構圖、權限與資料流](27_AWS_Serverless.md)記錄四個 Lambda 入口、私有 Aurora PostgreSQL、SQS 及 EventBridge Scheduler。入口使用原有登入和組織權限，CloudFront 另外檢查來源 IPv4。

@@ -3,7 +3,7 @@ AI-Powered Technical Project Management Platform · 本機候選版 1.0.0-rc.1
 
 ## 新版從這裡開始
 
-開啟 [登入頁](http://localhost:5173/login)，選「建立工作區」就能從空白組織開始，建立自己的需求、邀請成員、分派任務和追蹤受阻原因。已登入示範帳號時，請先從右上角登出。參閱[工作區教學](docs/25_Team_Workspace.md)及 [AWS 私用部署](docs/26_AWS_Pilot.md)。
+開啟 [登入頁](http://localhost:5173/login)，選「建立工作區」就能從空白組織開始，建立自己的需求、邀請成員、分派任務和追蹤受阻原因。已登入示範帳號時，請先從右上角登出。參閱[工作區教學](docs/25_Team_Workspace.md)、[AWS 單機部署](docs/26_AWS_Pilot.md)及 [AWS 無伺服器部署](docs/27_AWS_Serverless.md)。
 
 若想演練範例，登入頁選「試用獨立示範環境」，再到 [示範中心](http://localhost:5173/demo) 載入「代理主管的七天權限」。從需求釐清、版本差異到 PR、CI、缺陷、人工驗收和報表都可以在本機操作。已有進度可另開副本。正式服務、企業驗收與付費模型仍待授權及驗證。
 

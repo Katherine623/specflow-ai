@@ -79,3 +79,5 @@ R7、R8 對應 [PRD](01_Product_Requirements_Document.md)。故事及驗收分�
 |US-047／FR-047 工作區登入|AC-047 空白組織、邀請啟用與登出|TC-047 [後端](../backend/tests/test_work.py)、[瀏覽器](../frontend/e2e/work.spec.ts)|本機通過|
 |US-048／FR-048 分派追蹤|AC-048 組織隔離、負責人權限、受阻與版本衝突|TC-048 同上及[操作指南](25_Team_Workspace.md)|本機通過|
 |US-049／FR-049 私用部署|AC-049 關閉示範與註冊、網站限主機內部位址、套件校驗|TC-049 [部署測試](V1_TEST_REPORT.md)、[實機程序](26_AWS_Pilot.md)|本機通過，AWS 待驗證|
+|US-050／FR-050 無伺服器分析|AC-050 背景工作去重、角色再驗證、頁面自動更新|TC-050 [後端](../backend/tests/test_serverless.py)、[瀏覽器](../frontend/e2e/serverless.spec.ts)|本機通過|
+|US-051／FR-051 無伺服器試點|AC-051 網站預設關閉、資料庫權限隔離、重複遷移|TC-051 [Lambda 測試](../infra/test_serverless.py)、[實機程序](27_AWS_Serverless.md)|本機通過，AWS 待驗證|

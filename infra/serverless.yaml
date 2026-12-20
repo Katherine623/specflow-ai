@@ -1,0 +1,390 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: SpecFlow private serverless pilot for Tokyo
+Parameters:
+  EngineVersion:
+    Type: String
+    Description: Supported Aurora PostgreSQL 16 minor version with 0 ACU in the target region
+    AllowedPattern: '16\.([3-9]|[1-9][0-9]+)'
+  ViewerIPv4:
+    Type: String
+    Description: Single trusted IPv4 address (no CIDR)
+    AllowedPattern: '([0-9]{1,3}\.){3}[0-9]{1,3}'
+  EnableSite:
+    Type: String
+    AllowedValues: ['true','false']
+    Default: 'false'
+  EnableSchedule:
+    Type: String
+    AllowedValues: ['true','false']
+    Default: 'false'
+Conditions:
+  Publish: !Equals [!Ref EnableSite, 'true']
+  Schedule: !Equals [!Ref EnableSchedule, 'true']
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+    MemorySize: 768
+    Timeout: 28
+    VpcConfig:
+      SecurityGroupIds: [!GetAtt ApplicationSG.GroupId]
+      SubnetIds: [!Ref NetA, !Ref NetB]
+      Ipv6AllowedForDualStack: true
+    Environment:
+      Variables:
+        SPECFLOW_LAMBDA: '1'
+        APP_ENV: production
+        DB_HOST: !GetAtt Database.Endpoint.Address
+        DEMO_LOGIN: 'false'
+        JIRA_WORKER_ENABLED: 'false'
+        GITHUB_WORKER_ENABLED: 'false'
+        AI_MODE: mock
+        JIRA_MODE: mock
+        HIDE_API_DOCS: 'true'
+Resources:
+  Network:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.74.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+  IPv6:
+    Type: AWS::EC2::VPCCidrBlock
+    Properties:
+      VpcId: !Ref Network
+      AmazonProvidedIpv6CidrBlock: true
+  Outbound:
+    Type: AWS::EC2::EgressOnlyInternetGateway
+    Properties:
+      VpcId: !Ref Network
+  Table:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Network
+  Route:
+    Type: AWS::EC2::Route
+    DependsOn: IPv6
+    Properties:
+      RouteTableId: !Ref Table
+      DestinationIpv6CidrBlock: '::/0'
+      EgressOnlyInternetGatewayId: !Ref Outbound
+  NetA:
+    Type: AWS::EC2::Subnet
+    DependsOn: IPv6
+    Properties:
+      VpcId: !Ref Network
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: 10.74.0.0/24
+      MapPublicIpOnLaunch: false
+      Ipv6CidrBlock: !Select [0, !Cidr [!Select [0, !GetAtt Network.Ipv6CidrBlocks], 2, 64]]
+  LinkA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref Table
+      SubnetId: !Ref NetA
+  NetB:
+    Type: AWS::EC2::Subnet
+    DependsOn: IPv6
+    Properties:
+      VpcId: !Ref Network
+      AvailabilityZone: !Select [1, !GetAZs '']
+      CidrBlock: 10.74.1.0/24
+      MapPublicIpOnLaunch: false
+      Ipv6CidrBlock: !Select [1, !Cidr [!Select [0, !GetAtt Network.Ipv6CidrBlocks], 2, 64]]
+  LinkB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref Table
+      SubnetId: !Ref NetB
+  ApplicationSG:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref Network
+      GroupDescription: PostgreSQL and outbound HTTPS only
+      SecurityGroupEgress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIpv6: '::/0'}
+        - {IpProtocol: tcp, FromPort: 5432, ToPort: 5432, CidrIp: 10.74.0.0/16}
+  StorageSG:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref Network
+      GroupDescription: PostgreSQL from Lambda only
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !GetAtt ApplicationSG.GroupId}
+  StorageNets:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private SpecFlow database
+      SubnetIds: [!Ref NetA, !Ref NetB]
+  Database:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: aurora-postgresql
+      EngineVersion: !Ref EngineVersion
+      DatabaseName: specflow
+      MasterUsername: specflow_owner
+      ManageMasterUserPassword: true
+      StorageEncrypted: true
+      EnableHttpEndpoint: false
+      BackupRetentionPeriod: 7
+      DBSubnetGroupName: !Ref StorageNets
+      VpcSecurityGroupIds: [!GetAtt StorageSG.GroupId]
+      ServerlessV2ScalingConfiguration:
+        MinCapacity: 0
+        MaxCapacity: 2
+        SecondsUntilAutoPause: 300
+  Writer:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref Database
+      DBInstanceClass: db.serverless
+      Engine: aurora-postgresql
+      PubliclyAccessible: false
+  RuntimeSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"specflow_runtime"}'
+        GenerateStringKey: password
+        PasswordLength: 48
+        ExcludePunctuation: true
+  AdminSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      GenerateSecretString: {PasswordLength: 48, ExcludePunctuation: true}
+  OriginSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      GenerateSecretString: {PasswordLength: 48, ExcludePunctuation: true}
+  DeadLetters:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 1209600
+  AnalysisQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 1080
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DeadLetters.Arn
+        maxReceiveCount: 3
+  Gateway:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+  Http:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../.local/serverless/lambda.zip
+      Handler: app.aws_entry.http
+      Environment:
+        Variables:
+          DB_SECRET_ARN: !Ref RuntimeSecret
+          ORIGIN_SECRET_ARN: !Ref OriginSecret
+          SITE_ENABLED: !Ref EnableSite
+          SYNC_SCHEDULED: !Ref EnableSchedule
+          ANALYSIS_QUEUE_URL: !Ref AnalysisQueue
+      Policies:
+        - AWSLambdaVPCAccessExecutionRole
+        - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref RuntimeSecret}
+        - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref OriginSecret}
+        - SQSSendMessagePolicy: {QueueName: !GetAtt AnalysisQueue.QueueName}
+      Events:
+        Requests:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Gateway
+            Path: '/api/{proxy+}'
+            Method: ANY
+            PayloadFormatVersion: '2.0'
+  Analysis:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../.local/serverless/lambda.zip
+      Handler: app.aws_entry.analyze_batch
+      Timeout: 180
+      Environment:
+        Variables:
+          DB_SECRET_ARN: !Ref RuntimeSecret
+          QUEUE_ARN: !GetAtt AnalysisQueue.Arn
+      Policies:
+        - AWSLambdaVPCAccessExecutionRole
+        - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref RuntimeSecret}
+        - SQSPollerPolicy: {QueueName: !GetAtt AnalysisQueue.QueueName}
+      Events:
+        Analyze:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt AnalysisQueue.Arn
+            BatchSize: 1
+            ScalingConfig: {MaximumConcurrency: 2}
+            FunctionResponseTypes: [ReportBatchItemFailures]
+  Sync:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../.local/serverless/lambda.zip
+      Handler: app.aws_entry.synchronize
+      Timeout: 480
+      Environment:
+        Variables:
+          DB_SECRET_ARN: !Ref RuntimeSecret
+      Policies:
+        - AWSLambdaVPCAccessExecutionRole
+        - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref RuntimeSecret}
+      Events:
+        Weekdays:
+          Type: ScheduleV2
+          Properties:
+            State: !If [Schedule, ENABLED, DISABLED]
+            ScheduleExpression: 'cron(0/15 9-17 ? * MON-FRI *)'
+            ScheduleExpressionTimezone: Asia/Taipei
+            FlexibleTimeWindow: {Mode: 'OFF'}
+            Input: '{"action":"sync"}'
+            RetryPolicy: {MaximumRetryAttempts: 1, MaximumEventAgeInSeconds: 900}
+  Migrate:
+    Type: AWS::Serverless::Function
+    DependsOn: Writer
+    Properties:
+      CodeUri: ../.local/serverless/lambda.zip
+      Handler: app.aws_entry.migrate
+      Timeout: 300
+      Environment:
+        Variables:
+          DB_SECRET_ARN: !GetAtt Database.MasterUserSecret.SecretArn
+          APP_SECRET_ARN: !Ref RuntimeSecret
+          ADMIN_SECRET_ARN: !Ref AdminSecret
+      Policies:
+        - AWSLambdaVPCAccessExecutionRole
+        - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !GetAtt Database.MasterUserSecret.SecretArn}
+        - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref RuntimeSecret}
+        - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref AdminSecret}
+  HttpLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${Http}'
+      RetentionInDays: 14
+  AnalysisLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${Analysis}'
+      RetentionInDays: 14
+  SyncLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${Sync}'
+      RetentionInDays: 14
+  MigrateLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${Migrate}'
+      RetentionInDays: 14
+  Assets:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+  OriginAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-static'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  Viewer:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub '${AWS::StackName}-allow-viewer'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Single viewer and SPA routes
+        Runtime: cloudfront-js-2.0
+      FunctionCode: !Sub |
+        function handler(event) {
+          if (event.viewer.ip !== '${ViewerIPv4}') {
+            return {statusCode: 403, statusDescription: 'Forbidden'};
+          }
+          var r = event.request;
+          if (!r.uri.startsWith('/api/') && !r.uri.startsWith('/assets/') && r.uri !== '/logo.svg') {
+            r.uri = '/index.html';
+          }
+          return r;
+        }
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: !If [Publish, true, false]
+        IPV6Enabled: false
+        HttpVersion: http2
+        Origins:
+          - Id: Static
+            DomainName: !GetAtt Assets.RegionalDomainName
+            OriginAccessControlId: !GetAtt OriginAccess.Id
+            S3OriginConfig: {OriginAccessIdentity: ''}
+          - Id: Api
+            DomainName: !Sub '${Gateway}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+            OriginCustomHeaders:
+              - HeaderName: X-Specflow-Origin
+                HeaderValue: !Sub '{{resolve:secretsmanager:${OriginSecret}:SecretString}}'
+        DefaultCacheBehavior:
+          TargetOriginId: Static
+          ViewerProtocolPolicy: https-only
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          FunctionAssociations:
+            - {EventType: viewer-request, FunctionARN: !GetAtt Viewer.FunctionARN}
+        CacheBehaviors:
+          - TargetOriginId: Api
+            PathPattern: '/api/*'
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PATCH, PUT, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt Viewer.FunctionARN}
+  ReadAssets:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Assets
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudfront.amazonaws.com}
+            Action: s3:GetObject
+            Resource: !Sub '${Assets.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+Outputs:
+  AssetsBucket:
+    Value: !Ref Assets
+  MigrationFunction:
+    Value: !Ref Migrate
+  SiteUrl:
+    Condition: Publish
+    Value: !Sub 'https://${Distribution.DomainName}'
+  DistributionId:
+    Value: !Ref Distribution
+  AdminSecretArn:
+    Value: !Ref AdminSecret

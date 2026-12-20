@@ -39,3 +39,7 @@ SQLite 與 PostgreSQL 各 19 項 pytest、4 項 Vitest、8 組 Playwright 通過
 2. 依 [TC-035 至 TC-046](13_Requirements_Traceability_Matrix.md) 檢查未授權讀寫、跨租戶 ID、版本衝突與否決流程。GitHub 錯誤須保留最後快照，簽章失敗不入列。XML 外部實體與不合法報告應拒絕。
 3. 以七天案例跑失敗、修正、確認新 SHA、複測及兩次人工簽核。驗證 Done 後仍需補件、舊版矩陣無新工單、跨頁下鑽、空分母、CSV、Excel 及列印輸出。
 4. 將服務回應用 MockTransport 或替身攔截，另核對文件權限、CRM 去重、會議草稿、Copilot 工具、RAID 與報告。實際結果、警告與未驗項目見 [測試報告](V1_TEST_REPORT.md)。
+
+## TC-050、051 無伺服器試點
+
+先依[本機驗證](27_AWS_Serverless.md)打包。執行 test_serverless.py，核對兩次遷移、受限帳號、未授權請求、分析工作重送及排程。後端 pytest 再強制佇列傳輸錯誤、角色撤回與版本過期，檢查沒有重複版本或跨企業資料。另須獲授權在 AWS 驗證實際網路、IAM、TLS、排程、冷啟動與還原。

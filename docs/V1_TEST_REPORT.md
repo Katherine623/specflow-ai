@@ -74,3 +74,9 @@ PostgreSQL 測試請建立全新的空白測試庫，先移除測試程序中的
 另以私用 Compose 設定在隔離網路重跑，測試時移除對外埠並用記憶體暫存 PostgreSQL。啟動後健康檢查通過，Alembic 無待套用差異。重啟應用容器後，管理員仍可登入，示範與自助註冊維持停用。此項沒有重啟資料庫或驗證磁碟還原。
 
 已完成 AWS 身分與主機清單唯讀檢查，雲端主機建立、安裝、SSH 連線、實際計費和還原仍待驗證。
+
+## 無伺服器增量驗證
+
+2026-12-21。本機回歸基準為 pytest 50 項與 Vitest 12 項。修改後 SQLite 及 PostgreSQL 16 各 57 項通過，Vitest 12 項通過，原有 Chromium 16 項及另外啟用本機背景分析的 1 項通過。新增瀏覽器案例控制首次讀取狀態以驗證更新，使用真實本機 API 取得最後結果。Starlette 與 Mangum 各有一項棄用提示。
+
+Ruff、ESLint、TypeScript、正式建置與 Compose 檢查通過。AWS SAM CLI 及 cfn-lint 本機驗證通過。以 AWS 官方 Python 3.12 映像執行實際 ZIP、兩次 Alembic 遷移、資料庫角色隔離及事件處理。AWS 服務由替身取代，測試範圍及尚待驗證項目見[試點程序](27_AWS_Serverless.md)。

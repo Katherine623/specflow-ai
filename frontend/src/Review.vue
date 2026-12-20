@@ -315,6 +315,14 @@ function updateLabels(item: Data, e: Event) {
         <History />{{ name("history") }}
       </button>
     </div>
+    <p v-if="doc.status === 'Analyzing'" role="status" class="hint">
+      {{
+        t(
+          "分析進行中，結果會自動更新。你可以先離開此頁，稍後再回來查看。",
+          "Analysis in progress. Results refresh automatically. You can leave this page and return later.",
+        )
+      }}
+    </p>
     <p v-if="doc.error" class="warn">{{ s.tr(doc.error) }}</p>
     <div v-if="doc.issue && tab === 'analysis'" class="hint">
       {{ doc.issue.mode }} · {{ s.tr(doc.issue.status) }} ·

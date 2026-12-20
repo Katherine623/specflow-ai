@@ -70,3 +70,10 @@
 - 已完成[工作區與任務](docs/25_Team_Workspace.md)、獨立示範入口、密碼登入、成員邀請、進度歷程及權限限制。本機既有 PostgreSQL 已備份、升級，資料卷保留。
 - [回歸測試](docs/V1_TEST_REPORT.md)通過。單機部署包已在本機產生並驗證，詳見 [AWS 手冊](docs/26_AWS_Pilot.md)。未上傳本機資料庫或帳號。
 - 本次已驗證 AWS 登入並唯讀盤點已啟用區域，未找到可沿用的 EC2 或 Lightsail 主機。已核對東京區方案，尚待明確授權才建立付費資源。公開服務、外部整合、實機還原與企業驗收尚未執行。
+
+## 2026-12-21 · 無伺服器試點
+
+- GitHub main 的 d4878db 已驗證推送，該次 GitHub Actions 通過。以下無伺服器異動另計。
+- [AWS SAM 試點](docs/27_AWS_Serverless.md)沿用 Vue、FastAPI 與 PostgreSQL。已完成 Lambda 打包、SQS 分析工作、重複投遞保護、網頁狀態自動更新、獨立資料庫遷移和選用的工作日同步排程。網站與排程預設關閉。
+- SQLite 和 PostgreSQL 16 各 57 項、Vitest 12 項、Playwright 原 16 項與新增 1 項通過。Ruff、ESLint、TypeScript、正式建置、Docker Compose、SAM 與 cfn-lint 檢查通過。
+- 未建立 AWS 資源或啟用外部服務。下一階段需經授權實測雲端網路、IAM、Aurora 休眠與帳單，另規劃實際第三方服務的網路出口及 Webhook 入口。

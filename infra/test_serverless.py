@@ -1,0 +1,140 @@
+"""以隔離網路、暫存 PostgreSQL 驗證實際 Lambda ZIP，無需 AWS 帳號。"""
+
+import os
+import secrets
+import subprocess
+import time
+from pathlib import Path
+
+base = Path(__file__).resolve().parents[1]
+bundle = base / ".local/serverless/lambda.zip"
+runtime = "public.ecr.aws/lambda/python:3.12"
+prefix = "specflow-verify-" + secrets.token_hex(6)
+
+
+def docker(*args, **kwargs):
+    return subprocess.check_output(["docker", *args], **kwargs).decode().strip()
+
+
+inside = r"""
+import os, sys, json, zipfile
+os.chdir('/tmp')
+with zipfile.ZipFile('/bundle.zip') as z:
+    assert not any(n.startswith(('/','../')) or '/.env' in n for n in z.namelist())
+    z.extractall('task')
+os.chdir('task')
+sys.path.insert(0,os.getcwd())
+from app import aws_entry as entry
+password=os.environ["POSTGRES_PASSWORD"]
+admin=os.environ["TEST_ADMIN"]
+app_password=os.environ["TEST_APP"]
+def secret(key):
+    return {"ADMIN_SECRET_ARN":admin, "APP_SECRET_ARN":json.dumps({"password":app_password}),
+            "ORIGIN_SECRET_ARN":os.environ["TEST_ORIGIN"]}[key]
+entry.secret=secret
+entry.configure=lambda:None
+os.environ.update(APP_ENV="production",SPECFLOW_LAMBDA="1",SITE_ENABLED="true",JIRA_WORKER_ENABLED="false",
+                  ANALYSIS_QUEUE_URL="local",QUEUE_ARN="local-queue",
+                  DATABASE_URL="postgresql://postgres:"+password+"@db/specflow")
+for _ in range(2):
+    assert entry.migrate({"action":"migrate"},None)["migrated"]
+from app import db, workflow
+db.engine.dispose()
+db.engine=db.create_db_engine("postgresql+psycopg://specflow_runtime:"+app_password+"@db/specflow")
+db.Session.configure(bind=db.engine)
+with db.engine.connect() as c:
+    assert not c.exec_driver_sql("SELECT has_schema_privilege('public','CREATE')").scalar()
+    assert not c.exec_driver_sql("SELECT has_table_privilege('alembic_version','UPDATE')").scalar()
+out=[]
+workflow.enqueue=lambda url,job: out.append(job)
+def call(method,path,body=None,token=admin,expected=200):
+    event={"version":"2.0","requestContext":{"http":{"method":method,"path":"/api/"+path,"sourceIp":"127.0.0.1"}},
+           "headers":{"authorization":"Bearer "+token,"content-type":"application/json",
+                      "x-specflow-origin":os.environ["TEST_ORIGIN"]},"rawQueryString":"",
+           "body":json.dumps(body) if body is not None else ""}
+    resp=entry.http(event,None)
+    assert resp['statusCode']==expected,(method,path,resp['statusCode'])
+    return json.loads(resp['body'])
+assert call("GET","access")=={"signup":False,"auto_demo":False}
+assert call("GET","accounts")==[]
+call("GET","me",token="unknown",expected=401)
+assert call("GET","me")["role"]=="Admin"
+doc=call("POST","requirements",dict(project="test",title="Launch",source="Email",
+    customer="Quality",original="Please add checks for duplicate import records."),expected=201)
+path="requirements/"+doc["id"]
+assert call("POST",path+"/analyze",{"revision":doc["revision"]},expected=202)["status"]=="Analyzing"
+msg={"messageId":"1","eventSourceARN":"local-queue","body":out.pop()}
+assert entry.analyze_batch({"Records":[msg,msg]},None)=={"batchItemFailures":[]}
+assert call("GET",path)["version"]==2
+assert entry.synchronize({"action":"sync"},None)=={"jira":0}
+print("PASS: ZIP, migrations x2, restricted runtime, non-demo HTTP, async job, duplicate, schedule")
+"""
+
+
+def run():
+    if not bundle.is_file():
+        raise FileNotFoundError("請先執行 infra/package-serverless.ps1")
+    for var in ("POSTGRES_PASSWORD", "TEST_ADMIN", "TEST_APP", "TEST_ORIGIN"):
+        os.environ[var] = secrets.token_hex(24)
+    net = docker("network", "create", "--internal", prefix)
+    db = None
+    try:
+        db = docker(
+            "run",
+            "-d",
+            "--name",
+            prefix + "-db",
+            "--network",
+            net,
+            "--network-alias",
+            "db",
+            "--tmpfs",
+            "/var/lib/postgresql/data",
+            "-e",
+            "POSTGRES_PASSWORD",
+            "-e",
+            "POSTGRES_DB=specflow",
+            "postgres:16-alpine",
+        )
+        for _ in range(45):
+            try:
+                docker("exec", db, "pg_isready", "-h", "127.0.0.1", "-U", "postgres")
+                break
+            except subprocess.CalledProcessError:
+                time.sleep(1)
+        else:
+            raise TimeoutError("PostgreSQL")
+        print(
+            docker(
+                "run",
+                "--rm",
+                "-i",
+                "--network",
+                net,
+                "--entrypoint",
+                "python",
+                "--mount",
+                f"type=bind,source={bundle},target=/bundle.zip,readonly",
+                "-e",
+                "POSTGRES_PASSWORD",
+                "-e",
+                "TEST_ADMIN",
+                "-e",
+                "TEST_APP",
+                "-e",
+                "TEST_ORIGIN",
+                runtime,
+                "-B",
+                "-",
+                input=inside.encode(),
+            )
+        )
+    finally:
+        if db:
+            docker("stop", "-t", "3", db)
+            docker("rm", db)
+        docker("network", "rm", net)
+
+
+if __name__ == "__main__":
+    run()

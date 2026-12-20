@@ -1,0 +1,13 @@
+FROM public.ecr.aws/lambda/python:3.12 AS builder
+WORKDIR /asset
+COPY requirements.lock /tmp/locked
+RUN grep -Ev '^(ruff|pytest|iniconfig|pluggy|pygments|watchfiles|uvicorn|uvloop|httptools|websockets)==' /tmp/locked > /tmp/runtime && \
+    pip install --no-cache-dir --no-compile --target /asset -r /tmp/runtime
+RUN python -c "import ssl, urllib.request; data=urllib.request.urlopen('https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem', timeout=30).read(); ssl.create_default_context(cadata=data.decode('ascii')); open('rds.pem','wb').write(data)"
+COPY app/ app/
+COPY migrations/ migrations/
+COPY evaluation/ evaluation/
+COPY alembic.ini .
+RUN python -B -c "import app.aws_entry, mangum, boto3, psycopg, argon2; from pathlib import Path; import zipfile; z=zipfile.ZipFile('/lambda.zip','w',zipfile.ZIP_DEFLATED); [z.write(f) for f in sorted(Path('.').rglob('*')) if f.is_file()]; assert sum(i.file_size for i in z.infolist())<250*1024*1024; z.close()"
+FROM scratch
+COPY --from=builder /lambda.zip /lambda.zip

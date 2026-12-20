@@ -118,3 +118,7 @@ Jira 採 [Cloud Basic Auth](https://developer.atlassian.com/cloud/jira/platform/
 |GET /api/tasks/{tid}/history|讀取變更、留言、作者與版本。跨組織查詢回 404。|
 
 操作步驟見[工作區教學](25_Team_Workspace.md)。
+
+## 非同步分析
+
+POST /api/requirements/{rid}/analyze 仍要求 PM 或 Admin 與當前 revision。原有同步模式回 200。設定 ANALYSIS_QUEUE_URL 後回 202 和 Analyzing 的需求快照。前端每五秒 GET /api/requirements/{rid} 直到完成，沒有額外開放工作查詢或遷移端點。佇列無法接受工作回 503，請先重新讀取需求。已領取的工作如遇程序中斷，確認狀態後五分鐘可用既有 recover 端點。開發時設定 LOCAL_ASYNC_ANALYSIS=true 可用本機背景工作測試，不會連線 AWS。

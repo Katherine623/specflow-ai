@@ -99,3 +99,14 @@ erDiagram
   work_tasks ||--|{ work_task_events : "版本"
   members ||--o{ work_task_events : "更新"
 ```
+
+## 背景分析
+
+Alembic 87e45818ebdc 在 3a7e10398bd2 後新增 analysis_jobs。每次分析至多一筆工作，以組織、會員、分析及需求修訂版檢查執行資格。previous_status 保留失敗前狀態。佇列只傳工作 UUID。
+
+```mermaid
+erDiagram
+  organizations ||--o{ analysis_jobs : "隔離"
+  organization_memberships ||--o{ analysis_jobs : "送件"
+  ai_analyses ||--o| analysis_jobs : "背景執行"
+```

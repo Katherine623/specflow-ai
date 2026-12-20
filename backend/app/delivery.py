@@ -98,7 +98,8 @@ def details(s, m, r, iid=None):
         "webhooks": receipts,
         "history": history,
         "enabled": enabled,
-        "scheduled": env("JIRA_WORKER_ENABLED", "true").lower() == "true" and enabled,
+        "scheduled": enabled
+        and (env("JIRA_WORKER_ENABLED", "true").lower() == "true" or env("SYNC_SCHEDULED") == "true"),
         "interval": interval(),
         "version": r.version,
     }

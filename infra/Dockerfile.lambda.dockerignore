@@ -1,0 +1,15 @@
+*
+!requirements.lock
+!alembic.ini
+!app/**
+!migrations/**
+!evaluation/**
+**/__pycache__/
+**/.env*
+**/*.key
+**/*.pem
+**/*.log
+**/*.db*
+**/*.dump
+**/reviews.json
+**/*.pyc

@@ -20,6 +20,7 @@ from sqlalchemy import (
     event,
 )
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.pool import NullPool
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 env = os.getenv
@@ -51,7 +52,13 @@ def database_url():
     return value
 
 
-engine = create_engine(database_url(), pool_pre_ping=True, hide_parameters=True)
+def create_db_engine(url):
+    # Lambda 在兩次呼叫間會凍結程序。歸還連線時直接斷開，允許 Aurora 休眠。
+    options = {"poolclass": NullPool} if env("SPECFLOW_LAMBDA") == "1" else {"pool_pre_ping": True}
+    return create_engine(url, hide_parameters=True, **options)
+
+
+engine = create_db_engine(database_url())
 if engine.dialect.name == "sqlite":
 
     @event.listens_for(engine, "connect")
@@ -157,6 +164,16 @@ class Analysis(Tenant):
     inputs = Column(JSON, nullable=False)
     raw = Column(JSON)
     error = Column(String)
+
+
+class AnalysisJob(Tenant):
+    __tablename__ = "analysis_jobs"
+    analysis_id = fk("ai_analyses")
+    member_id = fk("organization_memberships")
+    revision = Column(Integer, nullable=False)
+    previous_status = field()
+    state = field("queued")
+    __table_args__ = (UniqueConstraint("analysis_id"),)
 
 
 class Version(Tenant):

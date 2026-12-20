@@ -76,6 +76,8 @@ export const zh: Record<string, string> = {
   permission: "權限",
   boundary: "邊界",
   validation: "資料驗證",
+  "Analysis unavailable. Refresh before retrying.":
+    "目前無法送出分析，請重新整理後再試。",
   "Analysis failed. Original saved.": "分析失敗，原文已保存。",
   "Conflict. Please refresh.": "資料已異動，請重新整理。",
   "No match. Verify remotely.": "查無結果，請向遠端確認。",
