@@ -1,0 +1,173 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: SpecFlow AI RC private environment. Review and provision credentials before increasing DesiredCount.
+Parameters:
+  Vpc: {Type: AWS::EC2::VPC::Id}
+  Subnets: {Type: 'List<AWS::EC2::Subnet::Id>'}
+  TrustedNetwork: {Type: String, Description: Private CIDR of the corporate network}
+  Certificate: {Type: String, Description: ACM certificate ARN}
+  BackendImage: {Type: String, Description: Private ECR image URI with digest}
+  FrontendImage: {Type: String, Description: Private ECR image URI with digest}
+  DatabaseUrlSecret: {Type: String, Description: Secret ARN for the application SQLAlchemy URL}
+  DesiredCount: {Type: Number, Default: 0, MinValue: 0, MaxValue: 1}
+Resources:
+  AlbGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Internal HTTPS
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref TrustedNetwork}
+  TaskGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: ALB to nginx only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, SourceSecurityGroupId: !Ref AlbGroup}
+  DbGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: ECS to PostgreSQL
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref TaskGroup}
+  DbSubnets:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private subnets
+      SubnetIds: !Ref Subnets
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: postgres
+      EngineVersion: '16'
+      DBName: specflow
+      MasterUsername: specflowowner
+      ManageMasterUserPassword: true
+      DBSubnetGroupName: !Ref DbSubnets
+      DBInstanceClass: db.t4g.small
+      StorageType: gp3
+      AllocatedStorage: '20'
+      StorageEncrypted: true
+      DeletionProtection: true
+      PubliclyAccessible: false
+      BackupRetentionPeriod: 7
+      VPCSecurityGroups: [!Ref DbGroup]
+  AdminSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      GenerateSecretString: {PasswordLength: 48, ExcludePunctuation: true}
+  Archive:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VersioningConfiguration: {Status: Enabled}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties: {RetentionInDays: 30}
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - {Effect: Allow, Principal: {Service: ecs-tasks.amazonaws.com}, Action: 'sts:AssumeRole'}
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+      Policies:
+        - PolicyName: ReadAssignedSecrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: [!Ref AdminSecret, !Ref DatabaseUrlSecret]
+  Cluster:
+    Type: AWS::ECS::Cluster
+  Task:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Cpu: '512'
+      Memory: '1024'
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: api
+          Image: !Ref BackendImage
+          Essential: true
+          Environment:
+            - {Name: APP_ENV, Value: production}
+            - {Name: DEMO_LOGIN, Value: 'false'}
+            - {Name: AI_MODE, Value: mock}
+            - {Name: JIRA_MODE, Value: mock}
+          Secrets:
+            - {Name: DATABASE_URL, ValueFrom: !Ref DatabaseUrlSecret}
+            - {Name: ADMIN_TOKEN, ValueFrom: !Ref AdminSecret}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-region: !Ref 'AWS::Region', awslogs-group: !Ref Logs, awslogs-stream-prefix: api}
+        - Name: web
+          Image: !Ref FrontendImage
+          Essential: true
+          PortMappings: [{ContainerPort: 80}]
+          Environment:
+            - {Name: API_UPSTREAM, Value: '127.0.0.1:8000'}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-region: !Ref 'AWS::Region', awslogs-group: !Ref Logs, awslogs-stream-prefix: web}
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Type: application
+      Scheme: internal
+      Subnets: !Ref Subnets
+      SecurityGroups: [!Ref AlbGroup]
+  Targets:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: HTTP
+      Port: 80
+      VpcId: !Ref Vpc
+      TargetType: ip
+      HealthCheckPath: /api/health
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 443
+      Protocol: HTTPS
+      Certificates: [{CertificateArn: !Ref Certificate}]
+      DefaultActions: [{Type: forward, TargetGroupArn: !Ref Targets}]
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: Listener
+    Properties:
+      Cluster: !Ref Cluster
+      LaunchType: FARGATE
+      DesiredCount: !Ref DesiredCount
+      TaskDefinition: !Ref Task
+      HealthCheckGracePeriodSeconds: 180
+      DeploymentConfiguration:
+        DeploymentCircuitBreaker: {Enable: true, Rollback: true}
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          SecurityGroups: [!Ref TaskGroup]
+          Subnets: !Ref Subnets
+      LoadBalancers:
+        - {ContainerName: web, ContainerPort: 80, TargetGroupArn: !Ref Targets}
+Outputs:
+  RdsHost: {Value: !GetAtt Database.Endpoint.Address}
+  PrivateHost: {Value: !GetAtt LoadBalancer.DNSName}

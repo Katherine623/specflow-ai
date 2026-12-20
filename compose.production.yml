@@ -1,0 +1,13 @@
+name: specflow-rc-production
+services:
+  backend:
+    ports: !override ["127.0.0.1:8020:8000"]
+    environment:
+      APP_ENV: production
+      DEMO_LOGIN: "false"
+    restart: unless-stopped
+  frontend:
+    ports: !override ["127.0.0.1:5190:80"]
+    restart: unless-stopped
+  db:
+    restart: unless-stopped

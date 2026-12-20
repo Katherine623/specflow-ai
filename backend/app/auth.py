@@ -45,11 +45,17 @@ def auth(
     check(credentials, "Login required", 401)
     token = digest(credentials.credentials)
     m = s.scalar(select(Member).where(Member.token_hash == token))
-    if not m and DEMO:
+    if m and s.get(Org, m.organization_id).slug.startswith("work-"):
+        check(False, "Activate invitation first", 401)
+    if not m:
         m = s.scalar(
             select(Member)
             .join(Token)
-            .where(Token.digest == token, Token.expires > now(), Member.demo.is_(True))
+            .where(
+                Token.digest == token,
+                Token.expires > now(),
+                Token.organization_id == Member.organization_id,
+            )
         )
     check(m and (DEMO or not m.demo), "Session expired", 401)
     return m
@@ -83,6 +89,7 @@ def profile(s, m):
         "name": u.name,
         "org": o.name,
         "slug": o.slug,
+        "demo": DEMO and o.slug in ("a", "b"),
         "jira_enabled": o.jira_enabled,
     }
 
@@ -104,6 +111,10 @@ def login(body: Login, s: DB):
     check(DEMO)
     m = s.get(Member, str(body.id))
     check(m and m.demo, "Account unavailable", 401)
+    return start_session(s, m, "demo-login")
+
+
+def start_session(s, m, event):
     token = token_urlsafe(36)
     s.execute(delete(Token).where(Token.expires < now()))
     s.add(
@@ -114,7 +125,7 @@ def login(body: Login, s: DB):
             expires=now() + timedelta(hours=12),
         )
     )
-    log(s, m, "demo-login")
+    log(s, m, event)
     s.commit()
     return {"token": token}
 

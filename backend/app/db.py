@@ -45,7 +45,10 @@ def database_url():
             host="db",
             database="specflow",
         )
-    return env("DATABASE_URL", "sqlite:///./specflow.db")
+    value = env("DATABASE_URL", "sqlite:///./specflow.db")
+    if value.startswith(("postgres://", "postgresql://")):
+        return "postgresql+psycopg://" + value.split("://", 1)[1]
+    return value
 
 
 engine = create_engine(database_url(), pool_pre_ping=True, hide_parameters=True)

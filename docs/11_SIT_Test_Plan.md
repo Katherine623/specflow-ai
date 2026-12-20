@@ -32,3 +32,10 @@ SQLite 與 PostgreSQL 各 19 項 pytest、4 項 Vitest、8 組 Playwright 通過
 - 本機攔截驗證 Live 流程只有 GET。通知中的 Done 未覆蓋實際回讀的 Testing。遇到 429 且有 Retry-After 時保留資料與待恢復記錄，無有效秒數時等下次週期。真實 Jira、Webhooks 網路傳遞及企業 UAT 待授權驗證。
 - 曾遇到 Docker 時鐘回退造成紀錄排序錯誤，改以每工單序號排序並加入回歸。Playwright 編輯步驟曾在重新分析完成前操作，改為等待實際狀態再編輯。修正後整套重跑。Starlette TestClient 使用 httpx 仍有棄用提醒，後續需追蹤相依套件更新。
 - [RTM](13_Requirements_Traceability_Matrix.md) 記錄每項本機測試依據。[真人驗收](12_UAT_Test_Plan.md) 獨立執行。
+
+## RC 整合測試
+
+1. 從 b33692a 建立基線。比對乾淨安裝和既有 PostgreSQL 升級，另測 SQLite 及啟用 vector 的 PostgreSQL。每次使用獨立測試庫。
+2. 依 [TC-035 至 TC-046](13_Requirements_Traceability_Matrix.md) 檢查未授權讀寫、跨租戶 ID、版本衝突與否決流程。GitHub 錯誤須保留最後快照，簽章失敗不入列。XML 外部實體與不合法報告應拒絕。
+3. 以七天案例跑失敗、修正、確認新 SHA、複測及兩次人工簽核。驗證 Done 後仍需補件、舊版矩陣無新工單、跨頁下鑽、空分母、CSV、Excel 及列印輸出。
+4. 將服務回應用 MockTransport 或替身攔截，另核對文件權限、CRM 去重、會議草稿、Copilot 工具、RAID 與報告。實際結果、警告與未驗項目見 [測試報告](V1_TEST_REPORT.md)。

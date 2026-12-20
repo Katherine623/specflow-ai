@@ -161,6 +161,7 @@ def mock_key(r):
 @router.post("/requirements/{rid}/jira")
 def create(rid: UUID, body: Create, s: DB, m: Editor):
     check(body.confirm, "Explicit confirmation required", 422)
+    check(m.demo or modes(s, m)["jira"] == "Live", "Jira disabled")
     check(s.get(Org, m.organization_id).jira_enabled, "Jira disabled")
     r = find(s, m, rid, body.revision)
     check(r.status in ("Approved", "Jira Failed"), "Approval required or issue already in progress", 409)

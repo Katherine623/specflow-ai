@@ -27,7 +27,9 @@ onBeforeRouteLeave(
     !dirty.value ||
     confirm(t("放棄未儲存的需求？", "Discard unsaved changes?")),
 );
-onMounted(async () => (examples.value = await s.api("/examples")));
+onMounted(async () => {
+  if (s.me?.demo) examples.value = await s.api("/examples");
+});
 function load(x: Data) {
   form.value = {
     ...blank(),
@@ -73,7 +75,7 @@ async function submit(analyze: boolean) {
           }}
         </p>
       </div>
-      <button @click="modal = 'examples'">
+      <button v-if="s.me?.demo" @click="modal = 'examples'">
         <BookOpen />{{ t("載入範例", "Load example") }}
       </button>
     </div>
@@ -130,8 +132,7 @@ async function submit(analyze: boolean) {
       :title="t('清除輸入內容？', 'Clear all fields?')"
       @close="modal = ''"
       ><div class="actions">
-        <button @click="modal = ''">{{ t("取消", "Cancel") }}</button
-        ><button
+        <button @click="modal = ''">{{ t("取消", "Cancel") }}</button><button
           class="primary"
           @click="
             form = blank();

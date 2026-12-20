@@ -1,4 +1,4 @@
-﻿# SpecFlow AI 開發進度
+# SpecFlow AI 開發進度
 ## Sprint 0 · 規格與架構
 已檢查空白工作區，建立獨立 Git 目錄及保存規格。Windows / Python 3.12.6 / Node 22.19 / Docker Desktop。外部 API 與企業 UAT 待驗證。
 完成架構、頁面規劃與 ERD。實測原檔及 SPEC SHA-256 一致，Docker 引擎可用。尚無可執行服務，下一步建置遷移與身分權限。
@@ -50,3 +50,23 @@
 - 實測｜SQLite 與 PostgreSQL 各 30 項、Vitest 8 項、Chromium 11 組，含原 20 項 AC。Ruff、ESLint、TypeScript、正式建置、Compose、Alembic 與 Mock 檢查通過。Docker 觀察到 49 筆背景讀取。原 162 筆需求、338 個版本、49 筆工單、96 筆核准的整表內容比對一致，保留兩個 volumes。見 [SIT](docs/11_SIT_Test_Plan.md)。
 - 未完與已知問題｜Live 以本機模擬 HTTP 驗證，未接真實 Jira、公開接收端或付費服務，未做真人 UAT 或上線壓測。追蹤已連結工單與實際讀到的狀態，未匯入完整遠端歷史。TestClient 有相依套件棄用提醒。
 - 下一步｜獲授權後依[沙箱程序](docs/21_Jira_Delivery.md)核對唯讀權限、客製狀態與事件，安排[人工驗收](docs/12_UAT_Test_Plan.md)。再評估佇列監控、留存期限與獨立的 UAT 簽核。
+
+## v1.0 RC · Sprint 9–20
+基線 b33692a，開始時無待提交變更，保留使用者程式與 Docker volumes。先讀取規格、文件、應用、建置與 CI 檔案並備份 PostgreSQL。修改前 SQLite 30、PostgreSQL 30、Vitest 8、Playwright 11 組通過。Ruff、ESLint、vue-tsc、正式建置、專用測試庫 Alembic check 通過。已知提醒為 TestClient 的 httpx 棄用警示及 Node 色彩環境變數。進度見 [總表](docs/23_V1_Master_Plan.md) 與 [檢核](docs/24_Implementation_Checklist.md)。續作先查 git status，在 backend 以虛擬環境執行 python -m pytest -q，在 frontend 依 README 執行 npm.cmd test 與 npm.cmd run e2e。未授權遠端寫入、推送、付費或公開部署。
+
+### RC 開發檢查點
+已增量建置 S9–19 的後端路由、18 張資料表及 Vue 頁面。S20 的 100 筆合成標註集、示範入口、限流及結構化日誌已加入。隔離 SQLite 與 PostgreSQL 16 加 vector 擴充各 13 項新測試已通過，另有 Demo 載入測試。瀏覽器首次巡覽 18 頁及 5 種額外裝置設定，手機版篩選待複查。旗艦流程發現舊 SHA 重複提議，修正後重跑。尚需完成整套測試、部署文件和差異核對。測試套件為 backend/tests/test_rc.py、frontend/e2e/rc.spec.ts。實際服務仍待授權。
+
+## 2026-12-20 · 1.0.0-rc.1 本機候選版
+
+- 在 main 的 b33692a 上增量開發，尚未部署。S9–11 新增 GitHub、CI、版本 RTM。S12–13 新增變更影響、缺陷複測、SIT、UAT 及本機發版。S14–16 新增 CRM、Confluence 與會議。S17–20 新增 RAID、11 項唯讀工具、管理報表、11 個示範情境、合成評估和環境範本。
+- 新增 backend/app/rc、frontend/src/rc 與 Alembic 904c4ee12b01（前版 78bd670f2a43）。已套用本機 Docker。既有 PostgreSQL 及兩個 volumes 保留。升級前備份在 DB 容器 /tmp/sf-pre-rc-b33692a.dump，非長期備援。隔離還原核對四張核心表，原列未缺漏。備份後有一筆既有需求狀態更新、一張新 Mock 工單和一筆核准，均已保留。
+- 最終 SQLite 48、PostgreSQL 48、pgvector 子集 18、Vitest 12、Playwright 15 全數通過。Ruff、ESLint、TypeScript、正式建置、Alembic、三組 Compose 結構、cfn-lint 及本機健康檢查通過。離線 100 筆合成任務集合一致 90 筆，資訊缺漏 10/20。尚無外部模型及真人結果。
+- 續作先查 git status 和 [變更清單](docs/V1_CHANGES.md)。啟動使用 docker compose up --build，從 http://localhost:5173/demo 開始。重跑依 [測試報告](docs/V1_TEST_REPORT.md)，使用新的隔離資料庫。狀態見 [檢核](docs/24_Implementation_Checklist.md)，架構和操作見 [指南](docs/V1_COMPLETE_GUIDE.md)。
+- Live Verification Pending。待授權再按 [外部驗證](docs/V1_INTEGRATION_STATUS.md) 執行。仍需改善資訊缺漏、真實資料的權限映射及權杖管理、大量資料分頁、正式人工驗收、負載及資安審查。履歷可用範圍見 [作品集](docs/V1_PORTFOLIO_EVIDENCE.md)。
+
+## 2026-12-20 · 私人工作區與 AWS 試點準備
+
+- 已完成[工作區與任務](docs/25_Team_Workspace.md)、獨立示範入口、密碼登入、成員邀請、進度歷程及權限限制。本機既有 PostgreSQL 已備份、升級，資料卷保留。
+- [回歸測試](docs/V1_TEST_REPORT.md)通過。單機部署包已在本機產生並驗證，詳見 [AWS 手冊](docs/26_AWS_Pilot.md)。未上傳本機資料庫或帳號。
+- 本次已驗證 AWS 登入並唯讀盤點已啟用區域，未找到可沿用的 EC2 或 Lightsail 主機。已核對東京區方案，尚待明確授權才建立付費資源。公開服務、外部整合、實機還原與企業驗收尚未執行。

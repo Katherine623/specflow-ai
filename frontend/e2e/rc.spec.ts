@@ -1,0 +1,225 @@
+import { test, expect, type Page } from "@playwright/test";
+test.beforeEach(async ({ page }) => page.setDefaultTimeout(12000));
+const btn = (p: Page, name: string) =>
+  p.getByRole("button", { name, exact: true });
+const submit = async (p: Page, name: string, path: string) => {
+  const res = p.waitForResponse(
+    (r) => r.url().includes(path) && r.request().method() !== "GET",
+  );
+  await btn(p, name).click();
+  expect((await res).status()).toBe(200);
+  await expect(p.locator(".rc fieldset")).toBeEnabled();
+};
+test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest and actual sign-off", async ({
+  page: p,
+}) => {
+  test.setTimeout(150000);
+  await p.goto("/demo");
+  await btn(p, "載入旗艦案例").click();
+  await p.getByRole("link", { name: /1 · 需求與 AI/ }).click();
+  await btn(p, "AI 分析").click();
+  await p
+    .getByLabel("Answer Q-1", { exact: true })
+    .fill("代理主管限本人部門，授權七天到期後一律拒絕。");
+  await btn(p, "依答覆重新分析").click();
+  await p.locator("dialog .primary").click();
+  await expect(p.locator(".review .badge")).toHaveText("待審核");
+  const rid = p.url().split("/requirements/")[1].split("?")[0];
+  const go = async (path: string) => {
+    await p.goto("/" + path + "?rid=" + rid);
+    await expect(p.locator(".rc fieldset")).toBeEnabled();
+  };
+  await go("impact");
+  await expect(p.locator(".cards")).toContainText("GET /reports/delegated");
+  await p.goto("/requirements/" + rid);
+  for (const [button, status] of [
+    ["核准需求", "已核准"],
+    ["建立 Jira 議題", "已建單"],
+  ]) {
+    await btn(p, button).click();
+    await p.locator("dialog .primary").click();
+    await expect(p.locator(".review .badge")).toHaveText(status);
+  }
+  await go("github");
+  await submit(p, "載入示範 PR", "/repository");
+  await submit(p, "確認關聯", "/links/");
+  await go("ci");
+  await expect(p.locator("tbody").first()).toContainText("failure");
+  await go("tests");
+  await submit(p, "產生測試草稿", "/quality/plans");
+  await submit(p, "確認納入計畫 (6)", "/quality/confirm");
+  async function execute(n: number, status: string) {
+    await btn(p, "執行").nth(n).click();
+    await p.getByLabel("Test status").selectOption(status);
+    await p
+      .getByLabel("實際結果")
+      .fill(status === "Failed" ? "七天後仍有權限" : "已按預期限制權限");
+    await p.getByLabel("證據", { exact: true }).fill("Demo · QA-" + n);
+    await submit(p, "記錄執行", "/quality/run");
+  }
+  await execute(0, "Failed");
+  await go("github");
+  await p.getByLabel("Git scenario").selectOption("fixed");
+  await submit(p, "同步儲存庫", "/sync");
+  await submit(p, "確認關聯", "/links/");
+  await go("ci");
+  await expect(p.locator("tbody tr").first()).toContainText("success");
+  await go("defects");
+  await submit(p, "要求複測", "/retest");
+  await go("tests");
+  for (let n = 0; n < 6; n++) await execute(n, "Passed");
+  await expect(p.locator(".metrics")).toContainText("100%");
+  await go("trace");
+  await expect(p.locator("tbody").first()).toContainText("通過");
+  await p.goto("/requirements/" + rid);
+  await p.getByRole("tab", { name: "Jira 交付" }).click();
+  await p.getByLabel("Sync scenario").selectOption("done");
+  await btn(p, "立即同步").click();
+  await expect(p.getByLabel("Sync scenario")).toHaveValue("");
+  await expect(p.locator(".ticketHead")).toContainText("Done");
+  await go("uat");
+  await expect(p.locator(".metrics")).toContainText("待補件");
+  await expect(btn(p, "確認記錄發版")).toHaveCount(0);
+  for (const phase of ["sit", "uat"]) {
+    await go(phase);
+    await p.getByLabel("意見", { exact: true }).fill("Demo sign-off");
+    await p.getByLabel("證據", { exact: true }).fill("Demo · acceptance");
+    await p.getByRole("checkbox").check();
+    await submit(p, "簽核 " + phase.toUpperCase(), "/quality/sign");
+    await expect(p.locator("tbody")).toContainText("Alex Chen");
+  }
+  await expect(p.locator(".metrics")).toContainText("就緒");
+  await p.getByLabel("Release", { exact: true }).fill("Demo-v1");
+  await submit(p, "確認記錄發版", "/quality/release");
+  await go("trace");
+  await p.getByLabel("RTM version").selectOption({ index: 1 });
+  await expect(p.locator(".rc fieldset")).toBeEnabled();
+  const earlier = await p
+    .getByLabel("RTM version")
+    .locator("option:checked")
+    .innerText();
+  await expect(p.locator(".rcGrid tbody").first()).toContainText(
+    "· " + earlier,
+  );
+  await expect(p.locator(".rcGrid tbody")).not.toContainText("MOCK-");
+  await go("reports");
+  await expect(p.locator(".rcGrid")).toContainText("代理主管");
+  const download = p.waitForEvent("download");
+  await btn(p, "Excel").click();
+  expect((await download).suggestedFilename()).toMatch(/xlsx/);
+  await p.goto("/demo");
+  await submit(p, "開新副本演練", "/demo/delegate");
+  await p.getByRole("link", { name: /1 · 需求與 AI/ }).click();
+  await expect(p.locator(".review .badge")).toHaveText("草稿");
+  expect(p.url()).not.toContain(rid);
+});
+test("S14–16 • CRM, knowledge and meeting authorization", async ({
+  page: p,
+}) => {
+  await p.goto("/crm");
+  await submit(p, "同步客戶案件", "/crm/sync");
+  await submit(p, "確認轉為需求", "/draft");
+  await expect(p.locator("tbody")).toContainText("查看需求");
+  await p.goto("/knowledge");
+  await submit(p, "匯入頁面", "/knowledge/confluence");
+  await p.getByLabel("Knowledge search").fill("代理主管下載報表有效期七天");
+  await btn(p, "檢索與問答").click();
+  await expect(p.locator(".rc")).toContainText("可能衝突");
+  await p.goto("/meetings");
+  await submit(p, "整理會議", "/meetings");
+  await expect(p.locator("article")).toContainText("期限待確認");
+  await expect(btn(p, "建立需求草稿")).toBeDisabled();
+  await p.getByRole("checkbox").check();
+  await submit(p, "建立需求草稿", "/draft");
+});
+test("S17–20 • risks and tools, dark mode, responsive navigation, viewer", async ({
+  page: p,
+}) => {
+  await p.goto("/demo");
+  await btn(p, "載入旗艦案例").click();
+  await p.goto("/risks");
+  await p.getByLabel("Requirement", { exact: true }).selectOption({ index: 1 });
+  for (const [k, v] of [
+    ["標題", "上游延遲"],
+    ["緩解方式", "與工程主管確認"],
+    ["證據", "Demo #7"],
+  ])
+    await p.getByLabel(k, { exact: true }).fill(v);
+  await submit(p, "儲存 RAID", "/risks");
+  await expect(p.locator("main")).toContainText("上游延遲");
+  await p.goto("/copilot");
+  await btn(p, "今天最該處理哪些風險？").click();
+  await expect(p.locator("main")).toContainText("get_open_risks");
+  await btn(p, "Theme").click();
+  await btn(p, "Language").click();
+  await expect(p.locator("html")).toHaveClass(/dark/);
+  await p.getByRole("textbox", { name: "Find a page" }).fill("report");
+  await p.getByRole("link", { name: "Executive reports" }).click();
+  await expect(p.locator(".metrics")).toBeVisible();
+  for (const width of [820, 390]) {
+    await p.setViewportSize({ width, height: 940 });
+    expect(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+  }
+  await btn(p, "Profile").click();
+  await p
+    .locator("dialog .option")
+    .filter({ hasText: "Demo Company A" })
+    .filter({ hasText: "Viewer" })
+    .click();
+  await expect(p.locator(".profile")).toContainText("Viewer");
+  await p.goto("/audit");
+  await expect(p.locator("main")).toContainText("Access denied");
+  await p.goto("/tests");
+  await expect(p.locator("main h1")).toHaveText("Test management");
+  await expect(btn(p, "Generate drafts")).toHaveCount(0);
+});
+
+test("S11 S19 • report filters, PDF, RTM exports and no data", async ({
+  page: p,
+}) => {
+  await p.goto("/demo");
+  const card = p.locator("article").filter({ hasText: "CI 測試失敗" });
+  await card.getByRole("button").click();
+  await expect(p.locator(".jump")).toBeVisible();
+  await p.goto("/reports");
+  const apply = async () => {
+    const res = p.waitForResponse(
+      (r) =>
+        r.url().includes("/api/reports?") && r.request().method() === "GET",
+    );
+    await btn(p, "套用").click();
+    expect((await res).status()).toBe(200);
+    await expect(p.locator(".rc fieldset")).toBeEnabled();
+  };
+  await p
+    .locator(".rc form select")
+    .first()
+    .selectOption({ label: "Demo · failure" });
+  await apply();
+  await expect(p.locator(".rcGrid tbody tr")).toHaveCount(1);
+  await expect(p.locator(".rcGrid tbody")).toContainText("CI 測試失敗");
+  await p.emulateMedia({ media: "print" });
+  await expect(p.locator(".printOnly")).toBeVisible();
+  await expect(p.locator(".printOnly")).toContainText("CI 測試失敗");
+  const pdf = await p.pdf({ format: "A4", printBackground: true });
+  expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+  await p.emulateMedia({ media: "screen" });
+  await p.locator(".rcGrid a").first().click();
+  await expect(p).toHaveURL(/trace\?rid=/);
+  for (const format of ["CSV", "XLSX"]) {
+    const save = p.waitForEvent("download");
+    await btn(p, format).click();
+    expect((await save).suggestedFilename()).toBe(
+      "RTM." + format.toLowerCase(),
+    );
+  }
+  await p.goto("/reports");
+  await p.locator(".rc form input[type=date]").last().fill("2000-01-01");
+  await apply();
+  await expect(p.locator(".rcGrid .empty")).toBeVisible();
+  await expect(p.locator(".metrics")).toContainText("N/A");
+});

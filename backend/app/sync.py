@@ -266,6 +266,10 @@ async def worker(stop):
     while not stop.is_set():
         try:
             await asyncio.to_thread(run_due)
+            if env("GITHUB_WORKER_ENABLED", "true").lower() == "true":
+                from .rc.connectors import due
+
+                await asyncio.to_thread(due)
         except (SQLAlchemyError, ValueError, KeyError, TypeError) as exc:
             logging.getLogger(__name__).warning("Jira worker %s", type(exc).__name__)
         try:

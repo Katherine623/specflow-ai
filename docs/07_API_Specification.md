@@ -1,5 +1,5 @@
 # REST API
-[Swagger](http://localhost:8000/docs) 與 [OpenAPI JSON](http://localhost:8000/openapi.json) 由 FastAPI 產生。下表省略 /api。以 application/json 傳輸，除 health、accounts、demo-login 及使用獨立簽章的 jira/webhook 外皆需 Authorization Bearer。ID 使用 UUID，REQ-xxxx 是顯示編號。業務時戳為 UTC。
+[Swagger](http://localhost:8000/docs) 與 [OpenAPI JSON](http://localhost:8000/openapi.json) 由 FastAPI 產生。下表省略 /api。以 application/json 傳輸，除 health、accounts、demo-login 及使用獨立簽章的 jira/webhook 和 github/webhook 外皆需 Authorization Bearer。ID 使用 UUID，REQ-xxxx 是顯示編號。業務時戳為 UTC。
 |方法與路徑|角色與輸入|結果|
 |---|---|---|
 |GET /health|公開|資料庫連線|
@@ -50,3 +50,71 @@ Jira 採 [Cloud Basic Auth](https://developer.atlassian.com/cloud/jira/platform/
 採 [Jira Cloud 管理員 Webhook 的秘密簽署方式](https://developer.atlassian.com/cloud/jira/platform/webhooks/)。以原始內容驗證 X-Hub-Signature 的 sha256= 十六進位 HMAC，採固定時間比對。部署未設密鑰或 Live 未就緒回 503，簽章錯誤 401，資料無效 400，超過大小 413。timestamp 為 Unix 毫秒，拒絕超前逾 5 分鐘。X-Atlassian-Webhook-Identifier 缺少時改用內容 SHA-256，並獨立檢查內容重送。未連結 Key 或其他事件類型直接忽略。簽章通過仍須符合既定組織與來源，Live 不直接信任通知內的工單狀態。
 
 [Get issue](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get) 限讀取 project、summary、status、assignee、priority、duedate、updated、resolution。頂層 key、status.statusCategory 及已驗證的站點產生其餘欄位。僅取負責人顯示名。限流遵循 [Atlassian 的 Retry-After 說明](https://developer.atlassian.com/cloud/jira/platform/rate-limiting/)。參見[驗證程序](21_Jira_Delivery.md)。
+
+## 1.0.0-rc.1 新增契約
+
+依執行中的 OpenAPI 擷取，共 41 個方法與路徑組合。表內為完整路徑，本文型別可在 [Swagger](http://localhost:8000/docs) 展開查看。會員請用 Authorization Bearer。GitHub Webhook 改驗原始本文、X-Hub-Signature-256、事件名與 delivery ID。
+
+|方法|路徑|JSON 型別|查詢參數|
+|---|---|---|---|
+|GET|/api/repos|||
+|POST|/api/repos|app__rc__connectors__Create||
+|POST|/api/repos/{repo_id}/sync|Sync||
+|PATCH|/api/repos/{repo_id}||enabled|
+|POST|/api/links|Connect||
+|PATCH|/api/links/{link_id}||state|
+|POST|/api/github/webhook|||
+|POST|/api/ci/reports|Import||
+|GET|/api/ci||scope|
+|GET|/api/trace||rid, vid, fmt|
+|GET|/api/impact/{rid}||vid, previous|
+|POST|/api/impact/verify|Verify||
+|POST|/api/knowledge|Upload||
+|GET|/api/knowledge||q, kind, doc|
+|POST|/api/knowledge/{did}/revoke|||
+|GET|/api/quality/{rid}||vid|
+|POST|/api/quality/plans|Draft||
+|POST|/api/quality/confirm|Confirm||
+|POST|/api/quality/run|Run||
+|POST|/api/quality/defects/{did}/retest|Target||
+|POST|/api/quality/sign|Sign||
+|POST|/api/quality/release|Publish||
+|GET|/api/integrations|||
+|GET|/api/crm|||
+|POST|/api/crm/sync||mode, full|
+|POST|/api/crm/{sid}/draft||confirm|
+|POST|/api/knowledge/confluence|Page||
+|GET|/api/audit|||
+|GET|/api/meetings|||
+|POST|/api/meetings|Meeting||
+|PATCH|/api/meetings/{did}/actions/{n}||status|
+|POST|/api/meetings/{did}/draft||confirm|
+|PUT|/api/risks/limits|Limits||
+|POST|/api/risks|Entry|item|
+|GET|/api/risks||en|
+|POST|/api/copilot|Ask||
+|GET|/api/reports||start, end, project, customer, owner, kind, en, fmt|
+|GET|/api/workspace|||
+|POST|/api/demo/{code}||copy_id|
+|POST|/api/demo/{rid}/repository|||
+|GET|/api/evaluation|||
+
+- 讀取限組織會員，私人文件、會議另查擁有者與來源權限。audit、門檻、儲存庫啟停、Live 匯入限 Admin。PM 與 Admin 可編輯，Engineer 可建立案例提案、匯入測試報告、執行及要求複測。Demo 限開發模式會員。Copilot 只讀業務資料，另寫稽核。
+- 版本型操作傳 requirement_id 與 version_id，寫入須為最新版本。範例 `GET /api/trace?fmt=csv`、`GET /api/reports?kind=weekly&en=true&fmt=json`、`POST /api/copilot` 本文 `{"question":"哪些 Jira 完成但未驗收？","tool":"get_uat_status"}`。工具回傳 conclusion、sources、updated、action、missing 和 total。
+- 成功一般為 200，事件受理為 202。401 驗證失敗，403 權限不足，404 無可見記錄，409 版本衝突或證據不足，413 過大，422 欄位不符，429 限流，502 來源錯誤。GitHub 同步以 ok 和歷史紀錄表示上游失敗，避免把 HTTP 200 視作成功。
+- RTM 的 metrics 含 numerator、denominator、value。報表 JSON 回傳 indicators、coverage、statuses、trend、risk、items、generated、demo。Excel 使用 fmt=xlsx。Power BI 可用受控服務身分讀取，尚未取得專用 BI 憑證或測試連線。
+
+## 工作區與任務
+
+|方法與路徑|用途與限制|
+|---|---|
+|GET /api/access|回傳 signup、auto_demo，前端據以顯示入口。|
+|POST /api/access/create|僅限開發環境開放註冊時傳入 organization、name、email、password，建立空組織及管理員。|
+|POST /api/access/activate|受邀成員傳入 email、invitation、password。啟用後作廢邀請碼。|
+|POST /api/access/sign-in|email、password 換取 12 小時工作階段。密碼長度 12 至 128。|
+|GET /api/tasks|成員讀取本組織任務與進度。|
+|POST /api/tasks|PM、Admin 傳入 title、assignee_id，可附 detail、requirement_id、due、priority。|
+|PATCH /api/tasks/{tid}|必帶 revision。支援 todo、doing、blocked、done。進入 blocked 時必填 comment。Engineer 僅能更新自己受派的狀態與留言。舊版本回 409。|
+|GET /api/tasks/{tid}/history|讀取變更、留言、作者與版本。跨組織查詢回 404。|
+
+操作步驟見[工作區教學](25_Team_Workspace.md)。

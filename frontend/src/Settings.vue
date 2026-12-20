@@ -14,10 +14,11 @@ async function load() {
 }
 onMounted(load);
 async function save() {
-  s.me = await s.api("/organization", "PATCH", {
+  await s.api("/organization", "PATCH", {
     name: org.value.name,
     jira_enabled: org.value.jira_enabled,
   });
+  s.me = await s.api("/me");
   s.accounts = await s.api("/accounts");
   s.success(t("已更新設定", "Settings saved"));
 }
@@ -57,7 +58,17 @@ async function test() {
     <section class="panel pad">
       <h2>{{ t("服務連線", "Integrations") }}</h2>
       <p>
-        AI · {{ s.me.ai }}　 Jira · {{ s.me.jira }} / {{ s.me.project_key }}
+        AI ·
+        {{
+          !s.me.demo && s.me.ai === "Mock"
+            ? t("本機規則草稿", "Local rule-based drafts")
+            : s.me.ai
+        }}　 Jira ·
+        {{
+          !s.me.demo && s.me.jira === "Mock"
+            ? t("未連接", "Disconnected")
+            : s.me.jira + " / " + s.me.project_key
+        }}
       </p>
       <p class="muted">
         {{
@@ -67,7 +78,11 @@ async function test() {
           )
         }}
       </p>
-      <button v-if="s.canEdit" :disabled="!!s.busy" @click="test">
+      <button
+        v-if="s.canEdit && (s.me.demo || s.me.jira === 'Live')"
+        :disabled="!!s.busy"
+        @click="test"
+      >
         <Cable />{{ t("測試 Jira 連線", "Test Jira connection") }}
       </button>
     </section>
@@ -77,7 +92,7 @@ async function test() {
         <label
           >{{ t("名稱", "Name")
           }}<input v-model="org.name" required maxlength="80" /></label
-        ><label class="row"
+        ><label class="row" v-if="s.me.demo || s.me.jira === 'Live'"
           ><input v-model="org.jira_enabled" type="checkbox" />{{
             t("啟用 Jira 建單", "Enable Jira creation")
           }}</label
@@ -113,6 +128,14 @@ async function test() {
             <UserPlus />{{ t("新增成員", "Add member") }}
           </button>
         </form>
+        <p v-if="!s.me.demo" class="muted">
+          {{
+            t(
+              "將一次性邀請碼私下交給受邀者，請對方在登入頁選「接受邀請」設定密碼。",
+              "Share the code privately. The invited user can set a password via Accept invitation.",
+            )
+          }}
+        </p>
         <p v-if="secret" class="warn">
           {{
             t(
@@ -120,7 +143,11 @@ async function test() {
               "Copy this one-time display of the access token",
             )
           }}
-          · {{ secret }}
+          · <code data-testid="invite">{{ secret }}</code><button
+            @click="secret = ''"
+          >
+            {{ t("隱藏", "Hide") }}
+          </button>
         </p>
       </section></template
     >

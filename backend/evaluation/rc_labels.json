@@ -1,0 +1,1042 @@
+[
+  {
+    "id": "analysis-1",
+    "task": "analysis",
+    "input": "主管匯出 CSV。禁止跨部門存取。",
+    "labels": [
+      "主管匯出 CSV",
+      "禁止跨部門存取"
+    ]
+  },
+  {
+    "id": "conflict-1",
+    "task": "conflict",
+    "input": [
+      "報表下載的有效期為7天",
+      "報表下載的有效期為3天"
+    ],
+    "labels": [
+      "conflict"
+    ]
+  },
+  {
+    "id": "missing-1",
+    "task": "missing",
+    "input": "報表下載需要加強。",
+    "labels": [
+      "blocking"
+    ]
+  },
+  {
+    "id": "impact-1",
+    "task": "impact",
+    "input": [
+      "SQL",
+      "CREATE TABLE role_history (id int)"
+    ],
+    "labels": [
+      "Database",
+      "role_history"
+    ]
+  },
+  {
+    "id": "cases-1",
+    "task": "cases",
+    "input": {
+      "criterion": "禁止跨部門存取",
+      "category": "permission"
+    },
+    "labels": [
+      "permission",
+      "禁止跨部門存取"
+    ]
+  },
+  {
+    "id": "analysis-2",
+    "task": "analysis",
+    "input": "人資停用帳號。終止所有工作階段。",
+    "labels": [
+      "人資停用帳號",
+      "終止所有工作階段"
+    ]
+  },
+  {
+    "id": "conflict-2",
+    "task": "conflict",
+    "input": [
+      "員工停權的有效期為1天",
+      "員工停權的有效期為1天"
+    ],
+    "labels": [
+      "consistent"
+    ]
+  },
+  {
+    "id": "missing-2",
+    "task": "missing",
+    "input": "人資停用帳號。終止所有工作階段。",
+    "labels": [
+      "sufficient"
+    ]
+  },
+  {
+    "id": "impact-2",
+    "task": "impact",
+    "input": [
+      "OpenAPI",
+      "{\"openapi\":\"3.0.3\",\"paths\":{\"/sessions\":{\"get\":{}}}}"
+    ],
+    "labels": [
+      "API",
+      "GET /sessions"
+    ]
+  },
+  {
+    "id": "cases-2",
+    "task": "cases",
+    "input": {
+      "criterion": "終止所有工作階段",
+      "category": "integration"
+    },
+    "labels": [
+      "integration",
+      "終止所有工作階段"
+    ]
+  },
+  {
+    "id": "analysis-3",
+    "task": "analysis",
+    "input": "客服確認退貨。逾期轉人工處理。",
+    "labels": [
+      "客服確認退貨",
+      "逾期轉人工處理"
+    ]
+  },
+  {
+    "id": "conflict-3",
+    "task": "conflict",
+    "input": [
+      "退款審核的有效期為14天",
+      "退款審核的有效期為7天"
+    ],
+    "labels": [
+      "conflict"
+    ]
+  },
+  {
+    "id": "missing-3",
+    "task": "missing",
+    "input": "退款審核需要加強。",
+    "labels": [
+      "blocking"
+    ]
+  },
+  {
+    "id": "impact-3",
+    "task": "impact",
+    "input": [
+      "SQL",
+      "CREATE TABLE refund_history (id int)"
+    ],
+    "labels": [
+      "Database",
+      "refund_history"
+    ]
+  },
+  {
+    "id": "cases-3",
+    "task": "cases",
+    "input": {
+      "criterion": "逾期轉人工處理",
+      "category": "boundary"
+    },
+    "labels": [
+      "boundary",
+      "逾期轉人工處理"
+    ]
+  },
+  {
+    "id": "analysis-4",
+    "task": "analysis",
+    "input": "業務同步公司名稱。重複資料須標記。",
+    "labels": [
+      "業務同步公司名稱",
+      "重複資料須標記"
+    ]
+  },
+  {
+    "id": "conflict-4",
+    "task": "conflict",
+    "input": [
+      "客戶同步的有效期為2天",
+      "客戶同步的有效期為2天"
+    ],
+    "labels": [
+      "consistent"
+    ]
+  },
+  {
+    "id": "missing-4",
+    "task": "missing",
+    "input": "業務同步公司名稱。重複資料須標記。",
+    "labels": [
+      "sufficient"
+    ]
+  },
+  {
+    "id": "impact-4",
+    "task": "impact",
+    "input": [
+      "OpenAPI",
+      "{\"openapi\":\"3.0.3\",\"paths\":{\"/accounts\":{\"get\":{}}}}"
+    ],
+    "labels": [
+      "API",
+      "GET /accounts"
+    ]
+  },
+  {
+    "id": "cases-4",
+    "task": "cases",
+    "input": {
+      "criterion": "重複資料須標記",
+      "category": "validation"
+    },
+    "labels": [
+      "validation",
+      "重複資料須標記"
+    ]
+  },
+  {
+    "id": "analysis-5",
+    "task": "analysis",
+    "input": "會員修改聯絡人。驗證手機號碼。",
+    "labels": [
+      "會員修改聯絡人",
+      "驗證手機號碼"
+    ]
+  },
+  {
+    "id": "conflict-5",
+    "task": "conflict",
+    "input": [
+      "會員中心的有效期為3天",
+      "會員中心的有效期為5天"
+    ],
+    "labels": [
+      "conflict"
+    ]
+  },
+  {
+    "id": "missing-5",
+    "task": "missing",
+    "input": "會員中心需要加強。",
+    "labels": [
+      "blocking"
+    ]
+  },
+  {
+    "id": "impact-5",
+    "task": "impact",
+    "input": [
+      "SQL",
+      "CREATE TABLE contact_history (id int)"
+    ],
+    "labels": [
+      "Database",
+      "contact_history"
+    ]
+  },
+  {
+    "id": "cases-5",
+    "task": "cases",
+    "input": {
+      "criterion": "驗證手機號碼",
+      "category": "validation"
+    },
+    "labels": [
+      "validation",
+      "驗證手機號碼"
+    ]
+  },
+  {
+    "id": "analysis-6",
+    "task": "analysis",
+    "input": "財務調整扣款日。重試不可重複收費。",
+    "labels": [
+      "財務調整扣款日",
+      "重試不可重複收費"
+    ]
+  },
+  {
+    "id": "conflict-6",
+    "task": "conflict",
+    "input": [
+      "分期付款的有效期為2天",
+      "分期付款的有效期為2天"
+    ],
+    "labels": [
+      "consistent"
+    ]
+  },
+  {
+    "id": "missing-6",
+    "task": "missing",
+    "input": "財務調整扣款日。重試不可重複收費。",
+    "labels": [
+      "sufficient"
+    ]
+  },
+  {
+    "id": "impact-6",
+    "task": "impact",
+    "input": [
+      "OpenAPI",
+      "{\"openapi\":\"3.0.3\",\"paths\":{\"/payments\":{\"get\":{}}}}"
+    ],
+    "labels": [
+      "API",
+      "GET /payments"
+    ]
+  },
+  {
+    "id": "cases-6",
+    "task": "cases",
+    "input": {
+      "criterion": "重試不可重複收費",
+      "category": "exception"
+    },
+    "labels": [
+      "exception",
+      "重試不可重複收費"
+    ]
+  },
+  {
+    "id": "analysis-7",
+    "task": "analysis",
+    "input": "倉管調整庫存門檻。寄送補貨提醒。",
+    "labels": [
+      "倉管調整庫存門檻",
+      "寄送補貨提醒"
+    ]
+  },
+  {
+    "id": "conflict-7",
+    "task": "conflict",
+    "input": [
+      "庫存預警的有效期為9天",
+      "庫存預警的有效期為12天"
+    ],
+    "labels": [
+      "conflict"
+    ]
+  },
+  {
+    "id": "missing-7",
+    "task": "missing",
+    "input": "庫存預警需要加強。",
+    "labels": [
+      "blocking"
+    ]
+  },
+  {
+    "id": "impact-7",
+    "task": "impact",
+    "input": [
+      "SQL",
+      "CREATE TABLE stock_history (id int)"
+    ],
+    "labels": [
+      "Database",
+      "stock_history"
+    ]
+  },
+  {
+    "id": "cases-7",
+    "task": "cases",
+    "input": {
+      "criterion": "寄送補貨提醒",
+      "category": "boundary"
+    },
+    "labels": [
+      "boundary",
+      "寄送補貨提醒"
+    ]
+  },
+  {
+    "id": "analysis-8",
+    "task": "analysis",
+    "input": "法務查詢到期日。禁止下載非公開附件。",
+    "labels": [
+      "法務查詢到期日",
+      "禁止下載非公開附件"
+    ]
+  },
+  {
+    "id": "conflict-8",
+    "task": "conflict",
+    "input": [
+      "合約管理的有效期為30天",
+      "合約管理的有效期為30天"
+    ],
+    "labels": [
+      "consistent"
+    ]
+  },
+  {
+    "id": "missing-8",
+    "task": "missing",
+    "input": "法務查詢到期日。禁止下載非公開附件。",
+    "labels": [
+      "sufficient"
+    ]
+  },
+  {
+    "id": "impact-8",
+    "task": "impact",
+    "input": [
+      "OpenAPI",
+      "{\"openapi\":\"3.0.3\",\"paths\":{\"/contracts\":{\"get\":{}}}}"
+    ],
+    "labels": [
+      "API",
+      "GET /contracts"
+    ]
+  },
+  {
+    "id": "cases-8",
+    "task": "cases",
+    "input": {
+      "criterion": "禁止下載非公開附件",
+      "category": "permission"
+    },
+    "labels": [
+      "permission",
+      "禁止下載非公開附件"
+    ]
+  },
+  {
+    "id": "analysis-9",
+    "task": "analysis",
+    "input": "店長發布班表。異動通知當事人。",
+    "labels": [
+      "店長發布班表",
+      "異動通知當事人"
+    ]
+  },
+  {
+    "id": "conflict-9",
+    "task": "conflict",
+    "input": [
+      "排班工具的有效期為5天",
+      "排班工具的有效期為6天"
+    ],
+    "labels": [
+      "conflict"
+    ]
+  },
+  {
+    "id": "missing-9",
+    "task": "missing",
+    "input": "排班工具需要加強。",
+    "labels": [
+      "blocking"
+    ]
+  },
+  {
+    "id": "impact-9",
+    "task": "impact",
+    "input": [
+      "SQL",
+      "CREATE TABLE shift_history (id int)"
+    ],
+    "labels": [
+      "Database",
+      "shift_history"
+    ]
+  },
+  {
+    "id": "cases-9",
+    "task": "cases",
+    "input": {
+      "criterion": "異動通知當事人",
+      "category": "integration"
+    },
+    "labels": [
+      "integration",
+      "異動通知當事人"
+    ]
+  },
+  {
+    "id": "analysis-10",
+    "task": "analysis",
+    "input": "客人取消訂位。釋放預留名額。",
+    "labels": [
+      "客人取消訂位",
+      "釋放預留名額"
+    ]
+  },
+  {
+    "id": "conflict-10",
+    "task": "conflict",
+    "input": [
+      "訂位系統的有效期為4天",
+      "訂位系統的有效期為4天"
+    ],
+    "labels": [
+      "consistent"
+    ]
+  },
+  {
+    "id": "missing-10",
+    "task": "missing",
+    "input": "客人取消訂位。釋放預留名額。",
+    "labels": [
+      "sufficient"
+    ]
+  },
+  {
+    "id": "impact-10",
+    "task": "impact",
+    "input": [
+      "OpenAPI",
+      "{\"openapi\":\"3.0.3\",\"paths\":{\"/seats\":{\"get\":{}}}}"
+    ],
+    "labels": [
+      "API",
+      "GET /seats"
+    ]
+  },
+  {
+    "id": "cases-10",
+    "task": "cases",
+    "input": {
+      "criterion": "釋放預留名額",
+      "category": "normal"
+    },
+    "labels": [
+      "normal",
+      "釋放預留名額"
+    ]
+  },
+  {
+    "id": "analysis-11",
+    "task": "analysis",
+    "input": "代理人簽核請款。有效期屆滿即撤銷。",
+    "labels": [
+      "代理人簽核請款",
+      "有效期屆滿即撤銷"
+    ]
+  },
+  {
+    "id": "conflict-11",
+    "task": "conflict",
+    "input": [
+      "代理核准的有效期為7天",
+      "代理核准的有效期為14天"
+    ],
+    "labels": [
+      "conflict"
+    ]
+  },
+  {
+    "id": "missing-11",
+    "task": "missing",
+    "input": "代理核准需要加強。",
+    "labels": [
+      "blocking"
+    ]
+  },
+  {
+    "id": "impact-11",
+    "task": "impact",
+    "input": [
+      "SQL",
+      "CREATE TABLE approval_history (id int)"
+    ],
+    "labels": [
+      "Database",
+      "approval_history"
+    ]
+  },
+  {
+    "id": "cases-11",
+    "task": "cases",
+    "input": {
+      "criterion": "有效期屆滿即撤銷",
+      "category": "boundary"
+    },
+    "labels": [
+      "boundary",
+      "有效期屆滿即撤銷"
+    ]
+  },
+  {
+    "id": "analysis-12",
+    "task": "analysis",
+    "input": "財會下載電子發票。按月份搜尋。",
+    "labels": [
+      "財會下載電子發票",
+      "按月份搜尋"
+    ]
+  },
+  {
+    "id": "conflict-12",
+    "task": "conflict",
+    "input": [
+      "發票查詢的有效期為60天",
+      "發票查詢的有效期為60天"
+    ],
+    "labels": [
+      "consistent"
+    ]
+  },
+  {
+    "id": "missing-12",
+    "task": "missing",
+    "input": "財會下載電子發票。按月份搜尋。",
+    "labels": [
+      "sufficient"
+    ]
+  },
+  {
+    "id": "impact-12",
+    "task": "impact",
+    "input": [
+      "OpenAPI",
+      "{\"openapi\":\"3.0.3\",\"paths\":{\"/invoices\":{\"get\":{}}}}"
+    ],
+    "labels": [
+      "API",
+      "GET /invoices"
+    ]
+  },
+  {
+    "id": "cases-12",
+    "task": "cases",
+    "input": {
+      "criterion": "按月份搜尋",
+      "category": "normal"
+    },
+    "labels": [
+      "normal",
+      "按月份搜尋"
+    ]
+  },
+  {
+    "id": "analysis-13",
+    "task": "analysis",
+    "input": "用戶切換日文。缺少翻譯時提供預設文字。",
+    "labels": [
+      "用戶切換日文",
+      "缺少翻譯時提供預設文字"
+    ]
+  },
+  {
+    "id": "conflict-13",
+    "task": "conflict",
+    "input": [
+      "商店多語的有效期為6天",
+      "商店多語的有效期為8天"
+    ],
+    "labels": [
+      "conflict"
+    ]
+  },
+  {
+    "id": "missing-13",
+    "task": "missing",
+    "input": "商店多語需要加強。",
+    "labels": [
+      "blocking"
+    ]
+  },
+  {
+    "id": "impact-13",
+    "task": "impact",
+    "input": [
+      "SQL",
+      "CREATE TABLE locale_history (id int)"
+    ],
+    "labels": [
+      "Database",
+      "locale_history"
+    ]
+  },
+  {
+    "id": "cases-13",
+    "task": "cases",
+    "input": {
+      "criterion": "缺少翻譯時提供預設文字",
+      "category": "exception"
+    },
+    "labels": [
+      "exception",
+      "缺少翻譯時提供預設文字"
+    ]
+  },
+  {
+    "id": "analysis-14",
+    "task": "analysis",
+    "input": "管理者查看存取紀錄。個資欄位需要遮蔽。",
+    "labels": [
+      "管理者查看存取紀錄",
+      "個資欄位需要遮蔽"
+    ]
+  },
+  {
+    "id": "conflict-14",
+    "task": "conflict",
+    "input": [
+      "病歷授權的有效期為90天",
+      "病歷授權的有效期為90天"
+    ],
+    "labels": [
+      "consistent"
+    ]
+  },
+  {
+    "id": "missing-14",
+    "task": "missing",
+    "input": "管理者查看存取紀錄。個資欄位需要遮蔽。",
+    "labels": [
+      "sufficient"
+    ]
+  },
+  {
+    "id": "impact-14",
+    "task": "impact",
+    "input": [
+      "OpenAPI",
+      "{\"openapi\":\"3.0.3\",\"paths\":{\"/audits\":{\"get\":{}}}}"
+    ],
+    "labels": [
+      "API",
+      "GET /audits"
+    ]
+  },
+  {
+    "id": "cases-14",
+    "task": "cases",
+    "input": {
+      "criterion": "個資欄位需要遮蔽",
+      "category": "permission"
+    },
+    "labels": [
+      "permission",
+      "個資欄位需要遮蔽"
+    ]
+  },
+  {
+    "id": "analysis-15",
+    "task": "analysis",
+    "input": "客服指派案件。逾時通知客服主管。",
+    "labels": [
+      "客服指派案件",
+      "逾時通知客服主管"
+    ]
+  },
+  {
+    "id": "conflict-15",
+    "task": "conflict",
+    "input": [
+      "客訴管理的有效期為5天",
+      "客訴管理的有效期為10天"
+    ],
+    "labels": [
+      "conflict"
+    ]
+  },
+  {
+    "id": "missing-15",
+    "task": "missing",
+    "input": "客訴管理需要加強。",
+    "labels": [
+      "blocking"
+    ]
+  },
+  {
+    "id": "impact-15",
+    "task": "impact",
+    "input": [
+      "SQL",
+      "CREATE TABLE case_history (id int)"
+    ],
+    "labels": [
+      "Database",
+      "case_history"
+    ]
+  },
+  {
+    "id": "cases-15",
+    "task": "cases",
+    "input": {
+      "criterion": "逾時通知客服主管",
+      "category": "integration"
+    },
+    "labels": [
+      "integration",
+      "逾時通知客服主管"
+    ]
+  },
+  {
+    "id": "analysis-16",
+    "task": "analysis",
+    "input": "採購人員比對報價。檢查幣別與稅額。",
+    "labels": [
+      "採購人員比對報價",
+      "檢查幣別與稅額"
+    ]
+  },
+  {
+    "id": "conflict-16",
+    "task": "conflict",
+    "input": [
+      "採購審查的有效期為3天",
+      "採購審查的有效期為3天"
+    ],
+    "labels": [
+      "consistent"
+    ]
+  },
+  {
+    "id": "missing-16",
+    "task": "missing",
+    "input": "採購人員比對報價。檢查幣別與稅額。",
+    "labels": [
+      "sufficient"
+    ]
+  },
+  {
+    "id": "impact-16",
+    "task": "impact",
+    "input": [
+      "OpenAPI",
+      "{\"openapi\":\"3.0.3\",\"paths\":{\"/quotes\":{\"get\":{}}}}"
+    ],
+    "labels": [
+      "API",
+      "GET /quotes"
+    ]
+  },
+  {
+    "id": "cases-16",
+    "task": "cases",
+    "input": {
+      "criterion": "檢查幣別與稅額",
+      "category": "validation"
+    },
+    "labels": [
+      "validation",
+      "檢查幣別與稅額"
+    ]
+  },
+  {
+    "id": "analysis-17",
+    "task": "analysis",
+    "input": "員工預約設備。設備故障時不可借用。",
+    "labels": [
+      "員工預約設備",
+      "設備故障時不可借用"
+    ]
+  },
+  {
+    "id": "conflict-17",
+    "task": "conflict",
+    "input": [
+      "資產借用的有效期為10天",
+      "資產借用的有效期為7天"
+    ],
+    "labels": [
+      "conflict"
+    ]
+  },
+  {
+    "id": "missing-17",
+    "task": "missing",
+    "input": "資產借用需要加強。",
+    "labels": [
+      "blocking"
+    ]
+  },
+  {
+    "id": "impact-17",
+    "task": "impact",
+    "input": [
+      "SQL",
+      "CREATE TABLE asset_history (id int)"
+    ],
+    "labels": [
+      "Database",
+      "asset_history"
+    ]
+  },
+  {
+    "id": "cases-17",
+    "task": "cases",
+    "input": {
+      "criterion": "設備故障時不可借用",
+      "category": "exception"
+    },
+    "labels": [
+      "exception",
+      "設備故障時不可借用"
+    ]
+  },
+  {
+    "id": "analysis-18",
+    "task": "analysis",
+    "input": "編輯預覽公告。發布後保留舊版。",
+    "labels": [
+      "編輯預覽公告",
+      "發布後保留舊版"
+    ]
+  },
+  {
+    "id": "conflict-18",
+    "task": "conflict",
+    "input": [
+      "公告發布的有效期為1天",
+      "公告發布的有效期為1天"
+    ],
+    "labels": [
+      "consistent"
+    ]
+  },
+  {
+    "id": "missing-18",
+    "task": "missing",
+    "input": "編輯預覽公告。發布後保留舊版。",
+    "labels": [
+      "sufficient"
+    ]
+  },
+  {
+    "id": "impact-18",
+    "task": "impact",
+    "input": [
+      "OpenAPI",
+      "{\"openapi\":\"3.0.3\",\"paths\":{\"/news\":{\"get\":{}}}}"
+    ],
+    "labels": [
+      "API",
+      "GET /news"
+    ]
+  },
+  {
+    "id": "cases-18",
+    "task": "cases",
+    "input": {
+      "criterion": "發布後保留舊版",
+      "category": "normal"
+    },
+    "labels": [
+      "normal",
+      "發布後保留舊版"
+    ]
+  },
+  {
+    "id": "analysis-19",
+    "task": "analysis",
+    "input": "主管審核調撥單。數量不得大於庫存。",
+    "labels": [
+      "主管審核調撥單",
+      "數量不得大於庫存"
+    ]
+  },
+  {
+    "id": "conflict-19",
+    "task": "conflict",
+    "input": [
+      "跨部門調撥的有效期為7天",
+      "跨部門調撥的有效期為1天"
+    ],
+    "labels": [
+      "conflict"
+    ]
+  },
+  {
+    "id": "missing-19",
+    "task": "missing",
+    "input": "跨部門調撥需要加強。",
+    "labels": [
+      "blocking"
+    ]
+  },
+  {
+    "id": "impact-19",
+    "task": "impact",
+    "input": [
+      "SQL",
+      "CREATE TABLE move_history (id int)"
+    ],
+    "labels": [
+      "Database",
+      "move_history"
+    ]
+  },
+  {
+    "id": "cases-19",
+    "task": "cases",
+    "input": {
+      "criterion": "數量不得大於庫存",
+      "category": "boundary"
+    },
+    "labels": [
+      "boundary",
+      "數量不得大於庫存"
+    ]
+  },
+  {
+    "id": "analysis-20",
+    "task": "analysis",
+    "input": "員工提交意見。禁止檢視提交者姓名。",
+    "labels": [
+      "員工提交意見",
+      "禁止檢視提交者姓名"
+    ]
+  },
+  {
+    "id": "conflict-20",
+    "task": "conflict",
+    "input": [
+      "匿名意見的有效期為15天",
+      "匿名意見的有效期為15天"
+    ],
+    "labels": [
+      "consistent"
+    ]
+  },
+  {
+    "id": "missing-20",
+    "task": "missing",
+    "input": "員工提交意見。禁止檢視提交者姓名。",
+    "labels": [
+      "sufficient"
+    ]
+  },
+  {
+    "id": "impact-20",
+    "task": "impact",
+    "input": [
+      "OpenAPI",
+      "{\"openapi\":\"3.0.3\",\"paths\":{\"/feedback\":{\"get\":{}}}}"
+    ],
+    "labels": [
+      "API",
+      "GET /feedback"
+    ]
+  },
+  {
+    "id": "cases-20",
+    "task": "cases",
+    "input": {
+      "criterion": "禁止檢視提交者姓名",
+      "category": "permission"
+    },
+    "labels": [
+      "permission",
+      "禁止檢視提交者姓名"
+    ]
+  }
+]

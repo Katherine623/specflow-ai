@@ -42,3 +42,68 @@ flowchart LR
 - 已簽章的 Live 事件僅通知系統回讀。數筆待處理事件可共用一次 GET，快照只代表實際讀到的狀態。兩次讀取之間的所有 Jira 變更未必都能還原。Mock 可在本機直接模擬事件及狀態改變。
 - 清單透過 SQL 視窗函數按需求選最新建單版本，關聯快照後才統計、篩選和分頁。清單與詳情均讀本機資料，不因開啟清單而逐列請求 Jira。
 - 同步不修改需求、分析版本、人工核准或 UAT。讀取失敗沿用最後成功資料。建單結果不明仍須走原本建單對帳。部署和外部限制見[沙箱驗證](21_Jira_Delivery.md)。
+
+## RC 系統與整合架構
+
+```mermaid
+flowchart LR
+  Browser[Vue 3 · Pinia · ECharts] --> Proxy[Nginx]
+  Proxy --> API[FastAPI · RBAC · 頻率限制]
+  API --> Analysis[需求版本與 AI 審查]
+  API --> Evidence[GitHub · CI · RTM · 品質]
+  API --> Knowledge[文件權限 · 靜態解析 · 混合檢索]
+  API --> Insights[RAID · Copilot · 報告]
+  Insights --> Evidence
+  Insights --> Knowledge
+  Analysis --> DB[(PostgreSQL 16)]
+  Knowledge --> DB
+  Evidence --> DB
+  DB -. 選用 .-> Vector[pgvector]
+  API --> Adapters[唯讀 Adapter]
+  Worker[單程序排程] --> Adapters
+  Adapters --> Mock[本機模擬]
+  Adapters -. 授權 .-> External[GitHub · Jira · Salesforce · Graph · Confluence]
+  External -. GitHub 與 Jira 事件 .-> Verify[簽章 · 去重 · 重新讀取]
+  Verify --> Worker
+  Analysis -. 獨立人工確認 .-> Jira[Jira 建單與對帳]
+```
+
+## 交付與資料流
+
+```mermaid
+flowchart TD
+  S[CRM 案件或私人會議] --> H{本人確認分享}
+  H --> Q[需求原文與版本]
+  Q --> A[分析與人工釐清]
+  Q --> K[授權檢索與變更差異]
+  A --> P[PM 核准並確認建單]
+  P --> J[Jira 唯讀快照]
+  J --> C[候選 PR 或手動指定]
+  C --> V{確認版本與 SHA}
+  V --> T[動態 RTM]
+  A --> AC[FR 與驗收條件]
+  AC --> D[確認正式案例]
+  D --> E[測試執行]
+  E --> F[失敗建立缺陷]
+  F --> R[修正後複測]
+  R --> E
+  E --> T
+  CI[受管理 CI 與報告] --> T
+  T --> U[人工 SIT 再 UAT]
+  U --> L[重新計算發版條件]
+  L --> M[本機發版紀錄與報表]
+```
+
+瀏覽器只持有會員工作階段。API 先驗會員與組織，再以範圍查詢讀取資料。GitHub Webhook 不直接寫入狀態，排程重讀避免舊事件覆蓋。測試及簽核以版本和證據摘要綁定。RTM 批次查詢後分組，報表由同一矩陣核算。大量資料仍需分頁與讀取模型。詳見 [整合設計](V1_INTEGRATION_STATUS.md)。
+
+## 私用試點
+
+[單機部署套件](26_AWS_Pilot.md)將 Vue 靜態資產和 FastAPI 封裝為單一映像。PostgreSQL 使用獨立資料卷，沒有對外連接埠。預設關閉自助註冊、示範登入及外部背景整合。此設計仍有單機故障風險。
+
+```mermaid
+flowchart LR
+  Browser[管理者瀏覽器] --> Tunnel[本機 SSH 通道]
+  Tunnel -->|限指定 IPv4 的 TCP 22| Host[私用 Linux 主機]
+  Host -->|127.0.0.1 連接埠 18080| Web[Vue 與 FastAPI]
+  Web -->|Docker 內部網路| DB[(PostgreSQL 16)]
+```

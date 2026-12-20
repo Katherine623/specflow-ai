@@ -1,0 +1,794 @@
+{
+  "mode": "Mock",
+  "metrics": {
+    "Samples": 100,
+    "Precision": 0.9375,
+    "Recall": 0.9375,
+    "F1": 0.9375,
+    "UnsupportedClaimRate": 0.0,
+    "CitationAccuracy": 1.0,
+    "Coverage": 1.0,
+    "LatencyMs": 0.131,
+    "TokenUsage": null,
+    "CostPerRequest": null,
+    "HumanEditRate": null
+  },
+  "groups": {
+    "analysis": 20,
+    "conflict": 20,
+    "missing": 20,
+    "impact": 20,
+    "cases": 20
+  },
+  "per_group_exact": {
+    "analysis": 20,
+    "conflict": 20,
+    "missing": 10,
+    "impact": 20,
+    "cases": 20
+  },
+  "samples": [
+    {
+      "id": "analysis-1",
+      "prediction": [
+        "主管匯出 CSV",
+        "禁止跨部門存取"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-1",
+      "prediction": [
+        "conflict"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-1",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": true
+    },
+    {
+      "id": "impact-1",
+      "prediction": [
+        "Database",
+        "role_history"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-1",
+      "prediction": [
+        "permission",
+        "禁止跨部門存取"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-2",
+      "prediction": [
+        "人資停用帳號",
+        "終止所有工作階段"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-2",
+      "prediction": [
+        "consistent"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-2",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": false
+    },
+    {
+      "id": "impact-2",
+      "prediction": [
+        "API",
+        "GET /sessions"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-2",
+      "prediction": [
+        "integration",
+        "終止所有工作階段"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-3",
+      "prediction": [
+        "客服確認退貨",
+        "逾期轉人工處理"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-3",
+      "prediction": [
+        "conflict"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-3",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": true
+    },
+    {
+      "id": "impact-3",
+      "prediction": [
+        "Database",
+        "refund_history"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-3",
+      "prediction": [
+        "boundary",
+        "逾期轉人工處理"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-4",
+      "prediction": [
+        "業務同步公司名稱",
+        "重複資料須標記"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-4",
+      "prediction": [
+        "consistent"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-4",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": false
+    },
+    {
+      "id": "impact-4",
+      "prediction": [
+        "API",
+        "GET /accounts"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-4",
+      "prediction": [
+        "validation",
+        "重複資料須標記"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-5",
+      "prediction": [
+        "會員修改聯絡人",
+        "驗證手機號碼"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-5",
+      "prediction": [
+        "conflict"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-5",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": true
+    },
+    {
+      "id": "impact-5",
+      "prediction": [
+        "Database",
+        "contact_history"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-5",
+      "prediction": [
+        "validation",
+        "驗證手機號碼"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-6",
+      "prediction": [
+        "財務調整扣款日",
+        "重試不可重複收費"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-6",
+      "prediction": [
+        "consistent"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-6",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": false
+    },
+    {
+      "id": "impact-6",
+      "prediction": [
+        "API",
+        "GET /payments"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-6",
+      "prediction": [
+        "exception",
+        "重試不可重複收費"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-7",
+      "prediction": [
+        "倉管調整庫存門檻",
+        "寄送補貨提醒"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-7",
+      "prediction": [
+        "conflict"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-7",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": true
+    },
+    {
+      "id": "impact-7",
+      "prediction": [
+        "Database",
+        "stock_history"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-7",
+      "prediction": [
+        "boundary",
+        "寄送補貨提醒"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-8",
+      "prediction": [
+        "法務查詢到期日",
+        "禁止下載非公開附件"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-8",
+      "prediction": [
+        "consistent"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-8",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": false
+    },
+    {
+      "id": "impact-8",
+      "prediction": [
+        "API",
+        "GET /contracts"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-8",
+      "prediction": [
+        "permission",
+        "禁止下載非公開附件"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-9",
+      "prediction": [
+        "店長發布班表",
+        "異動通知當事人"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-9",
+      "prediction": [
+        "conflict"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-9",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": true
+    },
+    {
+      "id": "impact-9",
+      "prediction": [
+        "Database",
+        "shift_history"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-9",
+      "prediction": [
+        "integration",
+        "異動通知當事人"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-10",
+      "prediction": [
+        "客人取消訂位",
+        "釋放預留名額"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-10",
+      "prediction": [
+        "consistent"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-10",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": false
+    },
+    {
+      "id": "impact-10",
+      "prediction": [
+        "API",
+        "GET /seats"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-10",
+      "prediction": [
+        "normal",
+        "釋放預留名額"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-11",
+      "prediction": [
+        "代理人簽核請款",
+        "有效期屆滿即撤銷"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-11",
+      "prediction": [
+        "conflict"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-11",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": true
+    },
+    {
+      "id": "impact-11",
+      "prediction": [
+        "Database",
+        "approval_history"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-11",
+      "prediction": [
+        "boundary",
+        "有效期屆滿即撤銷"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-12",
+      "prediction": [
+        "財會下載電子發票",
+        "按月份搜尋"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-12",
+      "prediction": [
+        "consistent"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-12",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": false
+    },
+    {
+      "id": "impact-12",
+      "prediction": [
+        "API",
+        "GET /invoices"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-12",
+      "prediction": [
+        "normal",
+        "按月份搜尋"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-13",
+      "prediction": [
+        "用戶切換日文",
+        "缺少翻譯時提供預設文字"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-13",
+      "prediction": [
+        "conflict"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-13",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": true
+    },
+    {
+      "id": "impact-13",
+      "prediction": [
+        "Database",
+        "locale_history"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-13",
+      "prediction": [
+        "exception",
+        "缺少翻譯時提供預設文字"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-14",
+      "prediction": [
+        "管理者查看存取紀錄",
+        "個資欄位需要遮蔽"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-14",
+      "prediction": [
+        "consistent"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-14",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": false
+    },
+    {
+      "id": "impact-14",
+      "prediction": [
+        "API",
+        "GET /audits"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-14",
+      "prediction": [
+        "permission",
+        "個資欄位需要遮蔽"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-15",
+      "prediction": [
+        "客服指派案件",
+        "逾時通知客服主管"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-15",
+      "prediction": [
+        "conflict"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-15",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": true
+    },
+    {
+      "id": "impact-15",
+      "prediction": [
+        "Database",
+        "case_history"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-15",
+      "prediction": [
+        "integration",
+        "逾時通知客服主管"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-16",
+      "prediction": [
+        "採購人員比對報價",
+        "檢查幣別與稅額"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-16",
+      "prediction": [
+        "consistent"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-16",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": false
+    },
+    {
+      "id": "impact-16",
+      "prediction": [
+        "API",
+        "GET /quotes"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-16",
+      "prediction": [
+        "validation",
+        "檢查幣別與稅額"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-17",
+      "prediction": [
+        "員工預約設備",
+        "設備故障時不可借用"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-17",
+      "prediction": [
+        "conflict"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-17",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": true
+    },
+    {
+      "id": "impact-17",
+      "prediction": [
+        "Database",
+        "asset_history"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-17",
+      "prediction": [
+        "exception",
+        "設備故障時不可借用"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-18",
+      "prediction": [
+        "編輯預覽公告",
+        "發布後保留舊版"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-18",
+      "prediction": [
+        "consistent"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-18",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": false
+    },
+    {
+      "id": "impact-18",
+      "prediction": [
+        "API",
+        "GET /news"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-18",
+      "prediction": [
+        "normal",
+        "發布後保留舊版"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-19",
+      "prediction": [
+        "主管審核調撥單",
+        "數量不得大於庫存"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-19",
+      "prediction": [
+        "conflict"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-19",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": true
+    },
+    {
+      "id": "impact-19",
+      "prediction": [
+        "Database",
+        "move_history"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-19",
+      "prediction": [
+        "boundary",
+        "數量不得大於庫存"
+      ],
+      "exact": true
+    },
+    {
+      "id": "analysis-20",
+      "prediction": [
+        "員工提交意見",
+        "禁止檢視提交者姓名"
+      ],
+      "exact": true
+    },
+    {
+      "id": "conflict-20",
+      "prediction": [
+        "consistent"
+      ],
+      "exact": true
+    },
+    {
+      "id": "missing-20",
+      "prediction": [
+        "blocking"
+      ],
+      "exact": false
+    },
+    {
+      "id": "impact-20",
+      "prediction": [
+        "API",
+        "GET /feedback"
+      ],
+      "exact": true
+    },
+    {
+      "id": "cases-20",
+      "prediction": [
+        "permission",
+        "禁止檢視提交者姓名"
+      ],
+      "exact": true
+    }
+  ],
+  "live": null,
+  "human": null
+}

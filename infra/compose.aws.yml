@@ -1,0 +1,45 @@
+name: specflow-pilot
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: specflow
+      POSTGRES_DB: specflow
+      POSTGRES_PASSWORD: ${SPEC_DB_PASSWORD:?database secret required}
+    volumes:
+      - records:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U specflow -d specflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+    logging:
+      options: {max-size: "8m", max-file: "3"}
+  web:
+    image: specflow-work-local:rc
+    pull_policy: never
+    ports: ["127.0.0.1:18080:10000"]
+    environment:
+      DATABASE_URL: postgresql://specflow:${SPEC_DB_PASSWORD:?database secret required}@db/specflow
+      ADMIN_TOKEN: ${SPEC_ADMIN_TOKEN:?administrator secret required}
+      APP_ENV: production
+      DEMO_LOGIN: "false"
+      LOCAL_SIGNUP: "false"
+      AI_MODE: mock
+      JIRA_MODE: mock
+      JIRA_WORKER_ENABLED: "false"
+      GITHUB_WORKER_ENABLED: "false"
+      HIDE_API_DOCS: "true"
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:10000/api/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 35
+    restart: unless-stopped
+    logging:
+      options: {max-size: "8m", max-file: "3"}
+volumes:
+  records: {}

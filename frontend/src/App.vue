@@ -2,10 +2,8 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
-  LayoutDashboard,
-  Files,
-  Settings2,
-  CirclePlus,
+  Sun,
+  Moon,
   Globe2,
   ChevronDown,
   Building2,
@@ -17,27 +15,27 @@ import {
   CircleHelp,
   CheckCircle2,
   LoaderCircle,
-  UserRound,
 } from "lucide-vue-next";
 import { useStore, initials } from "./store";
 import Modal from "./Modal.vue";
+import Access from "./rc/Access.vue";
+import Nav from "./rc/Nav.vue";
+import { menu } from "./rc/nav";
 const s = useStore(),
   { t } = s,
   route = useRoute(),
   router = useRouter();
-const nav = computed(
-  () =>
-    [
-      ["/", t("儀表板", "Dashboard"), LayoutDashboard],
-      ["/requirements", t("需求清單", "Requirements"), Files],
-      ["/new", t("新增需求", "New request"), CirclePlus],
-      ["/settings", t("設定", "Settings"), Settings2],
-    ] as const,
-);
 const active = computed(
-  () =>
-    nav.value.find((x) => x[0] === "/" + route.path.split("/")[1]) ||
-    nav.value[0],
+  () => menu.find((x) => x[0] === "/" + route.path.split("/")[1]) || menu[0],
+);
+const dark = ref(localStorage.theme === "dark");
+watch(
+  dark,
+  (v) => {
+    localStorage.theme = v ? "dark" : "light";
+    document.documentElement.classList.toggle("dark", v);
+  },
+  { immediate: true },
 );
 const collapsed = ref(false),
   modal = ref(""),
@@ -51,6 +49,12 @@ watch(
   { immediate: true },
 );
 onMounted(s.init);
+watch(
+  () => route.path,
+  () => {
+    if (innerWidth <= 1120) collapsed.value = false;
+  },
+);
 async function change(id?: string, signout = false) {
   if (s.me) {
     if (route.path !== "/" && (await router.push("/"))) return;
@@ -58,6 +62,7 @@ async function change(id?: string, signout = false) {
     s.me = null;
     sessionStorage.removeItem("token");
     sessionStorage.signedOut = "1";
+    sessionStorage.removeItem("rcScenario");
   }
   modal.value = "";
   if (!signout) {
@@ -90,18 +95,7 @@ async function change(id?: string, signout = false) {
           >SpecFlow <b>AI</b></span
         ></RouterLink
       >
-      <nav>
-        <small>{{ t("工作區", "Workspace") }}</small>
-        <template v-for="[to, text, icon] of nav" :key="to"
-          ><RouterLink
-            v-if="to != '/new' || s.canEdit"
-            :title="text"
-            :to="to"
-            :class="{ selected: active[0] === to }"
-            ><component :is="icon" /><span>{{ text }}</span></RouterLink
-          ></template
-        >
-      </nav>
+      <Nav />
       <div class="sidefoot">
         <button
           class="guide"
@@ -112,13 +106,17 @@ async function change(id?: string, signout = false) {
         </button>
         <RouterLink class="mode" to="/settings"
           ><FlaskConical />
-          <div>
+          <div v-if="!s.me.demo">
+            <strong>{{
+              t("工作區設定", "Workspace settings")
+            }}</strong><small>{{ s.me.org }}</small>
+          </div>
+          <div v-else>
             <strong>{{
               s.me.ai === "Mock" && s.me.jira === "Mock"
                 ? "Mock Mode"
                 : "Live Mode"
-            }}</strong
-            ><small>AI · {{ s.me.ai }}　Jira · {{ s.me.jira }}</small>
+            }}</strong><small>AI · {{ s.me.ai }}　Jira · {{ s.me.jira }}</small>
           </div></RouterLink
         >
       </div>
@@ -134,9 +132,19 @@ async function change(id?: string, signout = false) {
             <PanelLeft /></button
           ><span class="divider"></span
           ><span class="crumb">{{ t("工作區", "Workspace") }}</span
-          ><ChevronRight class="crumb" /><strong>{{ active[1] }}</strong>
+          ><ChevronRight class="crumb" /><strong>{{
+            t(active[1], active[2])
+          }}</strong>
         </div>
         <div class="row tools">
+          <button
+            class="ghost"
+            aria-label="Theme"
+            :title="t('切換明暗模式', 'Switch theme')"
+            @click="dark = !dark"
+          >
+            <Sun v-if="dark" /><Moon v-else />
+          </button>
           <button class="ghost org" @click="modal = 'user'">
             <Building2 /><span>{{ s.me.org }}</span
             ><ChevronDown class="tiny" />
@@ -151,8 +159,7 @@ async function change(id?: string, signout = false) {
             aria-label="Profile"
             @click="modal = 'user'"
           >
-            <i class="avatar">{{ initials(s.me.name) }}</i
-            ><span
+            <i class="avatar">{{ initials(s.me.name) }}</i><span
               >{{ s.me.name }}<small>{{ s.me.role }}</small></span
             ><ChevronDown class="tiny" />
           </button>
@@ -168,8 +175,8 @@ async function change(id?: string, signout = false) {
         <li>
           {{
             t(
-              "新增需求，載入範例或貼上原文。",
-              "Start a new request with an example or paste a customer message.",
+              "新增需求，貼上客戶原文或會議紀錄。",
+              "Paste a customer message or meeting notes.",
             )
           }}
         </li>
@@ -192,8 +199,8 @@ async function change(id?: string, signout = false) {
         <li>
           {{
             t(
-              "預覽 Jira 內容後確認建單。逾時請先對帳。",
-              "Preview and confirm Jira creation. Reconcile timeouts first.",
+              "指派任務並確認期限，有串接 Jira 時再確認建單。",
+              "Assign tasks and dates. Confirm Jira creation if connected.",
             )
           }}
         </li>
@@ -205,9 +212,9 @@ async function change(id?: string, signout = false) {
       @close="modal = ''"
     >
       <p class="muted">{{ s.me.name }} · {{ s.me.org }} · {{ s.me.role }}</p>
-      <h3 v-if="s.accounts.length">Demo Login</h3>
+      <h3 v-if="s.me.demo">Demo Login</h3>
       <button
-        v-for="a in s.accounts"
+        v-for="a in s.me.demo ? s.accounts : []"
         :key="a.id"
         class="option"
         :disabled="a.id === s.me.id || !!s.busy"
@@ -220,34 +227,5 @@ async function change(id?: string, signout = false) {
       </button></Modal
     >
   </div>
-  <div v-else class="center">
-    <div class="panel pad login">
-      <div class="brand"><img src="/logo.svg" alt="" />SpecFlow AI</div>
-      <h2 class="mb-4">
-        {{ s.accounts.length ? "Demo Login" : t("登入工作區", "Sign in") }}
-      </h2>
-      <button
-        v-for="a in s.accounts"
-        :key="a.id"
-        class="option"
-        :disabled="!!s.busy"
-        @click="change(a.id)"
-      >
-        {{ a.org }} · {{ a.name }}<b>{{ a.role }}</b>
-      </button>
-      <form class="row mt-4" @submit.prevent="change()">
-        <input
-          v-model="token"
-          type="password"
-          placeholder="Access token"
-          required
-        /><button class="primary">
-          <UserRound />{{ t("登入", "Sign in") }}
-        </button>
-      </form>
-      <button v-if="s.error" class="mt-4" @click="s.init">
-        {{ t("重試", "Retry") }}
-      </button>
-    </div>
-  </div>
+  <Access v-else />
 </template>

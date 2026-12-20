@@ -50,3 +50,32 @@ R7、R8 對應 [PRD](01_Product_Requirements_Document.md)。故事及驗收分�
 |R7|US-032|FR-032 驗證專案、欄位及 Webhook 回讀|GET /delivery、POST /jira/webhook|AC-032|TC-032 · test_live_contract_and_rate、test_webhook_live_queues_then_reads|本機攔截通過，沙箱待驗證|
 |R7|US-033|FR-033 依版本選擇與每工單排序|GET /delivery?issue_id、/requirements|AC-033|TC-033 · test_delivery_versions_and_clock_rollback|本機通過|
 |R8|US-034|FR-034 以集合查詢取得快照|GET /requirements|AC-034|TC-034 · test_list_query_count|本機通過|
+
+## RC 靜態需求追溯
+
+表列測試位於 [pytest](../backend/tests/test_rc.py)，函式名統一加 test_ 前綴。[Playwright](../frontend/e2e/rc.spec.ts) 以跨模組流程覆蓋。權限、格線、無資料及雙語顯示由 [Vitest](../frontend/src/rc/rc.test.ts) 共用測試補強。
+
+|迭代|故事|功能|主要 API（省略 /api）|驗收|測試與函式|範圍|
+|---|---|---|---|---|---|---|
+|S9|US-035|FR-035 GitHub|/repos、/links、/github/webhook|AC-035|TC-035 · github、github_live|本機／替身|
+|S10|US-036|FR-036 持續整合|/ci、/ci/reports|AC-036|TC-036 · ci、release_evidence_is_current|本機／替身|
+|S11|US-037|FR-037 動態追溯|/trace|AC-037|TC-037 · trace、release_evidence_is_current|本機／替身|
+|S12|US-038|FR-038 變更分析|/impact/{rid}、/impact/verify|AC-038|TC-038 · impact|本機／替身|
+|S13|US-039|FR-039 測試驗收|/quality/{rid}、/quality/sign|AC-039|TC-039 · quality|本機／替身|
+|S14|US-040|FR-040 Salesforce|/crm/sync|AC-040|TC-040 · crm、sources_live|本機／替身|
+|S15|US-041|FR-041 Confluence|/knowledge|AC-041|TC-041 · wiki、sources_live|本機／替身|
+|S16|US-042|FR-042 會議|/meetings|AC-042|TC-042 · meeting、sources_live|本機／替身|
+|S17|US-043|FR-043 風險|/risks|AC-043|TC-043 · risk|本機／替身|
+|S18|US-044|FR-044 Copilot|/copilot|AC-044|TC-044 · copilot、optional_function_calling|本機／替身|
+|S19|US-045|FR-045 管理報告|/reports|AC-045|TC-045 · reports|本機／替身|
+|S20|US-046|FR-046 發行|/demo/{code}、/evaluation|AC-046|TC-046 · demo、evaluation_isolated、rate_limits_and_headers|本機／替身|
+
+本表追蹤本產品開發。受管專案證據請進入 [動態矩陣](http://localhost:5173/trace)，受管資料不混入本產品 CI。
+
+## 工作區與私用試點
+
+|故事與需求|驗收條件|測試與證據|結果|
+|---|---|---|---|
+|US-047／FR-047 工作區登入|AC-047 空白組織、邀請啟用與登出|TC-047 [後端](../backend/tests/test_work.py)、[瀏覽器](../frontend/e2e/work.spec.ts)|本機通過|
+|US-048／FR-048 分派追蹤|AC-048 組織隔離、負責人權限、受阻與版本衝突|TC-048 同上及[操作指南](25_Team_Workspace.md)|本機通過|
+|US-049／FR-049 私用部署|AC-049 關閉示範與註冊、網站限主機內部位址、套件校驗|TC-049 [部署測試](V1_TEST_REPORT.md)、[實機程序](26_AWS_Pilot.md)|本機通過，AWS 待驗證|

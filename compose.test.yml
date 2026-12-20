@@ -1,0 +1,14 @@
+name: specflow-rc-test
+services:
+  backend:
+    env_file: !reset []
+    ports: !override ["127.0.0.1:8011:8000"]
+    environment:
+      APP_ENV: development
+      DEMO_LOGIN: "true"
+      JIRA_WORKER_ENABLED: "false"
+      GITHUB_WORKER_ENABLED: "false"
+      AI_MODE: mock
+      JIRA_MODE: mock
+  frontend:
+    ports: !override ["127.0.0.1:5180:80"]

@@ -83,6 +83,12 @@ export const zh: Record<string, string> = {
   "Wait for Jira retry window": "請等候 Jira 限流時間結束再同步。",
   "Live reads disabled or unconfigured": "尚未啟用 Live 讀取，請檢查後端設定。",
   "Jira disabled": "組織已停用 Jira。",
+  "Invalid sign-in": "電子郵件或密碼不正確。",
+  "Invalid invitation": "邀請碼或信箱不正確，或已啟用。",
+  "Account unavailable": "此電子郵件無法使用，請改用登入或詢問管理員。",
+  "Describe the blocker": "請填寫受阻原因。",
+  "No changes": "請先修改欄位或填寫留言。",
+  "Retry later": "請稍候一分鐘再試。",
   "Not found": "找不到資料或無權檢視。",
   "Operation still running": "處理中，請等候五分鐘後再操作。",
   "No unresolved attempt or still in progress": "處理中，請稍後重新對帳。",
@@ -105,6 +111,7 @@ export const useStore = defineStore("app", () => {
     notice = ref(""),
     ready = ref(false);
   const me = ref<Data | null>(null),
+    access = ref<Data>({}),
     accounts = ref<Data[]>([]);
   const canEdit = computed(() => ["Admin", "PM"].includes(me.value?.role));
   const t = (cn: string, eng: string) => (en.value ? eng : cn);
@@ -152,9 +159,15 @@ export const useStore = defineStore("app", () => {
   }
   async function init() {
     try {
+      access.value = await api("/access");
       accounts.value = await api("/accounts");
       if (sessionStorage.token) await login();
-      else if (accounts.value.length && !sessionStorage.signedOut)
+      else if (
+        access.value.auto_demo &&
+        accounts.value.length &&
+        !sessionStorage.signedOut &&
+        location.pathname !== "/login"
+      )
         await login(
           accounts.value.find((x) => x.role === "PM" && x.slug === "a")?.id ||
             accounts.value[0].id,
@@ -176,6 +189,7 @@ export const useStore = defineStore("app", () => {
     success,
     me,
     accounts,
+    access,
     canEdit,
     ready,
     init,

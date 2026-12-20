@@ -1,0 +1,296 @@
+"""工作區的帳號、任務及變更歷程。示範登入與本機註冊分開。"""
+
+from datetime import date
+from typing import Literal
+from uuid import UUID
+
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from sqlalchemy import select
+
+from ..auth import DB, Actor, Editor, check, digest, log, start_session
+from ..db import DEMO, Member, Org, Requirement, User, env, now, uuid
+from ..jira_read import today
+from ..requests import find, scoped
+from .common import Body, Text, add, get, public
+from .models import LocalAccount, Task, TaskEvent
+
+router = APIRouter()
+passwords = PasswordHasher()
+dummy = passwords.hash(uuid())
+
+
+def signup_allowed():
+    return (
+        env("APP_ENV", "development") == "development" and env("LOCAL_SIGNUP", "true").lower() == "true"
+    )
+
+
+@router.get("/access")
+def options():
+    return {
+        "signup": signup_allowed(),
+        "auto_demo": DEMO and env("DEMO_AUTO_LOGIN", "false").lower() == "true",
+    }
+
+
+class Credentials(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$", max_length=200)
+    password: SecretStr = Field(min_length=12, max_length=128)
+
+
+class Signup(Credentials):
+    name: Text
+    organization: Text
+
+
+@router.post("/access/create")
+def create_workspace(body: Signup, s: DB):
+    check(signup_allowed(), "Signup disabled")
+    email = body.email.casefold()
+    check(not s.scalar(select(User.id).where(User.email == email)), "Account unavailable", 409)
+    password_hash = passwords.hash(body.password.get_secret_value())
+    org = Org(slug="work-" + uuid(), name=body.organization, jira_enabled=False)
+    user = User(name=body.name, email=email)
+    s.add_all([org, user])
+    s.flush()
+    m = Member(organization_id=org.id, user_id=user.id, role="Admin", demo=False)
+    s.add(m)
+    s.flush()
+    add(s, m, LocalAccount, member_id=m.id, password_hash=password_hash)
+    return start_session(s, m, "workspace-created")
+
+
+class Activate(Credentials):
+    invitation: SecretStr = Field(min_length=32, max_length=200)
+
+
+@router.post("/access/activate")
+def activate(body: Activate, s: DB):
+    m = s.scalar(
+        select(Member)
+        .join(User)
+        .join(Org, Org.id == Member.organization_id)
+        .where(
+            Member.demo.is_(False),
+            (
+                Org.slug.startswith("work-")
+                | ((Org.slug == "primary") & (User.email != "admin@primary.example"))
+            ),
+            User.email == body.email.casefold(),
+            Member.token_hash == digest(body.invitation.get_secret_value()),
+        )
+        .with_for_update(of=Member)
+    )
+    check(m, "Invalid invitation", 403)
+    add(
+        s,
+        m,
+        LocalAccount,
+        member_id=m.id,
+        password_hash=passwords.hash(body.password.get_secret_value()),
+    )
+    m.token_hash = None
+    return start_session(s, m, "invitation-activated")
+
+
+@router.post("/access/sign-in")
+def password_login(body: Credentials, s: DB):
+    entry = s.execute(
+        select(Member, LocalAccount)
+        .join(User, Member.user_id == User.id)
+        .join(
+            LocalAccount,
+            (LocalAccount.member_id == Member.id)
+            & (LocalAccount.organization_id == Member.organization_id),
+        )
+        .where(User.email == body.email.casefold(), Member.demo.is_(False))
+    ).first()
+    try:
+        passwords.verify(entry[1].password_hash if entry else dummy, body.password.get_secret_value())
+    except VerificationError:
+        check(False, "Invalid sign-in", 401)
+    check(entry, "Invalid sign-in", 401)
+    m, account = entry
+    if passwords.check_needs_rehash(account.password_hash):
+        account.password_hash = passwords.hash(body.password.get_secret_value())
+    return start_session(s, m, "workspace-login")
+
+
+State = Literal["todo", "doing", "blocked", "done"]
+Priority = Literal["normal", "high", "urgent"]
+
+
+class NewTask(Body):
+    title: Text
+    detail: str = Field(default="", max_length=5000)
+    requirement_id: UUID | None = None
+    assignee_id: UUID
+    due: date | None = None
+    priority: Priority = "normal"
+
+
+class Update(Body):
+    revision: int = Field(ge=1)
+    title: Text | None = None
+    detail: str | None = Field(default=None, max_length=5000)
+    status: State | None = None
+    assignee_id: UUID | None = None
+    due: date | None = None
+    priority: Priority | None = None
+    comment: str = Field(default="", max_length=3000)
+
+
+def check_assignee(s, m, ident):
+    member = get(s, m, Member, ident)
+    check(member.role != "Viewer", "Choose an active contributor", 422)
+    return member.id
+
+
+def record(s, m, task, changes, comment):
+    s.flush()
+    add(
+        s,
+        m,
+        TaskEvent,
+        author_id=m.id,
+        task_id=task.id,
+        changes=changes,
+        comment=comment,
+        revision=task.revision,
+    )
+    r = find(s, m, task.requirement_id) if task.requirement_id else None
+    log(
+        s,
+        m,
+        "task-updated" if task.revision > 1 else "task-created",
+        r,
+        task=task.id,
+        fields=list(changes),
+    )
+    s.commit()
+    return {"id": task.id, "revision": task.revision}
+
+
+@router.post("/tasks")
+def create_task(body: NewTask, s: DB, m: Editor):
+    owner = check_assignee(s, m, body.assignee_id)
+    rid = find(s, m, body.requirement_id).id if body.requirement_id else None
+    task = add(
+        s,
+        m,
+        Task,
+        title=body.title,
+        detail=body.detail,
+        creator_id=m.id,
+        assignee_id=owner,
+        requirement_id=rid,
+        priority=body.priority,
+        due=body.due,
+    )
+    return record(
+        s,
+        m,
+        task,
+        {
+            "status": [None, "todo"],
+            "assignee_id": [None, owner],
+            "due": [None, str(body.due) if body.due else None],
+        },
+        "",
+    )
+
+
+@router.patch("/tasks/{tid}")
+def change_task(tid: UUID, body: Update, s: DB, m: Actor):
+    task = get(s, m, Task, tid, True)
+    manager = m.role in ("Admin", "PM")
+    check(manager or (m.role == "Engineer" and m.id == task.assignee_id))
+    check(task.revision == body.revision, "Conflict. Please refresh.", 409)
+    data = body.model_dump(exclude_unset=True, exclude={"revision", "comment"})
+    check(manager or set(data) <= {"status"})
+    check(all(value is not None or k == "due" for k, value in data.items()), "Invalid task", 422)
+    if "assignee_id" in data:
+        data["assignee_id"] = check_assignee(s, m, data["assignee_id"])
+    changes = {}
+    for k, v in data.items():
+        old = getattr(task, k)
+        if old != v:
+            changes[k] = [str(old) if old is not None else None, str(v) if v is not None else None]
+            setattr(task, k, v)
+    check(changes or body.comment, "No changes", 422)
+    if "status" in changes and task.status == "blocked":
+        check(body.comment, "Describe the blocker", 422)
+    task.updated_at = now()
+    return record(s, m, task, changes, body.comment)
+
+
+@router.get("/tasks/{tid}/history")
+def history(tid: UUID, s: DB, m: Actor):
+    task = get(s, m, Task, tid)
+    events = s.scalars(
+        scoped(TaskEvent, m).where(TaskEvent.task_id == task.id).order_by(TaskEvent.revision.desc())
+    )
+    return [public(x, "revision", "changes", "author_id", "comment") for x in events]
+
+
+@router.get("/tasks")
+def tasks(s: DB, m: Actor):
+    day = today()
+    members = [
+        {"id": mid, "name": name, "role": role}
+        for mid, name, role in s.execute(
+            select(Member.id, User.name, Member.role)
+            .join(User)
+            .where(Member.organization_id == m.organization_id)
+            .order_by(User.name)
+        )
+    ]
+    records = s.execute(
+        select(Task, Requirement.number, Requirement.title)
+        .outerjoin(
+            Requirement,
+            (Requirement.id == Task.requirement_id) & (Requirement.organization_id == m.organization_id),
+        )
+        .where(Task.organization_id == m.organization_id)
+        .order_by(Task.updated_at.desc())
+    )
+    items = []
+    for x, n, title in records:
+        late = max(0, (day - x.due).days) if x.due and x.status != "done" else 0
+        items.append(
+            dict(
+                **public(
+                    x,
+                    "assignee_id",
+                    "creator_id",
+                    "title",
+                    "detail",
+                    "due",
+                    "priority",
+                    "status",
+                    "revision",
+                    "requirement_id",
+                    "updated_at",
+                ),
+                number=n,
+                requirement=title,
+                overdue=late,
+            )
+        )
+    active = [x for x in items if x["status"] != "done"]
+    return {
+        "members": members,
+        "tasks": items,
+        "today": day,
+        "summary": {
+            "active": len(active),
+            "mine": sum(x["assignee_id"] == m.id for x in active),
+            "overdue": sum(bool(x["overdue"]) for x in active),
+            "blocked": sum(x["status"] == "blocked" for x in active),
+            "done": len(items) - len(active),
+        },
+    }

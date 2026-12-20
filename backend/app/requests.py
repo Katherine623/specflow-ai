@@ -72,10 +72,16 @@ def modes(s, m):
 
 @router.get("/me")
 def me(s: DB, m: Actor):
+    from .rc.sources import settings as providers
+
     settings = modes(s, m)
     return {
         **profile(s, m),
         **settings,
+        "providers": {key: info["mode"] == "Live" for key, info in providers(s, m).items()},
+        "jira_enabled": (m.demo or settings["jira"] == "Live")
+        and s.get(Org, m.organization_id).jira_enabled,
+        "copilot_model": settings["ai"] == "OpenAI" and env("COPILOT_MODEL_ENABLED") == "true",
         "jira_read_enabled": settings["jira"] == "Live"
         and env("JIRA_READ_ENABLED", "false").lower() == "true",
     }

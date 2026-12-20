@@ -19,3 +19,14 @@
 點 Version history。
 > The team can trace the issue back to the email, the customer’s clarification and the human decision. That’s the complete workflow.
 時間為彩排規劃，未由真人計時驗收。
+
+## v1.0 RC · Seven days of delegated access
+
+Use a Demo PM account. All customers, repositories and outcomes in this walkthrough are synthetic. Start a separate copy if you have completed the scenario before.
+
+1. **Request and clarification, 1 minute.** Open Demo center and load the flagship example. “A customer wants a delegated supervisor to download department reports for seven days. I’ll clarify who can download what, and when the grant expires.” Analyze, enter the department restriction and the seven-day expiry, then reanalyze.
+2. **Impact, 1 minute.** “This older policy says three days. Here are the API contract and database definition that need review. The schedule is still unknown.” Open Change impact, follow a citation, and compare versions.
+3. **Approval and evidence, 2 minutes.** Approve the request and confirm a Mock Jira issue. Load the demo PR in GitHub activity. “A matching issue number gives us a suggestion. I need to confirm the PR and commit.” Inspect changed files and the failed test job.
+4. **Correction, 2 minutes.** Draft six cases and confirm them. Record the expiry test as failed. Sync the fixed commit and confirm the new SHA. Request a retest and execute all six cases with evidence. Open Traceability and compare versions.
+5. **Acceptance, 1 minute.** Sync Jira to Done. “The work item is closed. Acceptance is still pending.” Complete the two manual decisions in SIT and UAT. Record the release locally.
+6. **Decision, 1 minute.** Filter Executive reports by the demo project. “Which Jira issues still need UAT?” Ask Copilot, inspect its sources and show the remaining gaps. Export the report. Explain that live integrations and customer outcomes remain unverified.

@@ -226,6 +226,33 @@ function updateLabels(item: Data, e: Event) {
         ><component :is="icon" />{{ title }}</RouterLink
       >
     </div>
+    <div class="jump row wrap">
+      <RouterLink
+        v-for="[slug, cn, en] in [
+          ['tasks', '分派與追蹤', 'Team tasks'],
+          ['impact', '變更影響', 'Change impact'],
+          ['github', 'GitHub', 'GitHub'],
+          ['ci', 'CI/CD', 'CI/CD'],
+          ['tests', '測試管理', 'Tests'],
+          ['trace', '追溯矩陣', 'Traceability'],
+          ['uat', '使用者驗收', 'UAT'],
+        ]"
+        :key="slug"
+        :to="'/' + slug + '?rid=' + doc.id"
+        >{{ t(cn, en) }}</RouterLink
+      >
+    </div>
+    <p
+      v-if="!s.me?.demo && s.me?.ai === 'Mock' && tab === 'analysis'"
+      class="hint"
+    >
+      {{
+        t(
+          "本機規則產生草稿，請逐項核對。你可以直接分派任務，不需要先建 Jira 工單。",
+          "Local rules generate drafts for review. Assign tasks without creating a Jira issue.",
+        )
+      }}
+    </p>
     <div v-if="tab === 'analysis'" class="toolbar row wrap">
       <template v-if="s.canEdit">
         <button
@@ -261,7 +288,7 @@ function updateLabels(item: Data, e: Event) {
           </button></template
         >
         <button
-          v-if="result"
+          v-if="result && (s.me?.demo || s.me?.jira === 'Live')"
           :class="{ primary: approved }"
           :disabled="!approved || dirty || !!s.busy || !s.me?.jira_enabled"
           @click="open('jira')"
@@ -368,7 +395,7 @@ function updateLabels(item: Data, e: Event) {
             <small>{{ q }}</small>
             <p>{{ a }}</p>
           </div>
-          <details v-if="s.accounts.length && s.canEdit && !locked">
+          <details v-if="s.me?.demo && s.canEdit && !locked">
             <summary>Mock · {{ t("測試情境", "Test scenarios") }}</summary>
             <button :disabled="dirty || !!s.busy" @click="action('failure')">
               {{ t("模擬分析失敗", "Simulate AI failure") }}
@@ -578,7 +605,9 @@ function updateLabels(item: Data, e: Event) {
                 :placeholder="t('填寫客戶答覆…', 'Enter customer answer…')"
                 rows="2"
               /><button
-                v-if="sample && x.priority === 'Blocking' && !locked"
+                v-if="
+                  s.me?.demo && sample && x.priority === 'Blocking' && !locked
+                "
                 class="link ghost"
                 @click="x.answer = sample"
               >

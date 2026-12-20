@@ -47,6 +47,7 @@ import {
 const s = useStore(),
   { t } = s,
   dash = useRoute().path === "/";
+const team = ref<Data>();
 const d = ref<Data>(),
   rows = ref<Data>(),
   days = ref(30),
@@ -97,6 +98,8 @@ async function list() {
   }
 }
 function load() {
+  if (dash && !s.me?.demo)
+    s.api("/tasks").then((x) => (team.value = x.summary));
   if (dash) s.api("/dashboard").then((x) => (d.value = x));
   list();
 }
@@ -306,7 +309,56 @@ const line = computed(() => {
   <div v-if="s.error" class="panel pad">
     <button @click="load">{{ t("重新載入", "Reload") }}</button>
   </div>
-  <template v-if="dash && d">
+  <div v-if="dash" class="jump row wrap">
+    <RouterLink to="/tasks"
+      >{{ t("任務與進度", "Tasks & progress") }} →</RouterLink
+    ><RouterLink v-if="s.me?.demo" to="/demo"
+      >{{ t("體驗完整交付流程", "Try the delivery demo") }} →</RouterLink
+    >
+    <RouterLink to="/reports">{{
+      t("管理報表", "Executive reports")
+    }}</RouterLink><RouterLink to="/trace">{{
+      t("追溯矩陣", "Traceability")
+    }}</RouterLink>
+    <RouterLink to="/risks">{{
+      t("風險中心", "Risk center")
+    }}</RouterLink><RouterLink to="/copilot">{{
+      t("專案助手", "AI Copilot")
+    }}</RouterLink>
+  </div>
+  <section v-if="dash && team && !s.me?.demo" class="panel teamPulse">
+    <div>
+      <h2>{{ t("團隊工作", "Team work") }}</h2>
+      <p class="muted">
+        {{
+          team.active || team.done
+            ? t("依負責人與截止日追蹤", "Track work by assignee and due date")
+            : t(
+                "從新增需求或建立第一個任務開始。",
+                "Start with a request or your first task.",
+              )
+        }}
+      </p>
+    </div>
+    <div class="row wrap">
+      <RouterLink
+        v-for="[k, cn, en] in [
+          ['mine', '我的待辦', 'My open tasks'],
+          ['overdue', '逾期', 'Overdue'],
+          ['blocked', '受阻', 'Blocked'],
+          ['done', '已完成', 'Done'],
+        ]"
+        :key="k"
+        :to="'/tasks?view=' + k"
+        ><strong>{{ team[k] }}</strong
+        >{{ t(cn, en) }}</RouterLink
+      >
+    </div>
+    <RouterLink to="/tasks" class="btn primary"
+      >{{ t("開啟任務看板", "Open board") }} →</RouterLink
+    >
+  </section>
+  <template v-if="dash && d && (d.total || s.me?.demo)">
     <div class="stats">
       <div
         v-for="c in cards"

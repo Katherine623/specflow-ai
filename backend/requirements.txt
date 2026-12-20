@@ -9,3 +9,8 @@ httpx>=0.28,<1
 python-dotenv>=1,<2
 pytest>=8,<10
 ruff>=0.12,<1
+
+defusedxml==0.7.1
+XlsxWriter==3.2.5
+
+argon2-cffi==25.1.0

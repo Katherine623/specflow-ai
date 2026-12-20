@@ -49,3 +49,53 @@ UUID 主鍵與 UTC 時戳共用。全域使用者透過唯一的組織會員關�
 每張表均有 UUID 主鍵和組織外鍵。資料讀取限定會員的組織及需求版本，Webhook 依部署綁定組織、來源、專案和已連結的 Key。時間戳依 UTC 保存，交期使用日期。風險和逾期天數以查詢當日計算。
 
 遷移先以 `74a83f7e1234` 新增四表和索引，接著 `78bd670f2a43` 補上每工單序號及既有紀錄排序。服務啟動時 `app.seed` 僅補缺失快照。Mock 使用本機資料，Live 等待授權讀取。新增版次保留舊版工單。請勿對使用中的資料庫執行降版刪表。
+
+## 904c4ee12b01 交付與知識資料
+
+新增 18 張表，繼承組織、UUID 主鍵及時間欄位。圖中省略重複的 organizations、users 外鍵。原有需求、FR、AC、Jira 和快照保持原結構。完整索引與唯一鍵見 [Alembic](../backend/migrations/versions/904c4ee12b01_rc_evidence.py)。
+
+```mermaid
+erDiagram
+    requirements ||--o{ requirement_versions : versions
+    requirement_versions ||--o{ functional_requirements : contains
+    functional_requirements ||--o{ acceptance_criteria : checks
+    requirement_versions ||--o| jira_issues : tracks
+    jira_issues ||--o| jira_snapshots : reads
+    repositories ||--o{ repository_syncs : history
+    repositories ||--o{ development_links : identifies
+    requirement_versions ||--o{ development_links : confirms
+    repositories ||--o{ test_reports : imports
+    requirement_versions ||--o{ test_reports : binds
+    requirement_versions ||--o{ test_plans : plans
+    test_plans ||--o{ test_cases : groups
+    test_cases ||--o{ criterion_cases : covers
+    acceptance_criteria ||--o{ criterion_cases : mapped
+    test_cases ||--o{ test_executions : runs
+    test_reports o|--o{ test_executions : references
+    test_executions ||--o{ defects : creates
+    test_cases ||--o{ defects : tracks
+    requirement_versions ||--o{ acceptance_decisions : signs
+    acceptance_decisions ||--o{ project_releases : permits
+    requirement_versions ||--o{ project_releases : records
+    requirements o|--o{ source_records : converts
+    knowledge_documents ||--o{ knowledge_chunks : chunks
+    requirement_versions ||--o{ impact_assessments : verifies
+    requirements ||--o{ raid_items : tracks
+    organizations ||--o| project_policies : thresholds
+    requirements ||--o{ demo_scenarios : labels
+```
+
+開發關聯以組織、版本、庫、PR、SHA 唯一。AC 與案例透過 criterion_cases 多對多。execution sequence 與 decision ordinal 分別排序，報告依摘要去重。文件按來源、修訂與擁有者識別，舊版 inactive。會議屬私人文件。CI 分支、工作及成品資訊保存在儲存庫 JSON 快照。需求版本對 Jira 沿用原本一版一單。
+
+## 工作區與任務
+
+Alembic 3a7e10398bd2 接續 904c4ee12b01。三個新表均含 organization_id。local_accounts 僅保存密碼雜湊，work_tasks 的 requirement_id 可空。work_task_events 按組織、任務與版本唯一，記錄作者、留言與異動明細。
+
+```mermaid
+erDiagram
+  members ||--o| local_accounts : "登入"
+  members ||--o{ work_tasks : "受派"
+  requirements o|--o{ work_tasks : "追蹤"
+  work_tasks ||--|{ work_task_events : "版本"
+  members ||--o{ work_task_events : "更新"
+```
