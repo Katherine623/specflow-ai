@@ -39,7 +39,10 @@ watch(
 );
 const modal = ref(""),
   token = ref(""),
-  publicMode = computed(() => s.ownerLocked && route.path !== "/login");
+  ownerEntry = computed(
+    () => route.path === "/login" && route.query.owner === "1",
+  ),
+  publicMode = computed(() => s.ownerLocked && !ownerEntry.value);
 watch(
   () => s.en,
   (v) => {
@@ -294,7 +297,7 @@ async function change(id?: string, signout = false, choose = false) {
   </div>
   <OwnerLogin
     v-else-if="
-      route.path === '/login' ||
+        ownerEntry ||
       s.access.owner ||
       !Object.keys(s.access).length
     "

@@ -41,7 +41,10 @@ watch(
             >
               <Globe2 />{{ s.en ? "EN" : "繁中" }}
             </button>
-            <RouterLink class="btn primary publicLogin" to="/login">
+            <RouterLink
+              class="btn primary publicLogin"
+              to="/login?owner=1"
+            >
               <LockKeyhole />{{ s.t("登入工作區", "Sign in") }}
             </RouterLink>
           </div>
@@ -62,7 +65,7 @@ watch(
               }}
             </p>
           </div>
-          <RouterLink class="link" to="/login">{{
+          <RouterLink class="link" to="/login?owner=1">{{
             s.t("登入後查看資料", "Sign in to view data")
           }}</RouterLink>
         </section>

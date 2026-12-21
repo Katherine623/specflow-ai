@@ -19,11 +19,7 @@ const router = createRouter({
     { path: "/presentation", component: () => import("./focus/Focus.vue") },
     {
       path: "/owner/:part(.*)*",
-      redirect: (to) => ({
-        path: to.path.replace(/^\/owner(?=\/|$)/, "") || "/",
-        query: to.query,
-        hash: to.hash,
-      }),
+      redirect: () => ({ path: "/login", query: { owner: "1" } }),
     },
     { path: "/login", component: () => import("./focus/Focus.vue") },
     { path: "/", component: () => import("./focus/Focus.vue") },
