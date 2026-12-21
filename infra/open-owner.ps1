@@ -17,8 +17,6 @@ $stack.Outputs | ForEach-Object {$values[$_.OutputKey] = $_.OutputValue}
 $params = @{}
 $stack.Parameters | ForEach-Object {$params[$_.ParameterKey] = $_.ParameterValue}
 if ($values.SiteUrl -ne $site -or $params.DemoWorkspace -ne 'true' -or $params.EnableSite -ne 'true' -or $values.AdminSecretArn -notlike "arn:aws:secretsmanager:ap-northeast-1:${account}:secret:AdminSecret-*") { throw 'Unexpected workspace configuration.' }
-$current = (curl.exe -4 -fsS --max-time 12 https://checkip.amazonaws.com).Trim()
-if ($LASTEXITCODE -or $current -ne $params.ViewerIPv4) { throw 'This network is not allowed. Review infra/update-demo-ip.ps1.' }
 Add-Type -AssemblyName System.Windows.Forms
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {throw 'Use Windows PowerShell with -STA.'}
 $data = $null

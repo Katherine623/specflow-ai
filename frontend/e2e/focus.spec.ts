@@ -66,6 +66,6 @@ test("精簡輸入、舊網址、摘要與細節收合", async ({ page: p }) => 
   await p.getByRole("tab", { name: "驗收", exact: true }).click();
   await expect(p.locator(".projectTools")).toContainText("UAT");
   await p.goto("/");
-  await p.getByRole("button", { name: "詢問 AI" }).click();
+  await p.getByRole("button", { name: "問助手" }).click();
   await expect(p.locator(".aiDrawer")).toBeVisible();
 });

@@ -110,14 +110,14 @@ flowchart LR
 
 ## 無伺服器試點
 
-[架構圖、權限與資料流](27_AWS_Serverless.md)記錄四個 Lambda 入口、私有 Aurora PostgreSQL、SQS 及 EventBridge Scheduler。入口使用原有登入和組織權限，CloudFront 另外檢查來源 IPv4。
+[架構圖、權限與資料流](27_AWS_Serverless.md)記錄四個 Lambda 入口、私有 Aurora PostgreSQL、SQS 及 EventBridge Scheduler。入口可公開開啟登入頁，工作區仍由擁有者登入、會員角色和租戶權限保護。
 
 
 ## TPM 工作區與私用示範
 
 ```mermaid
 flowchart TD
-    T[TPM] --> C[CloudFront 單一 IPv4]
+    T[使用者] --> C[CloudFront 公開入口]
     C --> S[私有 S3 與 Vue]
     C --> G[HTTP API Gateway]
     G --> F[FastAPI Lambda 驗證來源與會員]

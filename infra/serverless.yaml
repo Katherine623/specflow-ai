@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: SpecFlow private workspace and owner-controlled presentations
+Description: SpecFlow public entry with owner-controlled workspace
 Parameters:
   ExpressDatabase:
     Type: String
@@ -12,7 +12,7 @@ Parameters:
     AllowedPattern: '16\.([3-9]|[1-9][0-9]+)'
   ViewerIPv4:
     Type: String
-    Description: Single trusted IPv4 address (no CIDR)
+    Description: Retained for stack compatibility; workspace access uses owner login
     AllowedPattern: '([0-9]{1,3}\.){3}[0-9]{1,3}'
   DemoWorkspace:
     Type: String
@@ -354,14 +354,11 @@ Resources:
       Name: !Sub '${AWS::StackName}-allow-viewer'
       AutoPublish: true
       FunctionConfig:
-        Comment: Trusted IPv4 only, including sign-in and presentation
+        Comment: Public entry; owner login protects workspace and data
         Runtime: cloudfront-js-2.0
       FunctionCode: !Sub |
         function handler(event) {
           var r = event.request;
-          if (event.viewer.ip !== '${ViewerIPv4}') {
-            return {statusCode: 403, statusDescription: 'Forbidden'};
-          }
           if (!r.uri.startsWith('/api/') && !r.uri.startsWith('/assets/') && r.uri !== '/logo.svg') {
             r.uri = '/index.html';
           }

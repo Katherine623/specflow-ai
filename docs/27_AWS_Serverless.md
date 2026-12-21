@@ -7,7 +7,7 @@
 ## 已部署的示範站
 
 - CloudFormation 堆疊為 `specflow-showcase`，區域 `ap-northeast-1`。參數為 `DemoWorkspace=true`、`ExpressDatabase=true`、`EnableSite=true`、`EnableSchedule=false`。在堆疊輸出查閱 SiteUrl。不要重建分發或更換資料庫。再次部署時沿用這些參數和相同堆疊，先檢查變更集沒有資源替換。
-- 入口限制單一對外 IPv4，另有專屬帳號 `owner`。同一網路的其他人也需密碼才能進入。沒有公開試用或自行開通帳號的入口。見下方登入方式。出現 403 時先確認 VPN、行動網路或電信商是否改變對外位址。請勿移除 CloudFront 的檢查。
+- 網站入口可由任何網路開啟，未登入時只顯示擁有者登入狀態；只有 `owner` 完成登入後才能讀取工作區資料。API、S3 和資料庫仍由 CloudFront origin secret、owner cookie、會員角色與租戶權限保護。這不是公開試用，也沒有匿名資料存取。
 - 在信任的新網路上，於專案根目錄執行 `./infra/update-demo-ip.ps1 -CheckOnly` 核對。確定要取代舊位址才執行 `./infra/update-demo-ip.ps1`。工具檢查帳號、區域、堆疊及模式，保留其他參數。此輪只測過核對及相同 IP 路徑。不可把 IP、登入金鑰、AWS 認證或含憑證的日誌加入版本庫。
 - 實際使用 Aurora PostgreSQL 17.9 Express，容量 0 至 2 ACU、閒置 300 秒自動暫停、備份一天。引擎版本由 Express 選擇，範本的 EngineVersion 用於一般路徑。VPC 內的遷移函數透過 IAM 取得限時登入，應用程式角色只讀取執行時所需機密。查詢已確認儲存加密型態為 sse-rds。[AWS 儲存狀態欄位](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DBCluster.html)
 - 本次建立時，執行個體顯示未公開，叢集仍經由 IAM 閘道。確認執行個體所在區域有私有子網後，以 [ModifyDBCluster](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_ModifyDBCluster.html) 設定 EnableVPCNetworking 為真、EnableInternetAccessGateway 為假、指定 StorageNets 與 StorageSG。重新建立時依[官方 Express 說明](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/CHAP_GettingStartedAurora.AuroraPostgreSQL.ExpressConfig.html)再次檢查。只有叢集為 available、VPCNetworkingEnabled 為真、InternetAccessGatewayEnabled 為假、實際子網群組及安全群組符合範本後才執行遷移。
@@ -23,7 +23,7 @@ Windows 私人展示與 IP 更新工具共同讀取 Git 忽略的 `.local/owner-
 ```
 
 
-1. 在自己的 Windows 電腦上確認 AWS CLI 的 default 設定檔已登入。雙擊專案根目錄的「開啟私人展示.cmd」。工具核對 AWS 帳號、區域、網站及 IP，從 Secrets Manager 取得密碼，並打開原本的 CloudFront 網址。請在受信任的電腦上使用，別把密碼或剪貼簿內容投影給他人。
+1. 在自己的 Windows 電腦上確認 AWS CLI 的 default 設定檔已登入。雙擊專案根目錄的「開啟私人展示.cmd」。工具核對 AWS 帳號、區域與網站，從 Secrets Manager 取得密碼，並打開 CloudFront 網址。請在受信任的電腦上使用，別把密碼或剪貼簿內容投影給他人。
 2. 保持命令視窗開啟。網站已填好 `owner`，在 60 秒內將游標移到密碼欄按 Ctrl+V，再按「登入」。工具會在 60 秒後清空尚未被取代的密碼。若提前關閉視窗，請自行清空剪貼簿。此時限只適用於剪貼簿，密碼本身不會在一分鐘後更換。
 3. 一般面試選「開始展示」。系統會清除瀏覽器的擁有者登入，已開啟的其他工作區分頁會收到鎖定通知。三個合成案例只保留在本頁記憶體中。此時再分享單一分頁。示範逾期項目、七天代理變更、Jira 完成待驗收與雙語週報。按「結束展示」或重新整理便回到登入頁。
 4. 若需新增、編輯或演示全流程，選「進入工作區」。完整工作區會顯示原有資料，預設使用示範 PM 身分，右上角可切換既有角色。請先確認畫面內容再分享。從頭像選單可「返回展示選單」或「登出」。只關閉分頁依然可能保留一小時內的登入狀態，請主動登出。
@@ -36,7 +36,7 @@ Windows 私人展示與 IP 更新工具共同讀取 Git 忽略的 `.local/owner-
 
 ```mermaid
 flowchart LR
-  User[指定 IPv4 使用者] --> CF[CloudFront 驗證來源 IP]
+  User[任何使用者] --> CF[CloudFront 公開入口]
   CF -->|靜態資產| S3[私有 S3]
   CF -->|同源 API| Gateway[HTTP API Gateway]
   Gateway --> Guard[Lambda 檢查來源及擁有者登入]
@@ -50,7 +50,7 @@ flowchart LR
   Migration[手動遷移 Lambda] --> PG
 ```
 
-- Vue 由 CloudFront 和私有 S3 提供。前端深層路徑導向 index.html，API 不快取。CloudFront 函數限制單一 IPv4，API Lambda 檢查 CloudFront 傳入的來源密鑰後，應用程式再驗證個人身分及租戶。API Gateway 仍有可從網際網路連線的端點，缺少來源密鑰時回 403，無效要求也可能產生費用。限制讀取 CloudFront 設定的權限。
+- Vue 由 CloudFront 和私有 S3 提供。前端深層路徑導向 index.html，API 不快取。CloudFront 提供公開入口，API Lambda 檢查 CloudFront 傳入的來源密鑰後，應用程式再驗證 owner cookie、會員身分、角色及租戶。API Gateway 仍有可從網際網路連線的端點，缺少來源密鑰時回 403，無效要求也可能產生費用。限制讀取 CloudFront 設定的權限。
 - 同一份 Python 3.12 ZIP 供四個函數使用。Mangum 轉接 API Gateway v2 和 FastAPI，停用常駐迴圈。[Lambda 官方 Python 執行環境](https://docs.aws.amazon.com/lambda/latest/dg/python-package.html)提供 boto3。每次資料庫工作結束即斷線，使用 RDS 憑證鏈驗證主機。
 - Lambda 位於兩個雙棧子網路。資料庫走私有 IPv4。Secrets Manager 和 SQS 透過 IPv6 對外 HTTPS，沒有建立 NAT Gateway、RDS Proxy 或常駐主機。實機需確認[雙棧 Lambda](https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html)、DNS、[東京 SQS 端點](https://docs.aws.amazon.com/general/latest/gr/sqs-service.html)和 Secrets Manager 可達。僅提供 IPv4 的第三方服務需要另行規劃出口。
 - 分析工作使用單筆投遞，SQS 只保存 UUID。領取時核對工作所屬組織、角色、版本及分析模式。領取成功後才呼叫提供者。結果仍由現有版本、使用量及稽核紀錄保存。尚未領取的傳輸錯誤會回復先前需求狀態。領取後若程序突然中斷，重送不會再次付費分析，請在五分鐘後檢查分析紀錄再執行復原。失敗佇列需由維運檢視，沒有自動重放。
@@ -116,7 +116,7 @@ Aurora 設定 0 至 2 ACU，無連線五分鐘後可休眠。首次喚醒通常�
 2026 年 12 月 21 日的改版只在本機完成。上方「登入與現場展示」仍描述先前已部署的站台。以下步驟僅在擁有者另行同意更新與相關費用後執行。請勿把建立新站台的參數直接套到既有站台。
 
 1. 在原專案備存上一版 ZIP、前端靜態檔和範本。核對既有資料庫備份與可用還原點。用 `./infra/package-serverless.ps1` 產生 `.local/serverless/lambda.zip` 及 `frontend/dist`，執行 `backend/.venv/Scripts/python.exe infra/test_serverless.py`。記錄套件雜湊。本輪沒有新增遷移，部署前仍要比對線上 Alembic 版本與工作區現有版本。
-2. 檢查帳戶、東京區 `ap-northeast-1` 及既有堆疊 `specflow-showcase`。從堆疊查回目前的 `ViewerIPv4`、`EngineVersion` 和其他參數。沿用原本的單一 IP、`ExpressDatabase=true`、`DemoWorkspace=true`、`EnableSite=true`、`EnableSchedule=false`。若有差異先查明原因。保留原資料庫、CloudFront、擁有者密鑰及網路限制。不可將金鑰、本機資料庫或截圖資料夾上傳。
+2. 檢查帳戶、東京區 `ap-northeast-1` 及既有堆疊 `specflow-showcase`。從堆疊查回目前的 `EngineVersion` 和其他參數。沿用 `ExpressDatabase=true`、`DemoWorkspace=true`、`EnableSite=true`、`EnableSchedule=false`。`ViewerIPv4` 僅為既有堆疊相容參數，不再作為入口限制。若有差異先查明原因。保留原資料庫、CloudFront、擁有者密鑰和 owner login。不可將金鑰、本機資料庫或截圖資料夾上傳。
 3. 用現有 SAM 範本和原堆疊參數產生待審的 CloudFormation 變更集。先檢查是否有刪除、替換、權限擴大或額外資源。確認符合預期才執行。先更新後端，待站台登入、`/api/me` 與 `/api/briefing` 成功，再切換前端。不要在雲端執行 `backend/preview.py` 或本機範例初始化。
 4. 依上文的 S3 指令從既有堆疊輸出取得 `AssetsBucket`，先同步 `frontend/dist` 中除 `index.html` 外的檔案，最後單獨上傳 `index.html`。保留舊資產。使用原有 `DistributionId` 清除入口與標誌的快取，檢查 `/`、`/index.html`、`/logo.svg` 與舊書籤。若曾對其他路徑個別快取 HTML，也需重新整理相應路徑。
 5. 由允許的 IP 測試匿名鎖定、擁有者登入、總覽、週報、舊網址、跨分頁登出及權限限制。新版本登入後先到工作總覽。要現場分享時，先停止畫面分享，從頭像 →「私人展示選單」→「開始展示」進入僅含三筆合成案例的分頁，確認內容後再分享該頁。展示快照按當天日期平移，五個本機可編輯專案不會跟著上傳。若要更改快照的內容才需重新產生 JSON。
