@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { Globe2, Moon, Sun, LockKeyhole } from "lucide-vue-next";
+import { useRouter } from "vue-router";
 import { useStore } from "./store";
 import Nav from "./rc/Nav.vue";
 
 const s = useStore();
+const router = useRouter();
 const dark = ref(localStorage.theme === "dark");
+function login() {
+  router.push({ path: "/login", query: { owner: "1" } });
+}
 watch(
   dark,
   (value) => {
@@ -41,12 +46,12 @@ watch(
             >
               <Globe2 />{{ s.en ? "EN" : "繁中" }}
             </button>
-            <RouterLink
+            <button
               class="btn primary publicLogin"
-              to="/login?owner=1"
+              @click="login"
             >
               <LockKeyhole />{{ s.t("登入工作區", "Sign in") }}
-            </RouterLink>
+            </button>
           </div>
         </div>
       </header>
@@ -65,9 +70,9 @@ watch(
               }}
             </p>
           </div>
-          <RouterLink class="link" to="/login?owner=1">{{
+          <button class="link publicNoticeLogin" @click="login">{{
             s.t("登入後查看資料", "Sign in to view data")
-          }}</RouterLink>
+          }}</button>
         </section>
         <RouterView />
       </main>
@@ -101,6 +106,11 @@ watch(
   min-height: 38px;
   padding: 7px 12px;
   white-space: nowrap;
+}
+.publicShell .publicNoticeLogin {
+  padding: 0;
+  color: var(--purple);
+  font-size: 13px;
 }
 .publicShell .publicLogin svg {
   width: 15px;
