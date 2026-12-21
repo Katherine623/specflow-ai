@@ -6,12 +6,22 @@ import { ChevronRight } from "lucide-vue-next";
 const s = useStore(),
   { t } = s;
 const query = ref("");
+const featured = [
+  "/tasks",
+  "/risks",
+  "/reports",
+  "/trace",
+  "/uat",
+  "/demo",
+  "/settings",
+];
 function tools(group: number) {
   return menu.filter(
     (x) =>
       x[4] === group &&
       !primary.includes(x) &&
       !["/advanced", "/new"].includes(x[0]) &&
+      featured.includes(x[0]) &&
       (x[1] + x[2] + (notes[x[0]] || []).join(" "))
         .toLowerCase()
         .includes(query.value.trim().toLowerCase()) &&

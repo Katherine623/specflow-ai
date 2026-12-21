@@ -258,9 +258,6 @@ async function change(id?: string, signout = false, choose = false) {
         <RouterLink to="/advanced" @click="modal = ''"
           ><Settings2 />{{ t("設定與進階功能", "Settings & more") }}</RouterLink
         >
-        <RouterLink to="/integrations" @click="modal = ''">{{
-          t("整合服務", "Integrations")
-        }}</RouterLink>
         <RouterLink
           v-if="s.me.role === 'Admin'"
           to="/users"
