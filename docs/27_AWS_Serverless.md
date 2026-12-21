@@ -121,3 +121,14 @@ Aurora 設定 0 至 2 ACU，無連線五分鐘後可休眠。首次喚醒通常�
 4. 依上文的 S3 指令從既有堆疊輸出取得 `AssetsBucket`，先同步 `frontend/dist` 中除 `index.html` 外的檔案，最後單獨上傳 `index.html`。保留舊資產。使用原有 `DistributionId` 清除入口與標誌的快取，檢查 `/`、`/index.html`、`/logo.svg` 與舊書籤。若曾對其他路徑個別快取 HTML，也需重新整理相應路徑。
 5. 由允許的 IP 測試匿名鎖定、擁有者登入、總覽、週報、舊網址、跨分頁登出及權限限制。新版本登入後先到工作總覽。要現場分享時，先停止畫面分享，從頭像 →「私人展示選單」→「開始展示」進入僅含三筆合成案例的分頁，確認內容後再分享該頁。展示快照按當天日期平移，五個本機可編輯專案不會跟著上傳。若要更改快照的內容才需重新產生 JSON。
 6. 若驗證失敗，先復原舊前端入口和靜態檔，再將舊 ZIP 與範本部署回同一堆疊，重新整理快取並再測登入和存取限制。沒有資料庫異動時無須還原使用者資料。
+
+
+## GitHub 自動更新私用站
+
+儲存庫公開，網站仍僅允許原本的單一 IP 與擁有者。推送到 `main` 後，從 [GitHub Actions](https://github.com/Katherine623/specflow-ai/actions/workflows/ci.yml) 查看該提交的 `test` 和 `Deploy private site`。Pull Request 和其他分支只做測試。測試或打包失敗時不會啟動部署。請確認部署工作最後一步及摘要有該提交的 SHA，過時的提交會略過。
+
+1. [工作流程](../.github/workflows/ci.yml) 執行後端、前端、Chromium、PostgreSQL 與向量搜尋測試，另執行部署保護測試。主分支通過後會打包並以獨立容器驗證 Lambda。測試工作沒有部署權限。傳給部署工作的成品只含 Lambda ZIP 與前端建置檔，保存一天。請勿將機密放到前端、映像檔或測試輸出。
+2. 單一部署工作使用 [GitHub OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) 取得 AWS 短期身分。信任政策核對 GitHub 的儲存庫固定識別碼、main 分支、工作流程名稱與受眾。[設定程式](../infra/setup-delivery.ps1) 讀取原堆疊的目標，只在 GitHub Actions 保存角色參照與部署目標 `SPECFLOW_ROLE_ARN`、`SPECFLOW_TARGETS`。不保存 AWS 長期存取金鑰。已設定的站台不用重跑初始設定。
+3. [部署程式](../infra/deploy.py) 先核對站台類型、登入設定和舊版 ZIP，再比較 Alembic 遷移檔。分批上傳帶雜湊的靜態檔，逐一更新 Analysis、Sync 和 Http 程式，確認雜湊後才發布入口。最後更新 CloudFront 快取。不更新 Migrate，不執行資料庫遷移，不變更 IAM、IP、密碼、排程或網路。舊前端資產保留。若遷移有異動會先停止，需審核相容性並另行授權部署。基礎設施範本變動也要另外審查。日後手動更新 SAM 堆疊時，請重新打包目前已核准的程式，防止範本指向較舊的 ZIP。
+4. 短期身分直接授權更新指定 Lambda 程式及站台檔案。可寫入 main 的人會影響實際服務。合併前請審查程式、工作流程和相依套件。網站登入密碼不提供給 CI。GitHub 執行機無法通過單一 IP 限制，部署完成後從允許的網路驗證登入和主要操作。
+5. 暫停後續部署時，將儲存庫 Settings → Secrets and variables → Actions → Variables 的 `SPECFLOW_DEPLOY` 改為 `disabled`，設回 `enabled` 即可恢復下次推送。已開始的執行不會因此中止。發生更新錯誤時會在同一工作內嘗試回復已變動的入口和 Lambda。若工作遭中斷、逾時或回復不完整，需檢查各函式版本和站台入口。經核准後可用 `git revert` 還原造成問題的程式，再推送到 main。GitHub Actions 和 AWS 用量可能產生費用。

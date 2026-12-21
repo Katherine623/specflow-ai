@@ -125,3 +125,8 @@
 - 已完成三項導覽、工作總覽四指標、全站助手、需求四區、專案五分頁及帳號選單。新增五個隔離的虛構專案與本機預覽，保留舊書籤、RBAC、私人展示與原有整合。
 - 本機 pytest 67、Vitest 19、Playwright 23 項通過。Ruff、ESLint、TypeScript、正式建置、預設與正式環境 Docker Compose 設定驗證通過。Chromium 三種尺寸共檢查 150 組畫面，57 張截圖完成檢查。
 - [交付與操作](docs/Workday_UX.md) · [前後畫面](docs/screenshots/workday/index.html) · [日後更新 AWS](docs/27_AWS_Serverless.md#本機介面改版的更新程序)。未推送 GitHub 或異動 AWS、既有資料庫與 volumes。線上驗證、外部整合及首次使用者五秒辨識測試待執行。
+
+
+## 2026-12-21 · 公開原始碼與私用站自動部署
+
+儲存庫已公開，提交改採 GitHub 隱私信箱。自動部署限定 main，測試後以短期身分更新應用程式與前端，保留登入、IP、原始資料及既有站台。已驗證本機 Lambda ZIP、隔離 PostgreSQL 與五項部署流程單元測試。線上執行狀態見 [Actions](https://github.com/Katherine623/specflow-ai/actions/workflows/ci.yml)。[暫停與回復方式](docs/27_AWS_Serverless.md#github-自動更新私用站)。

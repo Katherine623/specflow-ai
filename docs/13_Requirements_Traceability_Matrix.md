@@ -99,3 +99,4 @@ R7、R8 對應 [PRD](01_Product_Requirements_Document.md)。故事及驗收分�
 | TPM-10 三項主選單、舊網址及身分限制 | App、Nav、Access、main、owner_gate | focus.spec、owner.spec、work.spec、test_owner_gate |
 | TPM-11 四項指標、四區分析、專案五頁及週報 | Today、New、Review、ProjectPanel、Assistant、briefing | Today.test、focus.spec、tpm.spec、test_briefing |
 | TPM-12 五個隔離情境及相對日期 | workday、preview、seed | test_workday、[畫面比較](screenshots/workday/index.html)、[驗證結果](Workday_UX.md) |
+| TPM-13 公開原始碼、私用站自動更新 | ci.yml、setup-delivery.ps1、deploy.py | test_deploy、test_serverless、GitHub Actions、擁有者入口驗證 |

@@ -7,7 +7,7 @@ AI-Powered Technical Project Management Assistant · TPM 工作區
 
 本機先看 [5 個企業專案的獨立範例工作區](http://127.0.0.1:5188/)。尚未啟動時依[本機預覽步驟](docs/Workday_UX.md#本機預覽)執行。工作總覽點「已逾期」，再點待辦可查看負責人與阻礙。需求分析先看四個重點，從「查看完整規格」進入版本與變更影響。
 
-一般開發環境使用 `docker compose up --build`，開啟 [工作總覽](http://localhost:5173/)。私用 AWS 站仍為先前部署的版本，使用單一 IP 與擁有者帳號驗證。詳見[登入與現場展示](docs/27_AWS_Serverless.md#登入與現場展示)。
+一般開發環境使用 `docker compose up --build`，開啟 [工作總覽](http://localhost:5173/)。私用 AWS 站使用單一 IP 與擁有者帳號驗證。推送到 main 且測試通過後會[自動部署](docs/27_AWS_Serverless.md#github-自動更新私用站)。詳見[登入與現場展示](docs/27_AWS_Serverless.md#登入與現場展示)。
 
 ## 新版從這裡開始
 

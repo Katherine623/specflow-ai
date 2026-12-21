@@ -59,3 +59,78 @@ jobs:
       - name: Stop CI services
         if: always()
         run: docker compose down
+
+      - name: Test release guards
+        run: python -m unittest discover -s infra -p test_deploy.py
+      - name: Build and verify the exact private site bundle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.SPECFLOW_DEPLOY == 'enabled'
+        run: |
+          docker build --platform linux/amd64 --file infra/Dockerfile.lambda --output type=local,dest=.local/serverless backend
+          python infra/test_serverless.py
+          mkdir release
+          cp .local/serverless/lambda.zip release/
+          cp -R frontend/dist release/site
+      - name: Pass the verified build to the deploy job
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.SPECFLOW_DEPLOY == 'enabled'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  deploy:
+    name: Deploy private site
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Katherine623/specflow-ai' && vars.SPECFLOW_DEPLOY == 'enabled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: specflow-showcase-tokyo
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-${{ github.sha }}
+          path: release/
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install pinned deployment dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r infra/deploy-requirements.txt
+      - name: Skip superseded commits
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$tip" == "$GITHUB_SHA" ]]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "A newer main commit exists. Skipping deployment." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Assume the main-only deployment role
+        if: steps.current.outputs.publish == 'true'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.SPECFLOW_ROLE_ARN }}
+          role-session-name: SpecFlow-${{ github.run_id }}-${{ github.run_attempt }}
+          role-duration-seconds: 1200
+          aws-region: ap-northeast-1
+          mask-aws-account-id: true
+          retry-max-attempts: 3
+      - name: Update application code, then switch the site
+        if: steps.current.outputs.publish == 'true'
+        env:
+          SPECFLOW_TARGETS: ${{ secrets.SPECFLOW_TARGETS }}
+        run: |
+          python infra/deploy.py
+          echo "已發布 $GITHUB_SHA 至東京區私用站。" >> "$GITHUB_STEP_SUMMARY"

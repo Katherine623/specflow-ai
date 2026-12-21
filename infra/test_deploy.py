@@ -1,0 +1,142 @@
+"""部署流程只使用記憶體替身，不連線。"""
+
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import Mock, patch
+from zipfile import ZipFile
+
+import deploy
+
+
+def package(version, migration=b"first"):
+    content = BytesIO()
+    with ZipFile(content, "w") as z:
+        z.writestr("app/aws_entry.py", version)
+        z.writestr("migrations/env.py", b"env")
+        z.writestr("migrations/versions/first.py", migration)
+    return content.getvalue()
+
+
+class ReleaseTests(TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.old = package("old")
+        self.new = package("new")
+        (self.folder / "lambda.zip").write_bytes(self.new)
+        root = self.folder / "site"
+        (root / "assets").mkdir(parents=True)
+        (root / "assets/app.js").write_bytes(b"script")
+        (root / "index.html").write_bytes(b"/assets/app.js")
+        (root / "logo.svg").write_bytes(b"logo")
+        self.fn = Mock()
+        self.s3 = Mock()
+        self.cf = Mock()
+        self.cf.create_invalidation.return_value = {"Invalidation": {"Id": "ok"}}
+        self.files = {"index.html": b"old index", "logo.svg": b"old logo"}
+        self.code = {key: self.old for key in deploy.HANDLERS}
+        self.log = []
+        self.owner = True
+
+        def config(FunctionName):
+            return {
+                "Handler": "app.aws_entry." + deploy.HANDLERS[FunctionName],
+                "Runtime": "python3.12",
+                "LastUpdateStatus": "Successful",
+                "RevisionId": "revision",
+                "CodeSha256": deploy.digest(self.code[FunctionName]),
+                "Environment": {
+                    "Variables": {
+                        "APP_ENV": "private_demo",
+                        "SPECFLOW_LAMBDA": "1",
+                        "SITE_ENABLED": "true",
+                        "OWNER_SECRET_ARN": self.owner,
+                    }
+                },
+            }
+
+        def update(FunctionName, ZipFile, RevisionId):
+            self.assertEqual(RevisionId, "revision")
+            self.log.append(FunctionName)
+            self.code[FunctionName] = ZipFile
+
+        def write(Key, Body, **kw):
+            self.assertEqual(kw["IfMatch"], deploy.digest(self.files[Key]))
+            self.log.append(Key)
+            self.files[Key] = Body
+            return {"ETag": deploy.digest(Body)}
+
+        self.fn.get_function.side_effect = lambda FunctionName: {
+            "Configuration": config(FunctionName),
+            "Code": {"Location": "mock"},
+        }
+        self.fn.get_function_configuration.side_effect = config
+        self.fn.update_function_code.side_effect = update
+        self.s3.get_object.side_effect = lambda Key, Bucket: {
+            "Body": BytesIO(self.files[Key]),
+            "ETag": deploy.digest(self.files[Key]),
+        }
+        self.s3.put_object.side_effect = write
+        self.site = deploy.Site(
+            {
+                "functions": {key: key for key in deploy.HANDLERS},
+                "bucket": "demo",
+                "distribution": "cdn",
+            },
+            self.fn,
+            self.s3,
+            self.cf,
+        )
+        self.site.asset = lambda path: self.log.append(path.name)
+        patcher = patch.object(deploy, "download", return_value=self.old)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_static_entry_point_last(self):
+        self.site.release(self.folder)
+        self.assertEqual(
+            self.log, ["app.js", "Analysis", "Sync", "Http", "logo.svg", "index.html"]
+        )
+        self.assertTrue(all(v == self.new for v in self.code.values()))
+        self.cf.create_invalidation.assert_called_once()
+
+    def test_stop_before_change_if_owner_disabled(self):
+        self.owner = False
+        with self.assertRaises(RuntimeError):
+            self.site.release(self.folder)
+        self.assertFalse(self.log)
+
+    def test_schema_requires_review(self):
+        (self.folder / "lambda.zip").write_bytes(package("new", b"second"))
+        with self.assertRaisesRegex(RuntimeError, "資料庫"):
+            self.site.release(self.folder)
+        self.assertFalse(self.log)
+
+    def test_restore_code_and_entry_on_cache_error(self):
+        self.cf.create_invalidation.side_effect = [
+            ValueError("cache"),
+            {"Invalidation": {"Id": "ok"}},
+        ]
+        with self.assertRaises(ValueError):
+            self.site.release(self.folder)
+        self.assertTrue(all(v == self.old for v in self.code.values()))
+        self.assertEqual(
+            self.files, {"index.html": b"old index", "logo.svg": b"old logo"}
+        )
+        self.assertEqual(self.cf.create_invalidation.call_count, 2)
+
+    def test_interrupted_lambda_restore_before_switch(self):
+        self.fn.get_waiter.return_value.wait.side_effect = [
+            None,
+            ValueError("failure"),
+            None,
+            None,
+        ]
+        with self.assertRaises(ValueError):
+            self.site.release(self.folder)
+        self.assertEqual(self.log, ["app.js", "Analysis", "Sync", "Sync", "Analysis"])
+        self.assertTrue(all(v == self.old for v in self.code.values()))
+        self.s3.put_object.assert_not_called()
