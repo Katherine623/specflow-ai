@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { delayFlow } from "./delivery";
 test.beforeEach(async ({ page }) => page.setDefaultTimeout(12000));
 const btn = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
@@ -40,6 +41,7 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
     await p.locator("dialog .primary").click();
     await expect(p.locator(".review .badge")).toHaveText(status);
   }
+  const project = await delayFlow(p, rid);
   await go("github");
   await submit(p, "載入示範 PR", "/repository");
   await submit(p, "確認關聯", "/links/");
@@ -79,7 +81,7 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
   await expect(p.getByLabel("Sync scenario")).toHaveValue("");
   await expect(p.locator(".ticketHead")).toContainText("Done");
   await go("uat");
-  await expect(p.locator(".metrics")).toContainText("待補件");
+  await expect(p.locator(".metrics")).toContainText("等待確認");
   await expect(btn(p, "確認記錄發版")).toHaveCount(0);
   for (const phase of ["sit", "uat"]) {
     await go(phase);
@@ -89,9 +91,27 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
     await submit(p, "簽核 " + phase.toUpperCase(), "/quality/sign");
     await expect(p.locator("tbody")).toContainText("Alex Chen");
   }
-  await expect(p.locator(".metrics")).toContainText("就緒");
+  await expect(p.locator(".metrics")).toContainText("等待確認");
+  await expect(btn(p, "確認記錄發版")).toHaveCount(0);
+  await p.goto(project + "&view=readiness");
+  await expect(p.locator(".readinessItem.pending")).toHaveCount(1);
+  if (process.env.SF_CAPTURE) await p.screenshot({path: "../docs/screenshots/delivery/pending.png",fullPage:true});
+  await p.locator(".readinessItem.pending").getByRole("button").click();
+  await p.getByLabel("Rollback 方案已確認").check();
+  await btn(p,"儲存計畫").click();
+  await expect(p.locator(".readinessSummary.ready")).toContainText("可以發布");
+  if (process.env.SF_CAPTURE) {
+    await expect(p.locator(".toast")).toHaveCount(0);
+    await p.screenshot({path: "../docs/screenshots/delivery/ready.png",fullPage:true});
+  }
+  await go("uat");
+  await expect(p.locator(".metrics")).toContainText("可以發布");
   await p.getByLabel("Release", { exact: true }).fill("Demo-v1");
   await submit(p, "確認記錄發版", "/quality/release");
+  await p.goto(project);
+  await btn(p,"AI 助手").click();
+  await btn(p,"產生中英文週報").click();
+  await expect(p.locator(".weekPane pre")).toContainText("下週優先行動");
   await go("trace");
   await p.getByLabel("RTM version").selectOption({ index: 1 });
   await expect(p.locator(".rc fieldset")).toBeEnabled();

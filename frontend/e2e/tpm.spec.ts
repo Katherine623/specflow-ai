@@ -57,7 +57,7 @@ test("跨國企業報表權限 · 提案、重審、相依性、逐條驗收及�
   }
   await p.locator(".projectMoreTabs summary").click();
   await p.getByRole("tab", { name: "發布準備", exact: true }).click();
-  await expect(p.locator(".readinessSummary")).toContainText(/目前不能發布|可以發布/);
+  await expect(p.locator(".readinessSummary")).toContainText(/目前不可發布|等待確認|可以發布/);
   await expect(
     p.locator(".readinessList .readinessItem").filter({ hasText: "待處理" }).first(),
   ).toContainText("處理此項");
@@ -67,7 +67,7 @@ test("跨國企業報表權限 · 提案、重審、相依性、逐條驗收及�
       .filter({ hasText: "待處理" })
       .first()
       .getByRole("link"),
-  ).toHaveAttribute("href", /\/projects\?project=.*&view=/);
+  ).toHaveAttribute("href", /\/(github|ci|tests|trace|uat|sit|defects)\?rid=|\/requirements\//);
   await p.getByRole("tab", { name: "驗收", exact: true }).click();
   await p.locator(".acList>summary").first().click();
   await p.locator(".acList details summary").first().click();

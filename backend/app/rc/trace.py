@@ -7,10 +7,22 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ..auth import DB, Actor, check
-from ..db import Criterion, Customer, Delivery, Functional, Issue, Project, User, Version, env, now
+from ..db import (
+    Approval,
+    Criterion,
+    Customer,
+    Delivery,
+    Functional,
+    Issue,
+    Project,
+    User,
+    Version,
+    env,
+    now,
+)
 from ..db import Requirement as R
 from ..requests import scoped
 from .common import ratio, version
@@ -29,6 +41,7 @@ from .models import (
     Report,
     Scenario,
 )
+from .readiness import ci_evidence
 
 router = APIRouter()
 
@@ -84,6 +97,20 @@ def matrix(s, m, rid=None, vid=None):
     def all_of(model, key="version_id", values=vids):
         return list(s.scalars(scoped(model, m).where(getattr(model, key).in_(values))))
 
+    approvals = {x.version_id: x.decision for x in sorted(all_of(Approval), key=lambda x: x.created_at)}
+    # 修改後再分析會建立新版本，仍須核對修改後的最新驗證。
+    edited = dict(
+        s.execute(
+            select(Version.requirement_id, func.min(Version.number))
+            .where(
+                Version.organization_id == oid,
+                Version.requirement_id.in_({r.id for r, *_ in records}),
+                Version.action.in_(("edit", "revise")),
+            )
+            .group_by(Version.requirement_id)
+        ).all()
+    )
+    fresh = now() - timedelta(hours=24)
     marks = defaultdict(dict)
     for mark in sorted(all_of(AcceptanceMark), key=lambda x: x.ordinal):
         marks[mark.version_id][mark.code] = mark
@@ -101,9 +128,7 @@ def matrix(s, m, rid=None, vid=None):
         x.id: x
         for x in s.scalars(scoped(Repo, m).where(Repo.scope == "managed", Repo.enabled.is_(True)))
     }
-    links = index(
-        [x for x in all_of(Link) if x.state == "Confirmed" and x.repo_id in repos], "version_id"
-    )
+    links = index([x for x in all_of(Link) if x.state == "Confirmed"], "version_id")
     reports = index(all_of(Report), "version_id")
     rows = []
     cutoff = now() - timedelta(days=max(1, int(env("TEST_TTL_DAYS", "30"))))
@@ -117,7 +142,16 @@ def matrix(s, m, rid=None, vid=None):
             ids[(item["fr_id"], item["content"], item["category"])].append(item["id"])
         valid = []
         for link in links[v.id]:
-            if not link.pr or any(
+            if link.repo_id not in repos:
+                continue
+            if (
+                not link.pr
+                and any(
+                    p["sha"] == link.sha
+                    for key in ("commits", "branches")
+                    for p in repos[link.repo_id].data.get(key, [])
+                )
+            ) or any(
                 p["number"] == link.pr and p["sha"] == link.sha
                 for p in repos[link.repo_id].data.get("pulls", [])
             ):
@@ -145,19 +179,13 @@ def matrix(s, m, rid=None, vid=None):
             )
         shas = {x.sha for x in valid}
         pairs_by_repo = {(x.repo_id, x.sha) for x in valid}
-        ci = {
-            (link.repo_id, x["sha"], x["name"]): x["result"]
-            for link in valid
-            for x in reversed(repos[link.repo_id].data.get("runs", []))
-            if x["sha"] == link.sha
-        }
-        failed_ci = any(
-            x in ("failure", "timed_out", "cancelled", "action_required", "startup_failure")
-            for x in ci.values()
-        )
-        unverified_ci = any(x != "success" for x in ci.values()) or bool(
-            pairs_by_repo - {k[:2] for k in ci}
-        )
+        confirmed = {(x.repo_id, x.pr, None if x.pr else x.sha) for x in links[v.id]}
+        matched = {(x.repo_id, x.pr, None if x.pr else x.sha) for x in valid}
+        ci = [
+            result
+            for repo_id, sha in sorted(pairs_by_repo)
+            for result in ci_evidence(repos[repo_id], sha, cutoff)
+        ]
         current_reports = [x for x in reports[v.id] if (x.repo_id, x.sha) in pairs_by_repo]
         failed_report = any(
             x.data["failed"]
@@ -188,14 +216,22 @@ def matrix(s, m, rid=None, vid=None):
                 gaps.append("sync_error")
             elif d.stage != "done":
                 gaps.append("jira_incomplete")
-            if not valid:
+            elif not d.last_synced_at or d.last_synced_at < fresh:
+                gaps.append("jira_stale")
+            if not valid or confirmed != matched:
                 gaps.append("missing_code")
-            if failed_ci:
+            if "failure" in ci:
                 gaps.append("ci_failed")
-            elif unverified_ci:
+            elif any(result != "success" for result in ci):
+                if "expired" in ci:
+                    gaps.append("ci_expired")
+                if "missing_policy" in ci:
+                    gaps.append("ci_policy")
                 gaps.append("ci_unverified")
             if any(repos[x.repo_id].failures for x in valid):
                 gaps.append("github_sync_error")
+            elif any(not repos[x.repo_id].synced or repos[x.repo_id].synced < fresh for x in valid):
+                gaps.append("github_stale")
             if failed_report:
                 gaps.append("report_failed")
             if not a:
@@ -221,6 +257,10 @@ def matrix(s, m, rid=None, vid=None):
                     "version": v.number,
                     "current": v.number == r.version,
                     "project": project,
+                    "project_id": r.project_id,
+                    "revised": r.id in edited and edited[r.id] <= v.number,
+                    "approved": approvals.get(v.id) == "Approved"
+                    and r.status in ("Approved", "Jira Created"),
                     "customer": customer,
                     "owner": owner,
                     "owner_id": r.owner_id,
@@ -245,7 +285,7 @@ def matrix(s, m, rid=None, vid=None):
                     "commits": sorted(shas),
                     "development": development,
                     "repos": sorted({x.repo_id for x in valid}),
-                    "ci": list(ci.values()),
+                    "ci": ci,
                     "reports": [x.id for x in current_reports],
                     "cases": [cases[k].title for k in mapped],
                     "results": results,

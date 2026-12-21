@@ -8,15 +8,19 @@ from pathlib import Path
 from uuid import UUID
 
 
-def secret(key):
+@lru_cache
+def secrets_client():
     import boto3
     from botocore.config import Config
 
-    client = boto3.client(
+    return boto3.client(
         "secretsmanager",
         config=Config(connect_timeout=2, read_timeout=3, retries={"total_max_attempts": 2}),
     )
-    return client.get_secret_value(SecretId=os.environ[key])["SecretString"]
+
+
+def secret(key, **options):
+    return secrets_client().get_secret_value(SecretId=os.environ[key], **options)["SecretString"]
 
 
 @lru_cache
@@ -63,9 +67,11 @@ def origin_key():
     return secret("ORIGIN_SECRET_ARN")
 
 
-@lru_cache
 def owner_key():
-    return secret("OWNER_SECRET_ARN")
+    from .owner_password import STAGE
+
+    # 共用連線，不快取驗證資料。更換密碼後，既有容器也讀取新版本。
+    return secret("OWNER_SECRET_ARN", VersionStage=STAGE)
 
 
 @lru_cache
@@ -146,6 +152,14 @@ def grant_runtime(engine, password):
 
 
 def migrate(event, context):
+    if isinstance(event, dict) and event.get("action") in ("inspect-schema", "upgrade-schema"):
+        if os.getenv("DB_SECRET_ARN") != "iam" or not os.getenv("ADMIN_SECRET_ARN"):
+            raise RuntimeError("Migration function required")
+        configure()
+        from .aws_schema import review
+        from .db import engine
+
+        return review(engine, event)
     if event != {"action": "migrate"}:
         raise ValueError("Explicit migration required")
     configure()

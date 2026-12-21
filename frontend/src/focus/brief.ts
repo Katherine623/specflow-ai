@@ -94,94 +94,147 @@ export function riskProjects(projects: Data[]) {
     .slice(0, 3);
 }
 export function projectRiskReason(x: Data, en: boolean) {
-  if (x.late) return en ? "Project or milestone is overdue." : "專案或里程碑已逾期。";
+  if (x.late)
+    return en ? "Project or milestone is overdue." : "專案或里程碑已逾期。";
   if (x.reason === "owner")
-    return en ? "A delivery owner has not been assigned." : "交付工作尚未指派負責人。";
+    return en
+      ? "A delivery owner has not been assigned."
+      : "交付工作尚未指派負責人。";
   if (x.waiting)
     return en ? "Acceptance or review is still open." : "驗收或審核仍未完成。";
   if (x.reason === "blocked")
     return en ? "A delivery task is blocked." : "專案中有工作受到阻礙。";
   if (x.change)
-    return en ? "A recent scope change needs a decision." : "最近有範圍變更需要做決策。";
-  return en ? "Review the project signals before the next checkpoint." : "請在下一個檢查點前核對專案狀態。";
+    return en
+      ? "A recent scope change needs a decision."
+      : "最近有範圍變更需要做決策。";
+  return en
+    ? "Review the project signals before the next checkpoint."
+    : "請在下一個檢查點前核對專案狀態。";
 }
 export function projectRiskImpact(x: Data, en: boolean) {
   if (x.late)
-    return en ? "The committed date or next milestone may be affected." : "已承諾的交期或下一個里程碑可能受到影響。";
+    return en
+      ? "The committed date or next milestone may be affected."
+      : "已承諾的交期或下一個里程碑可能受到影響。";
   if (x.waiting)
-    return en ? "The project cannot be considered ready until the open checks are closed." : "未完成確認前，不能把專案視為可以交付。";
+    return en
+      ? "The project cannot be considered ready until the open checks are closed."
+      : "未完成確認前，不能把專案視為可以交付。";
   if (x.reason === "blocked")
-    return en ? "Downstream work may wait for the blocker." : "後續工作可能必須等待阻礙排除。";
-  return en ? "Open the project to confirm the owner and next action." : "請進入專案確認負責人和下一步。";
+    return en
+      ? "Downstream work may wait for the blocker."
+      : "後續工作可能必須等待阻礙排除。";
+  return en
+    ? "Open the project to confirm the owner and next action."
+    : "請進入專案確認負責人和下一步。";
 }
-export function readinessChecks(project: Data, records: Data[], en: boolean) {
-  const scope =
-    records.length > 0 &&
-    records.every(
-      (x) => !["Draft", "Pending Clarification", "Pending Review"].includes(x.status),
-    );
-  const development = project.units > 0 && project.finished >= project.units;
-  const ci =
-    records.length > 0 &&
-    records.every(
-      (x) => (Array.isArray(x.ci) && x.ci.length > 0) || x.stage === "done",
-    );
-  const acceptance = project.total > 0 && project.accepted >= project.total;
-  const owner = Boolean(project.owner_id || project.owners?.length);
-  const changeReview = records.every(
-    (x) => !Array.isArray(x.alerts) || !x.alerts.includes("changed"),
-  );
-  const rollback = Boolean(project.rollback_confirmed);
-  return [
-    {
-      key: "scope",
-      ready: scope,
-      label: en ? "Scope confirmed" : "需求範圍已確認",
-      detail: scope ? (en ? "Approved" : "需求已核准") : en ? "Review open requests" : "仍有需求待確認",
-    },
-    {
-      key: "development",
-      ready: development,
-      label: en ? "Development complete" : "開發完成",
-      detail: development ? (en ? "All planned work is done" : "已完成排程工作") : en ? "Open work remains" : "仍有工作未完成",
-    },
-    {
-      key: "ci",
-      ready: ci,
-      label: en ? "CI evidence available" : "CI 證據已確認",
-      detail: ci ? (en ? "Checks are linked" : "已連結 CI 結果") : en ? "Link a successful check" : "請確認成功的 CI 結果",
-    },
-    {
-      key: "acceptance",
-      ready: acceptance,
-      label: en ? "Acceptance complete" : "驗收完成",
-      detail: acceptance ? (en ? "All linked requests accepted" : "所有關聯需求已驗收") : en ? "UAT remains open" : "仍有 UAT 未完成",
-    },
-    {
-      key: "owner",
-      ready: owner,
-      label: en ? "Release owner assigned" : "Release 負責人已指派",
-      detail: owner ? (en ? "Owner is visible" : "已設定負責人") : en ? "Assign an owner" : "請指派負責人",
-    },
-    {
-      key: "change",
-      ready: changeReview,
-      label: en ? "Changes rechecked" : "需求變更已重驗",
-      detail: changeReview ? (en ? "No open recheck" : "沒有待重驗變更") : en ? "Recheck affected evidence" : "請重新核對受影響證據",
-    },
-    {
-      key: "rollback",
-      ready: rollback,
-      label: en ? "Rollback plan confirmed" : "Rollback 方案已確認",
-      detail: rollback
-        ? en
-          ? "Plan is recorded"
-          : "已記錄方案"
-        : en
-          ? "Confirm before release"
-          : "發布前需要人工確認",
-    },
-  ];
+const titles: Record<string, string[]> = {
+  scope: ["需求核准", "Scope approval"],
+  development: ["開發工作", "Development"],
+  ci: ["最新版本 CI", "Current CI"],
+  tests: ["必要測試案例", "Required test cases"],
+  sit: ["整合測試 SIT", "Integration testing"],
+  uat: ["使用者驗收 UAT", "User acceptance"],
+  defects: ["阻擋發布的缺陷", "Blocking defects"],
+  change: ["需求變更重驗", "Change verification"],
+  owner: ["發布負責人", "Release owner"],
+  rollback: ["回復方案", "Rollback plan"],
+  evidence: ["交付證據", "Delivery evidence"],
+};
+const reasons: Record<string, string[]> = {
+  no_scope: ["請先關聯已核准的需求", "Link an approved requirement first"],
+  approval: ["目前版本尚未核准，請人工審核", "Review the current version"],
+  task_open: ["仍有工作未完成，請確認進度", "Check the outstanding task"],
+  task_blocked: ["工作受阻，請協調支援", "Resolve the task blocker"],
+  unlinked_jira: ["請確認建單並關聯 Jira", "Confirm and link a Jira issue"],
+  jira_incomplete: [
+    "Jira 尚未完成，請確認開發進度",
+    "Check the open Jira issue",
+  ],
+  jira_stale: ["Jira 資料已過期，請同步", "Refresh the Jira snapshot"],
+  sync_error: ["Jira 同步異常，請重新同步", "Retry Jira sync"],
+  missing_code: ["請核對並關聯最新程式版本", "Confirm the current revision"],
+  github_stale: ["GitHub 資料過期，請重新同步", "Refresh GitHub data"],
+  github_sync_error: ["GitHub 同步失敗，請重試", "Retry GitHub sync"],
+  ci_policy: [
+    "請管理員設定必要的 CI 工作流程",
+    "Ask an admin to specify required workflows",
+  ],
+  ci_failed: ["最新 CI 未通過，請查看失敗紀錄", "Review the failed CI run"],
+  ci_unverified: [
+    "最新 CI 尚未完成或缺少成功紀錄",
+    "Current CI is pending or unverified",
+  ],
+  ci_expired: ["CI 結果過期，請重新執行", "Rerun expired CI checks"],
+  failed: ["有測試未通過，請複測", "Retest failed cases"],
+  report_failed: [
+    "測試報告有失敗紀錄，請檢查",
+    "Review the failing test report",
+  ],
+  missing_criteria: ["請確認驗收條件", "Review acceptance criteria"],
+  missing_case: [
+    "驗收條件缺少已確認的案例",
+    "Confirm cases for uncovered criteria",
+  ],
+  stale: ["結果已過期或版本已變動，請複測", "Retest the current revision"],
+  incomplete: ["請完成所有必要測試", "Run outstanding tests"],
+  sit: ["請完成整合測試並簽核", "Complete SIT and sign off"],
+  sit_rejected: ["整合測試已退回，請處理後重驗", "Resolve the rejected SIT"],
+  uat: ["客戶尚未完成驗收，請安排簽核", "Arrange acceptance sign-off"],
+  uat_rejected: ["驗收已退回，請確認原因", "Review the rejected UAT"],
+  defect: ["請排除缺陷並完成複測", "Resolve and retest open defects"],
+  revalidate: ["需求已變更，請重新驗證", "Revalidate the revised scope"],
+  owner: ["請在計畫指派發布負責人", "Assign the project release owner"],
+  rollback: ["請在計畫確認回復方案", "Confirm rollback in the plan"],
+  gap: ["請檢查追溯紀錄", "Review traceability"],
+};
+export function releaseLabel(state: string, en: boolean) {
+  return state === "ready"
+    ? en
+      ? "Ready to release"
+      : "可以發布"
+    : state === "blocked"
+      ? en
+        ? "Release blocked"
+        : "目前不可發布"
+      : en
+        ? "Awaiting confirmation"
+        : "等待確認";
+}
+export function readinessChecks(gate: Data | undefined, en: boolean) {
+  return ((gate?.checks || []) as Data[]).map((x) => ({
+    ...x,
+    key: String(x.key),
+    state: String(x.state),
+    reason: x.reason,
+    ready: x.state === "ready",
+    label: (titles[x.key] || titles.evidence)[+en],
+    detail: x.reason ? (reasons[x.reason] || reasons.gap)[+en] : "",
+  }));
+}
+export function readinessLink(check: Data, project: string) {
+  if (check.task_id) return "/tasks?task=" + check.task_id;
+  if (check.reason === "no_scope") return { path: "/new", query: { project } };
+  if (!check.rid)
+    return { path: "/projects", query: { project, view: "readiness" } };
+  if (check.key === "scope" || check.reason === "missing_criteria")
+    return "/requirements/" + check.rid;
+  if (check.key === "development")
+    return "/requirements/" + check.rid + "?tab=delivery";
+  const path = [
+    "missing_code",
+    "github_sync_error",
+    "github_stale",
+    "ci_policy",
+  ].includes(check.reason)
+    ? "github"
+    : check.reason === "report_failed"
+      ? "ci"
+      : ["change", "evidence"].includes(check.key)
+        ? "trace"
+        : check.key;
+  return "/" + path + "?rid=" + check.rid;
 }
 export function riskImpact(x: Data, en: boolean) {
   if (x.blocked)

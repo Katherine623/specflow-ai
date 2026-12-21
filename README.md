@@ -7,7 +7,15 @@ AI-Powered Technical Project Management Assistant · TPM 工作區
 
 本機先開啟[空白工作區](http://127.0.0.1:5188/)。尚未啟動時依[本機預覽步驟](docs/Workday_UX.md#本機預覽)執行，登入頁可建立自己的工作區。工作總覽會顯示目前工作區的風險、待辦與下一步。
 
-一般開發環境使用 `docker compose up --build`，開啟 [工作總覽](http://localhost:5173/)。私用 AWS 站使用單一 IP 與擁有者帳號驗證。推送到 main 且測試通過後會[自動部署](docs/27_AWS_Serverless.md#github-自動更新私用站)。詳見[登入與現場展示](docs/27_AWS_Serverless.md#登入與現場展示)。
+一般開發環境使用 `docker compose up --build`，開啟 [工作總覽](http://localhost:5173/)。AWS 站台提供公開空白預覽，只有擁有者能登入私人工作區。推送到 main 且測試和版本核對通過後會[自動部署](docs/27_AWS_Serverless.md#github-自動更新私用站)。詳見[登入與現場展示](docs/27_AWS_Serverless.md#登入與現場展示)。
+
+## 專案交期與發布準備
+
+「專案追蹤」的總覽和「風險與決策」會列出受阻或延遲工作、負責人、後續影響與可能交期。沒有足夠資料時會提示待確認。發布準備由後端統一核對最新版本與整個專案，Jira 完成或開發進度 100% 不能取代 CI、測試及人工驗收。
+
+既有環境先備份並依程序升級至 Alembic `8ea13df409ce`，新增兩個可空的工作預估欄位。正式 GitHub 整合還需設定 `GITHUB_REQUIRED_WORKFLOWS`。若資料庫遷移與線上套件有差異，既有 AWS 部署保護會中止更新。管理員可參閱[既有站台升級程序](docs/27_AWS_Serverless.md#既有站台的交期欄位升級)。
+
+[三分鐘操作與八張畫面](docs/28_Delivery_Review.md) · [API](docs/07_API_Specification.md) · [服務驗證進度](docs/V1_INTEGRATION_STATUS.md)
 
 ## 新版從這裡開始
 

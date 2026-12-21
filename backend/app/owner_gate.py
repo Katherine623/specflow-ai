@@ -1,5 +1,6 @@
 """私人展示帳號。先驗證 CloudFront 來源和擁有者，再開放既有角色權限。"""
 
+import base64
 import hashlib
 import hmac
 import json
@@ -9,6 +10,8 @@ from datetime import date, datetime, timedelta, timezone
 from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 from secrets import token_urlsafe
+
+from .owner_password import parse_record, verify
 
 NAME = "__Host-specflow-owner"
 LIFETIME = 3600
@@ -63,8 +66,10 @@ def presentation(day=None):
 
 
 def authorize(event, key):
-    if not key or len(key) != 48 or not key.isascii():
+    record = parse_record(key)
+    if not record:
         return response(403, "Forbidden")
+    key, password_hash = record
     path = event.get("rawPath", "")
     headers = event.get("headers") or {}
     supplied = headers.pop("x-specflow-owner", "")
@@ -76,12 +81,20 @@ def authorize(event, key):
         if path == "/api/owner/lock":
             return response(200, "Locked", "")
         if path == "/api/owner/unlock":
-            if (
-                username != USERNAME
-                or len(supplied) != 48
-                or not supplied.isascii()
-                or not hmac.compare_digest(key, supplied)
-            ):
+            body = event.pop("body", None)
+            if body not in (None, ""):
+                try:
+                    if not isinstance(body, str) or len(body) > 4096:
+                        raise ValueError
+                    if event.get("isBase64Encoded"):
+                        body = base64.b64decode(body, validate=True).decode("utf-8")
+                    data = json.loads(body)
+                    username, supplied = data["username"], data["password"]
+                except (ValueError, TypeError, KeyError, RecursionError):
+                    return response(403, "Invalid credentials")
+            elif password_hash is not None:
+                return response(403, "Invalid credentials")
+            if username != USERNAME or not verify(record, supplied):
                 return response(403, "Invalid credentials")
             value = f"{int(time.time()) + LIFETIME}.{token_urlsafe(24)}"
             return response(200, "Unlocked", f"{value}.{signature(key, value)}")

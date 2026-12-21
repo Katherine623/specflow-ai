@@ -3,6 +3,7 @@
 import json
 import re
 from datetime import timedelta
+from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import APIRouter
@@ -11,8 +12,10 @@ from pydantic import Field
 from ..auth import DB, Actor, check, log
 from ..db import Requirement, env, now
 from ..requests import find, modes, scoped
+from .briefing import ACTIONS, summarize
 from .common import Body
 from .connectors import summary
+from .delay import ADVICE
 from .impact import analyze
 from .knowledge import search
 from .risk import risks
@@ -21,6 +24,7 @@ from .trace import matrix, pct
 router = APIRouter()
 TOOLS = {
     "generate_weekly_report": "週報|本週|weekly|week",
+    "get_delay_impact": "交期|延期影響|延遲|delay impact|delivery date|schedule slip",
     "get_change_impact": "變更|影響|impact|api|修改",
     "get_uat_status": "驗收|uat",
     "get_test_coverage": "測試|覆蓋|test|coverage",
@@ -42,8 +46,6 @@ def choose(q):
 
 
 def select_tool(question):
-    from openai import OpenAI, OpenAIError
-
     # 僅送出本機白名單中匹配的詞，移除原始問題、租戶識別與所有來源內容。
     terms = [
         word
@@ -53,6 +55,12 @@ def select_tool(question):
     ]
     if not terms:
         return "get_project_status"
+    return select_readonly(terms, TOOLS, "Choose one read-only function for these intent keywords.")
+
+
+def select_readonly(terms, options, instruction):
+    from openai import OpenAI, OpenAIError
+
     functions = [
         {
             "type": "function",
@@ -66,7 +74,7 @@ def select_tool(question):
                 "additionalProperties": False,
             },
         }
-        for name in TOOLS
+        for name in options
     ]
     try:
         with OpenAI(timeout=15, max_retries=0) as client:
@@ -74,14 +82,14 @@ def select_tool(question):
                 model=env("OPENAI_MODEL"),
                 store=False,
                 parallel_tool_calls=False,
-                instructions="Choose one read-only function for these intent keywords.",
+                instructions=instruction,
                 input=" ".join(terms),
                 tools=functions,
                 tool_choice="required",
             )
         calls = [x for x in response.output if x.type == "function_call"]
         check(
-            len(calls) == 1 and calls[0].name in TOOLS and json.loads(calls[0].arguments) == {},
+            len(calls) == 1 and calls[0].name in options and json.loads(calls[0].arguments) == {},
             "Invalid tool selection",
             502,
         )
@@ -142,7 +150,46 @@ def dispatch(s, m, body):
         }
 
     docs = []
-    if tool == "search_knowledge_base":
+    if tool == "get_delay_impact":
+        suggestions = []
+        for p in summarize(s, m)["projects"]:
+            delay = p["delay"]
+            if (
+                not delay
+                or (body.project and body.project != p["name"])
+                or (rid and not any(x["project_id"] == p["project_id"] for x in requests))
+            ):
+                continue
+            if not suggestions:
+                suggestions = delay["advice"]
+            days = delay["days"]
+            detail = (
+                t("待確認交期", "Date unconfirmed")
+                if days is None
+                else t("緩衝足夠", "Within buffer")
+                if not days
+                else t(
+                    f"可能延遲 {days} 天",
+                    "May slip by 1 day" if days == 1 else f"May slip by {days} days",
+                )
+            )
+            docs.append(
+                {
+                    "label": p["name"],
+                    "detail": detail,
+                    "url": "/projects?" + urlencode({"project": p["name"]}),
+                    "at": now(),
+                }
+            )
+        if docs:
+            summary_text = docs[0]["label"] + " · " + docs[0]["detail"]
+            action = (
+                t("規則建議", "Rule-based advice")
+                + " · "
+                + " ".join(ADVICE[x][int(en)] for x in suggestions)
+            )
+            missing = ""
+    elif tool == "search_knowledge_base":
         docs = [
             {"label": x["title"], "url": x["source"], "detail": x["quote"][:260], "at": x["updated"]}
             for x in search(s, m, q)
@@ -192,7 +239,6 @@ def dispatch(s, m, body):
             docs.append(doc)
         if docs:
             action = next(x["mitigation"] for x in out if x["requirement_id"] in mapping)
-        from .briefing import ACTIONS, summarize
 
         for item in summarize(s, m)["items"]:
             if rid and item["id"] != str(rid) or body.project and item["project"] != body.project:
@@ -269,3 +315,42 @@ def dispatch(s, m, body):
 @router.post("/copilot")
 def ask(body: Ask, s: DB, m: Actor):
     return dispatch(s, m, body)
+
+
+class DelayAdvice(Body):
+    project_id: UUID
+    use_model: bool = False
+
+
+@router.post("/copilot/delay")
+def delay_advice(body: DelayAdvice, s: DB, m: Actor):
+    project = next(
+        (p for p in summarize(s, m)["projects"] if p["project_id"] == str(body.project_id)), None
+    )
+    check(project, "Not found", 404)
+    delay = project["delay"]
+    check(delay, "Refresh project", 409)
+    choices = delay["advice"]
+    if body.use_model:
+        check(
+            modes(s, m)["ai"] == "OpenAI" and env("COPILOT_MODEL_ENABLED") == "true",
+            "Model routing disabled",
+            403,
+        )
+        # 僅傳送固定的風險分類，不傳客戶、日期、工作名稱、備註或其他識別資料。
+        signals = ["unknown" if delay["days"] is None else "slip" if delay["days"] else "buffer"]
+        if any(x["blocked"] for x in delay["tasks"]):
+            signals.append("blocked")
+        if any(x["requires"] for x in delay["tasks"]):
+            signals.append("dependencies")
+        if delay["cycle"]:
+            signals.append("cycle")
+        first = select_readonly(
+            signals,
+            choices,
+            "Prioritize one safe next step for these schedule risk signals. Never execute it.",
+        )
+        choices = [first] + [k for k in choices if k != first]
+        log(s, m, "copilot", tool="get_delay_impact", model=True)
+        s.commit()
+    return {"source": "OpenAI" if body.use_model else "rules", "actions": [ADVICE[k] for k in choices]}

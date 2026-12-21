@@ -130,3 +130,11 @@
 ## 2026-12-21 · 公開原始碼與私用站自動部署
 
 儲存庫已公開，提交改採 GitHub 隱私信箱。自動部署限定 main，測試後以短期身分更新應用程式與前端，保留登入、IP、原始資料及既有站台。已驗證本機 Lambda ZIP、隔離 PostgreSQL 與五項部署流程單元測試。線上執行狀態見 [Actions](https://github.com/Katherine623/specflow-ai/actions/workflows/ci.yml)。[暫停與回復方式](docs/27_AWS_Serverless.md#github-自動更新私用站)。
+
+## 2026-12-21 · 交期風險與發布準備
+
+- 在 main 的 a187e2a 基礎上完成本機調整。維持三個主選單。延遲分析以同專案工作相依關係推算，保留承諾日期。資料不足時不估算。Alembic 新版為 `8ea13df409ce`。
+- 統一總覽、品質頁與發布紀錄的後端檢查。使用正式核准、最新提交與 CI、測試與簽核證據、負責人和回復確認。Live 模式新增必要流程名稱設定 `GITHUB_REQUIRED_WORKFLOWS`。
+- SQLite、PostgreSQL 各 93 項，Vitest 25 項，Playwright 24 項通過。Ruff check、本輪格式、ESLint、型別、正式建置、三組 Compose 設定與資料庫升級通過。全庫 Ruff 格式仍指出原有登入草稿 aws_entry.py、owner_password.py，未改動相關草稿。
+- 已讀取 GitHub 公開 PR 及工作流程，在本機驗證版本與阻擋。OpenAI 付費呼叫、Jira 沙箱讀寫、GitHub App 認證與企業 UAT 待授權或實測。無推送或 AWS 更新。既有部署保護會阻止資料庫版本不一致的更新。
+- [操作流程、截圖、測試及服務授權](docs/28_Delivery_Review.md)

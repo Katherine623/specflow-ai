@@ -172,3 +172,17 @@ POST /api/requirements/{rid}/analyze 仍要求 PM 或 Admin 與當前 revision�
 - `projects[].customers` 為同專案下不重複的客戶名稱。`decision` 只採用本組織、本人擁有、有效、明確關聯專案的手動或模擬會議決議。`change` 是最近一筆相關變更決策，包含 `rid`、`proposal` 和 `reason`。缺少資料時回傳空陣列或空值。以群組查詢整理，沒有逐專案讀取資料庫。
 - `GET /api/briefing/weekly` 沿用既有登入與專案篩選。前端以 `/projects?project=…&view=delivery` 指定顯示位置，進入工作或驗收時仍須授權。網址參數不具授權效果。
 - 擁有者展示端點只對內建合成快照平移日期。一般工作區資料不會被重寫。
+
+## 交期與發布準備
+
+所有路徑以 `/api` 開始，沿用登入、會員角色及組織限定。主要欄位與[操作政策](28_Delivery_Review.md)一致。
+
+| 呼叫 | 契約 |
+|---|---|
+| `GET /briefing` | 各 `projects[]` 新增 `delay` 與 `readiness`。無風險時 delay 為 null。若需確認，`estimated` 和 `days` 為 null。0 天代表可由緩衝吸收。tasks 提供 owner、overdue、requires、finish，roots 為起因工作 ID。 |
+| `GET /tasks`、`POST /tasks`、`PATCH /tasks/{id}` | 預估完成日 `forecast_due` 用 YYYY-MM-DD，`remaining_days` 是 0 至 3650 的整數日曆天。PM 或管理員可設為 null 清空，修改時必填 revision。工作衝突 409，資料不合法 422。 |
+| `POST /copilot` | 支援唯讀查詢 `get_delay_impact`，依 project 或 rid 限定可見專案。規則建議不改動資料。 |
+| `POST /copilot/delay` | 傳入 project_id 及預設為 false 的 use_model。傳回 source 與至多三個中英建議。選用模型需服務、組織和功能開關均允許，否則 403。無權查看的專案 404，已無風險 409，無效模型回應 502。 |
+| `GET /trace` | 各條件提供 project_id、approved、revised、ci、gaps 及對應提交。新增過期與政策缺口 jira_stale、github_stale、ci_expired、ci_policy。 |
+| `GET /quality/{rid}` | ready 來自整個專案的 readiness，含 state、checks。每個檢查列出 key、state、reason、rid 或 task_id。state 為 blocked、pending、ready。歷史版本不開放發布。 |
+| `POST /quality/release` | PM 或管理員提供 requirement_id、version_id、name、confirm。重新檢查當前版本及其所屬專案。缺證據、版本過時或未確認回 409，成功僅記錄該版本發布。 |

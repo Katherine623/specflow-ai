@@ -11,7 +11,9 @@ from ..auth import DB, Actor, check
 from ..db import Approval, Member, Project, User, Version, env, now
 from ..jira_read import today
 from ..requests import scoped
+from .delay import impact
 from .models import ChangeChoice, Dependency, Document, ProjectPlan, Task, TaskEvent
+from .readiness import evaluate
 from .risk import risks
 from .trace import matrix
 
@@ -44,6 +46,8 @@ def task_rows(s, m):
             Task.updated_at,
             Task.requirement_id,
             Task.due,
+            Task.forecast_due,
+            Task.remaining_days,
             Task.status,
             Task.priority,
             Task.assignee_id,
@@ -80,7 +84,25 @@ def summarize(s, m):
     tasks = defaultdict(list)
     records = task_rows(s, m)
     open_ids = {t.id for t in records if t.status != "done"}
-    waiting = {d.task_id for d in s.scalars(scoped(Dependency, m)) if d.required_id in open_ids}
+    dependencies = defaultdict(set)
+    for d in s.scalars(scoped(Dependency, m)):
+        if d.required_id in open_ids:
+            dependencies[d.task_id].add(d.required_id)
+    waiting = set(dependencies)
+    blockers = {}
+    blocked_ids = [t.id for t in records if t.status == "blocked"]
+    if blocked_ids:
+        for event in s.scalars(
+            scoped(TaskEvent, m)
+            .where(TaskEvent.task_id.in_(blocked_ids))
+            .order_by(TaskEvent.revision.desc())
+        ):
+            if event.changes.get("status", [None, None])[-1] == "blocked":
+                blockers.setdefault(event.task_id, event.comment)
+    project_tasks = defaultdict(list)
+    project_rows = defaultdict(list)
+    for row in rows:
+        project_rows[row["project_id"]].append(row)
     portfolio = {p.id: p.name for p in s.scalars(scoped(Project, m))}
     plans = {
         portfolio[p.project_id]: p
@@ -89,12 +111,16 @@ def summarize(s, m):
     }
     names = dict(
         s.execute(
-            select(Member.id, User.name).join(User).where(Member.organization_id == m.organization_id)
+            select(Member.id, User.name)
+            .join(User)
+            .where(Member.organization_id == m.organization_id, Member.role != "Viewer")
         ).all()
     )
     for task in records:
         if task.requirement_id is None or task.requirement_id in reqs:
             tasks[task.requirement_id].append(task)
+            pid = reqs[task.requirement_id]["project_id"] if task.requirement_id else task.project_id
+            project_tasks[pid].append(task)
     items = []
     for rid, x in reqs.items():
         linked = tasks[rid]
@@ -330,8 +356,11 @@ def summarize(s, m):
             and p.status != "closed"
             and ((p.due and p.due < day) or (upcoming and upcoming["due"] < day.isoformat()))
         )
+        pid = project_ids[name]
+        delay = impact(project_tasks[pid], dependencies, p, day, blockers)
+        at_risk = late or (delay and delay["days"] != 0)
         level = max(
-            [x["risk"] for x in entries] + ["High" if late else "Medium" if not owner else "Low"],
+            [x["risk"] for x in entries] + ["High" if at_risk else "Medium" if not owner else "Low"],
             key=["Low", "Medium", "High"].index,
         )
         accepted = sum(x["uat"] == "Passed" for x in entries)
@@ -339,7 +368,9 @@ def summarize(s, m):
             {
                 "name": name,
                 "owners": [owner] if owner else [],
-                "project_id": project_ids[name],
+                "project_id": pid,
+                "delay": delay,
+                "readiness": evaluate(project_rows[pid], project_tasks[pid], p, owner),
                 "decision": decisions.get(project_ids[name]),
                 "change": changes.get(name),
                 "customers": sorted({reqs[x["id"]]["customer"] for x in entries if x["number"]}),

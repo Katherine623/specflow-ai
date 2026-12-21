@@ -3,6 +3,7 @@ import { ref, computed, reactive } from "vue";
 import { useStore, type Data } from "../store";
 import { useRc, label, pct } from "./shared";
 import { stamp } from "../delivery";
+import { readinessChecks, readinessLink, releaseLabel } from "../focus/brief";
 import Grid from "./Grid.vue";
 const { data: d, page, run, target, rid } = useRc(),
   s = useStore(),
@@ -79,9 +80,9 @@ async function confirm() {
   });
   if (x) checked.value = [];
 }
-const readiness = computed(() => [
-  ...new Set<string>((d.value.criteria || []).flatMap((x: Data) => x.gaps)),
-]);
+const readiness = computed(() =>
+  readinessChecks(d.value.readiness, s.en).filter((x) => !x.ready),
+);
 </script>
 <template>
   <div class="jump row">
@@ -114,7 +115,7 @@ const readiness = computed(() => [
     </div>
     <div>
       {{ t("發版準備", "Release readiness")
-      }}<b>{{ d.ready ? t("就緒", "Ready") : t("待補件", "Pending") }}</b>
+      }}<b>{{ releaseLabel(d.readiness?.state, s.en) }}</b>
     </div>
   </div>
   <template v-if="page === 'tests'">
@@ -319,9 +320,13 @@ const readiness = computed(() => [
       <section class="panel">
         <h2>{{ t("發版缺口", "Release gaps") }}</h2>
         <div class="row">
-          <span class="tag med" v-for="x in readiness" :key="x">{{
-            x === "uat" ? "UAT" : tr(x)
-          }}</span>
+          <RouterLink
+            class="tag med"
+            v-for="x in readiness"
+            :key="x.key"
+            :to="readinessLink(x, d.readiness.project)"
+            >{{ x.detail }} →</RouterLink
+          >
         </div>
         <p>
           {{ t("已記錄版本", "Releases") }} ·

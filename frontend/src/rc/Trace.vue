@@ -69,6 +69,10 @@ const rows = computed(() =>
             'report_failed',
             'ci_failed',
             'ci_unverified',
+            'ci_expired',
+            'ci_policy',
+            'github_stale',
+            'jira_stale',
             'github_sync_error',
             'defect',
           ]"

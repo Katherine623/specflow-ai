@@ -130,3 +130,9 @@ erDiagram
 ```
 
 `87e45818ebdc → 30d44ce07a18`。四個新增資料表都有 organization_id。計畫內含里程碑清單和樂觀鎖修訂號。工作若有需求，專案從需求取得。前置關係按組織、工作、前置工作唯一。驗收以組織、版本、條件代碼、序號唯一，逐筆追加。退版會影響新資料，既有環境優先前滾修復。
+
+## 交期預估與發布檢查
+
+遷移 `8ea13df409ce` 接續 `7d2b4c3a1e90`。在 `work_tasks` 加入可空的 `forecast_due DATE` 與 `remaining_days INTEGER`，原有資料預設為空。原始截止日仍用 `work_tasks.due`，專案承諾日用 `project_plans.due`。預估變更沿用工作修訂號和 `work_task_events`。
+
+沿用同專案的 `work_dependencies`、里程碑、會員和工作資料。專案發布準備度依核准、Jira 快照、儲存庫、確認關聯、測試、缺陷、簽核及計畫動態計算，沒有另存一份容易過期的可發布旗標。

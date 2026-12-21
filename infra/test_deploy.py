@@ -8,6 +8,8 @@ from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 import deploy
+import upgrade_backend
+import owner_settings
 
 
 def package(version, migration=b"first"):
@@ -21,6 +23,9 @@ def package(version, migration=b"first"):
 
 class ReleaseTests(TestCase):
     def setUp(self):
+        env = patch.dict("os.environ", GITHUB_SHA="")
+        env.start()
+        self.addCleanup(env.stop)
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name)
@@ -102,6 +107,53 @@ class ReleaseTests(TestCase):
         )
         self.assertTrue(all(v == self.new for v in self.code.values()))
         self.cf.create_invalidation.assert_called_once()
+
+    def test_wrong_commit_stops_before_any_upload(self):
+        with patch.dict("os.environ", GITHUB_SHA="a" * 40):
+            with self.assertRaisesRegex(RuntimeError, "提交"):
+                self.site.release(self.folder)
+        self.assertFalse(self.log)
+        self.fn.get_function.assert_not_called()
+
+    def test_only_approved_migration_may_be_applied(self):
+        with self.assertRaises(RuntimeError):
+            upgrade_backend.verify_change(self.old, package("new", b"change"))
+        root = Path(__file__).resolve().parents[1] / "backend"
+
+        def archive(extra=False, modified=False):
+            buf = BytesIO()
+            with ZipFile(buf, "w") as output:
+                for src in (root / "migrations").rglob("*.py"):
+                    key = src.relative_to(root).as_posix()
+                    if key == upgrade_backend.ADDITION and not extra:
+                        continue
+                    output.writestr(
+                        key,
+                        src.read_bytes()
+                        + (
+                            b"#"
+                            if modified and key == upgrade_backend.ADDITION
+                            else b""
+                        ),
+                    )
+            return buf.getvalue()
+
+        self.assertTrue(upgrade_backend.verify_change(archive(), archive(True)))
+        with self.assertRaisesRegex(RuntimeError, "核准"):
+            upgrade_backend.verify_change(archive(), archive(True, True))
+
+    def test_password_change_does_not_move_admin_version(self):
+        client = Mock()
+        owner_settings.save(client, "test", "prior", "synthetic")
+        pending = client.put_secret_value.call_args.kwargs
+        change, cleanup = client.update_secret_version_stage.call_args_list
+        self.assertEqual(change.kwargs["VersionStage"], "SPECFLOW_OWNER")
+        self.assertEqual(change.kwargs["RemoveFromVersionId"], "prior")
+        self.assertEqual(
+            change.kwargs["MoveToVersionId"], pending["ClientRequestToken"]
+        )
+        self.assertEqual(cleanup.kwargs["VersionStage"], pending["VersionStages"][0])
+        self.assertNotIn("AWSCURRENT", str(client.mock_calls))
 
     def test_stop_before_change_if_owner_disabled(self):
         self.owner = False

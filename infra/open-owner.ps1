@@ -8,6 +8,7 @@ if (!(Test-Path -LiteralPath $settingsPath -PathType Leaf)) { throw 'Missing .lo
 $settings = Get-Content -Raw -LiteralPath $settingsPath | ConvertFrom-Json
 if ([string]$settings.AccountSuffix -notmatch '^[0-9]{4}$' -or [string]$settings.SiteUrl -notmatch '^https://[a-z0-9]+\.cloudfront\.net$') { throw 'Invalid local workspace settings.' }
 $site = [string]$settings.SiteUrl
+$loginUrl = "$site/login?owner=1"
 $account = aws sts get-caller-identity @common --query Account --output text
 if ($LASTEXITCODE -or !$account.EndsWith([string]$settings.AccountSuffix)) { throw 'Sign in to your AWS default profile first.' }
 $stack = aws cloudformation describe-stacks @common --stack-name specflow-showcase --query 'Stacks[0]' --output json | ConvertFrom-Json
@@ -21,7 +22,16 @@ Add-Type -AssemblyName System.Windows.Forms
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {throw 'Use Windows PowerShell with -STA.'}
 $data = $null
 try {
-    $key = aws secretsmanager get-secret-value @common --secret-id $values.AdminSecretArn --query SecretString --output text
+    $labels = aws secretsmanager describe-secret @common --secret-id $values.AdminSecretArn --query VersionIdsToStages --output json | ConvertFrom-Json
+    if ($LASTEXITCODE -or !$labels) {throw 'Could not verify the owner stage.'}
+    $owner = @($labels.PSObject.Properties | Where-Object { $_.Value -contains 'SPECFLOW_OWNER' })
+    if ($owner.Count -ne 1) {throw 'Owner version could not be verified.'}
+    if ($owner[0].Value -notcontains 'AWSCURRENT') {
+        Write-Output 'Sign in as owner with your custom password. Clipboard unchanged.'
+        if (!$CheckOnly) { Start-Process -FilePath $loginUrl }
+        return
+    }
+    $key = aws secretsmanager get-secret-value @common --secret-id $values.AdminSecretArn --version-stage SPECFLOW_OWNER --version-id $owner[0].Name --query SecretString --output text
     if ($LASTEXITCODE -or $key -cnotmatch '^[A-Za-z0-9]{48}$') {throw 'Could not retrieve the owner password.'}
     if ($CheckOnly) { Write-Output 'Owner access available. Clipboard and browser unchanged.'; return }
     $data = New-Object System.Windows.Forms.DataObject
@@ -29,7 +39,7 @@ try {
     $data.SetData('ExcludeClipboardContentFromMonitorProcessing', [IO.MemoryStream]::new([byte[]](0,0,0,0)))
     [System.Windows.Forms.Clipboard]::SetDataObject($data,$true)
     Write-Output 'Account: owner. Paste the password with Ctrl+V within 60 seconds. Keep this window open.'
-    Start-Process -FilePath $site
+    Start-Process -FilePath $loginUrl
     Start-Sleep -Seconds 60
 } finally {
     if ($data -and [System.Windows.Forms.Clipboard]::GetText() -ceq $key) {

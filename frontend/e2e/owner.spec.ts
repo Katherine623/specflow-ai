@@ -19,9 +19,9 @@ for (const width of [1440, 390]) {
             : { owner_locked: true },
         });
       if (path === "/api/owner/unlock" && req.method() === "POST") {
-        signedIn =
-          req.headers()["x-specflow-username"] === "owner" &&
-          req.headers()["x-specflow-owner"] === "sample-only";
+        expect(req.headers()["x-specflow-owner"]).toBeUndefined();
+        const login = req.postDataJSON();
+        signedIn = login.username === "owner" && login.password === "sample-only";
         return route.fulfill({ status: signedIn ? 200 : 403, json: {} });
       }
       if (

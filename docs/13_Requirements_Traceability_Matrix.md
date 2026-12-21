@@ -100,3 +100,8 @@ R7、R8 對應 [PRD](01_Product_Requirements_Document.md)。故事及驗收分�
 | TPM-11 四項指標、四區分析、專案五頁及週報 | Today、New、Review、ProjectPanel、Assistant、briefing | Today.test、focus.spec、tpm.spec、test_briefing |
 | TPM-12 五個隔離情境及相對日期 | workday、preview、seed | test_workday、[畫面比較](screenshots/workday/index.html)、[驗證結果](Workday_UX.md) |
 | TPM-13 公開原始碼、私用站自動更新 | ci.yml、setup-delivery.ps1、deploy.py | test_deploy、test_serverless、GitHub Actions、擁有者入口驗證 |
+| TPM-14 交期影響、平行緩衝、相依及權限 | delay、work、briefing、copilot、ProjectPanel、DelayImpact | test_delay、delivery-impact.spec、rc.spec |
+| TPM-15 專案發布條件和最新 CI | trace、readiness、quality、providers、brief、Quality | test_release_gate、test_rc、brief.test、rc.spec |
+| TPM-16 AI、建單與程式交付驗證 | ai、jira、connectors、providers | test_analysis_contract、test_ai、test_jira、test_delivery、[實際驗證範圍](28_Delivery_Review.md) |
+| TPM-17 既有站台升級、結構核對、失敗回復及版本一致性 | aws_schema、aws_entry、upgrade_backend、deploy、vite.config | test_serverless.py、test_deploy.py、[維護及線上核對](27_AWS_Serverless.md) |
+| TPM-18 保留舊登入及自訂密碼切換 | owner_password、owner_gate、owner_settings、open-owner、OwnerLogin | test_owner_gate、test_deploy、owner.spec、兩個本機唯讀檢查 |

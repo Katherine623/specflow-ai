@@ -150,6 +150,11 @@ class Site:
         code = (folder / "lambda.zip").read_bytes()
         site = folder / "site"
         files = {name: (site / name).read_bytes() for name in STABLE}
+        if revision := os.getenv("GITHUB_SHA"):
+            ensure(
+                f'name="specflow-release" content="{revision}"'.encode() in files["index.html"],
+                "前端建置版本與本次提交不符",
+            )
         assets = sorted((site / "assets").iterdir())
         ensure(
             assets and all(x.is_file() and not x.is_symlink() for x in assets),

@@ -39,10 +39,11 @@ async function act(mode: "login" | "present" | "logout") {
     } else if (mode === "login") {
       const res = await fetch("/api/owner/unlock", {
         method: "POST",
-        headers: {
-          "x-specflow-username": username.value.trim(),
-          "x-specflow-owner": password.value,
-        },
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: username.value.trim(),
+          password: password.value,
+        }),
       });
       if (!res.ok) throw Error();
     } else {

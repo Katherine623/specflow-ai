@@ -82,3 +82,49 @@ def test_presentation_dates_remain_relative():
     assert date.fromisoformat(late["due"]) == day - timedelta(days=1)
     assert day.isoformat() in result["weekly"]["en"] and day.isoformat() in result["weekly"]["zh"]
     assert all(r["uat"] != "Passed" for r in result["records"])
+
+
+def test_password_change_keeps_legacy_access_until_switch():
+    from app.owner_password import new_record
+
+    legacy = "d" * 48
+    password = "測試專用的中文密碼，含有空格 12345"
+    custom = new_record(password)
+
+    def login(record, provided, old=False):
+        return owner_gate.authorize(
+            {
+                "rawPath": "/api/owner/unlock",
+                "headers": {"x-specflow-username": "owner", "x-specflow-owner": provided} if old else {},
+                "body": "" if old else json.dumps({"username": "owner", "password": provided}),
+                "requestContext": {"http": {"method": "POST"}},
+            },
+            record,
+        )
+
+    assert login(legacy, legacy, old=True)["statusCode"] == 200
+    original = login(legacy, legacy)
+    assert original["statusCode"] == 200
+    assert login(custom, legacy, old=True)["statusCode"] == 403
+    assert login(custom, legacy)["statusCode"] == 403
+    assert login(custom, password)["statusCode"] == 200
+    assert password not in custom
+    event = {
+        "rawPath": "/api/access",
+        "requestContext": {"http": {"method": "GET"}},
+        "cookies": [original["cookies"][0].split(";")[0]],
+    }
+    assert json.loads(owner_gate.authorize(event, custom)["body"]) == {"owner_locked": True}
+    assert owner_gate.authorize(event, "invalid")["statusCode"] == 403
+
+
+def test_owner_version_stage(monkeypatch):
+    calls = []
+
+    def secret(key, **opts):
+        calls.append((key, opts))
+        return "a" * 48
+
+    monkeypatch.setattr(aws_entry, "secret", secret)
+    aws_entry.owner_key()
+    assert calls == [("OWNER_SECRET_ARN", {"VersionStage": "SPECFLOW_OWNER"})]

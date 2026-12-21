@@ -229,6 +229,8 @@ class Task(Tenant):
     status = field("todo")
     priority = field("normal")
     due = Column(Date, index=True)
+    forecast_due = Column(Date)
+    remaining_days = Column(Integer)
     revision = Column(Integer, nullable=False, default=1)
     __mapper_args__ = {"version_id_col": revision}  # noqa: RUF012
 

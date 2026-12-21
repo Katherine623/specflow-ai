@@ -173,6 +173,8 @@ class NewTask(Body):
     requirement_id: UUID | None = None
     assignee_id: UUID
     due: date | None = None
+    forecast_due: date | None = None
+    remaining_days: int | None = Field(default=None, ge=0, le=3650, strict=True)
     priority: Priority = "normal"
 
 
@@ -183,6 +185,8 @@ class Update(Body):
     status: State | None = None
     assignee_id: UUID | None = None
     due: date | None = None
+    forecast_due: date | None = None
+    remaining_days: int | None = Field(default=None, ge=0, le=3650, strict=True)
     priority: Priority | None = None
     comment: str = Field(default="", max_length=3000)
 
@@ -220,6 +224,7 @@ def record(s, m, task, changes, comment):
 
 @router.post("/tasks")
 def create_task(body: NewTask, s: DB, m: Editor):
+    s.scalar(select(Org).where(Org.id == m.organization_id).with_for_update())
     owner = check_assignee(s, m, body.assignee_id)
     rid = find(s, m, body.requirement_id).id if body.requirement_id else None
     project = get(s, m, Project, body.project_id) if body.project_id else None
@@ -237,6 +242,8 @@ def create_task(body: NewTask, s: DB, m: Editor):
         requirement_id=rid,
         priority=body.priority,
         due=body.due,
+        forecast_due=body.forecast_due,
+        remaining_days=body.remaining_days,
     )
     return record(
         s,
@@ -246,6 +253,8 @@ def create_task(body: NewTask, s: DB, m: Editor):
             "status": [None, "todo"],
             "assignee_id": [None, owner],
             "due": [None, str(body.due) if body.due else None],
+            "forecast_due": [None, str(body.forecast_due) if body.forecast_due else None],
+            "remaining_days": [None, body.remaining_days],
         },
         "",
     )
@@ -285,7 +294,14 @@ def change_task(tid: UUID, body: Update, s: DB, m: Actor):
     check(task.revision == body.revision, "Conflict. Please refresh.", 409)
     data = body.model_dump(exclude_unset=True, exclude={"revision", "comment"})
     check(manager or set(data) <= {"status"})
-    check(all(value is not None or k == "due" for k, value in data.items()), "Invalid task", 422)
+    check(
+        all(
+            value is not None or k in {"due", "forecast_due", "remaining_days"}
+            for k, value in data.items()
+        ),
+        "Invalid task",
+        422,
+    )
     if "assignee_id" in data:
         data["assignee_id"] = check_assignee(s, m, data["assignee_id"])
     changes = {}
@@ -346,6 +362,8 @@ def tasks(s: DB, m: Actor):
                     "title",
                     "detail",
                     "due",
+                    "forecast_due",
+                    "remaining_days",
                     "priority",
                     "status",
                     "revision",

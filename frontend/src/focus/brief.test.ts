@@ -6,6 +6,8 @@ import {
   act,
   projectRiskImpact,
   readinessChecks,
+  readinessLink,
+  releaseLabel,
   riskImpact,
   riskItems,
   riskProjects,
@@ -62,28 +64,35 @@ it("shows projects separately from their daily work items", () => {
     "Late",
     "Review",
   ]);
-  expect(projectRiskImpact(projects[1], false)).toContain("後續工作可能必須等待");
+  expect(projectRiskImpact(projects[1], false)).toContain(
+    "後續工作可能必須等待",
+  );
 });
 
-it("calculates a simple release readiness checklist", () => {
-  const checks = readinessChecks(
-    {
-      units: 2,
-      finished: 2,
-      total: 1,
-      accepted: 1,
-      owner_id: "owner",
-    },
-    [{ status: "Approved", ci: ["passed"], stage: "done" }],
-    false,
-  );
-  expect(checks.filter((x) => x.ready).map((x) => x.key)).toEqual([
-    "scope",
-    "development",
-    "ci",
-    "acceptance",
-    "owner",
-    "change",
-  ]);
-  expect(checks.find((x) => x.key === "rollback")?.ready).toBe(false);
+it("uses server checks even when Jira is done and CI contains records", () => {
+  const gate = {
+    stage: "done",
+    ci: ["success"],
+    checks: [
+      {
+        key: "ci",
+        state: "blocked",
+        reason: "ci_failed",
+        rid: "exact-version",
+      },
+      { key: "rollback", state: "pending", reason: "rollback" },
+      { key: "uat", state: "ready" },
+    ],
+  };
+  const checks = readinessChecks(gate, false);
+  expect(checks.map((x) => x.ready)).toEqual([false, false, true]);
+  expect(readinessLink(checks[0], "A")).toBe("/ci?rid=exact-version");
+  expect(checks[0].detail).toContain("未通過");
+  expect(readinessChecks(gate, true)[0].detail).toContain("failed");
+});
+it("never promotes missing evidence to ready", () => {
+  expect(readinessChecks(undefined, false)).toEqual([]);
+  expect(releaseLabel("unknown", false)).toBe("等待確認");
+  expect(releaseLabel("blocked", false)).toBe("目前不可發布");
+  expect(releaseLabel("ready", true)).toBe("Ready to release");
 });

@@ -131,7 +131,9 @@ def github_live(name):
             for x in read(c, "contributors", {"per_page": 100})
         ]
         pulls = []
-        for p in read(c, "pulls", {"state": "all", "sort": "updated", "per_page": 12}):
+        for p in read(
+            c, "pulls", {"state": "all", "sort": "updated", "direction": "desc", "per_page": 12}
+        ):
             path = "pulls/" + str(int(p["number"]))
             info = read(c, path)
             files = read(c, path + "/files", {"per_page": 100})
@@ -161,13 +163,14 @@ def github_live(name):
         runs = []
         for run in read(c, "actions/runs", {"per_page": 12})["workflow_runs"]:
             path = "actions/runs/" + str(int(run["id"]))
+            job_page = read(c, path + "/jobs", {"per_page": 100})
             jobs = [
                 {
                     "name": clean(x["name"]),
                     "result": x.get("conclusion") or x["status"],
                     "duration": duration(x.get("started_at"), x.get("completed_at")),
                 }
-                for x in read(c, path + "/jobs")["jobs"]
+                for x in job_page["jobs"]
             ]
             artifacts = [
                 {"name": clean(x["name"]), "size": x["size_in_bytes"], "expired": x["expired"]}
@@ -176,6 +179,7 @@ def github_live(name):
             runs.append(
                 {
                     "id": run["id"],
+                    "workflow_id": run.get("workflow_id"),
                     "name": clean(run["name"]),
                     "sha": run["head_sha"],
                     "pr": [x["number"] for x in run["pull_requests"]],
@@ -187,6 +191,7 @@ def github_live(name):
                     if run["status"] == "completed"
                     else None,
                     "jobs": jobs,
+                    "partial_jobs": job_page.get("total_count") != len(jobs),
                     "artifacts": artifacts,
                     "failure": failure(jobs) if run["conclusion"] == "failure" else None,
                 }

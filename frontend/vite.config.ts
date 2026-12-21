@@ -2,7 +2,24 @@ import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
-  plugins: [vue(), tailwindcss()],
+  plugins: [
+    vue(),
+    tailwindcss(),
+    {
+      name: "specflow-release",
+      transformIndexHtml() {
+        const sha = process.env.GITHUB_SHA || "";
+        if (!/^[a-f0-9]{40}$/.test(sha)) return;
+        return [
+          {
+            tag: "meta",
+            attrs: { name: "specflow-release", content: sha },
+            injectTo: "head" as const,
+          },
+        ];
+      },
+    },
+  ],
   build: {
     rollupOptions: {
       output: {

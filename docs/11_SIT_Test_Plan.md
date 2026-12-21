@@ -65,3 +65,10 @@ SQLite 與 PostgreSQL 各 19 項 pytest、4 項 Vitest、8 組 Playwright 通過
 | TPM-12 | 在記憶體資料庫建立範例兩次，確認不重複、不覆蓋人工修改。用另一租戶與另一會議擁有者查閱，確認隔離。模擬 400 天後建立新範例仍只出現一件逾期工作。 |
 
 [執行結果與瀏覽器檢查](Workday_UX.md#本機驗證)
+
+## 交付整合回歸
+
+1. 在隔離 SQLite 及 PostgreSQL 16 驗證舊任務升級、重跑遷移與 Alembic check。核對截止日、修訂號、兩個預估欄位的空值。
+2. 執行 `python -m pytest -q`。確認循環、平行匯流、缺資料、緩衝、重新計算、組織隔離、權限及舊版本證據拒絕。以相同專案核對 briefing、quality 和 release 的結果。
+3. 在 frontend 執行 `npm test` 及 `npm run e2e`。檢查 1440、768、390 像素、深淺色、雙語、過期 CI、缺陷重測、回復方案與發布紀錄。重建截圖時在執行 E2E 前設定 SF_CAPTURE=1。
+4. 外部沙箱依[服務驗證程序](28_Delivery_Review.md)個別取得授權，記錄資料來源和版本，不以替身測試取代真實憑證驗證。

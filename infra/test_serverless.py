@@ -36,9 +36,36 @@ entry.configure=lambda:None
 os.environ.update(APP_ENV="production",SPECFLOW_LAMBDA="1",SITE_ENABLED="true",JIRA_WORKER_ENABLED="false",
                   ANALYSIS_QUEUE_URL="local",QUEUE_ARN="local-queue",
                   DATABASE_URL="postgresql://postgres:"+password+"@db/specflow")
+from app import db, workflow
+from alembic import command
+from alembic.config import Config
+from app.aws_schema import PREVIOUS, TARGET
+os.environ.update(DB_SECRET_ARN="iam", ADMIN_SECRET_ARN="test")
+command.upgrade(Config("alembic.ini"), PREVIOUS)
+probe={"action":"inspect-schema"}
+upgrade={"action":"upgrade-schema","from":PREVIOUS,"to":TARGET}
+assert entry.migrate(probe,None)=={"revision":PREVIOUS,"changed":False}
+try:
+    entry.migrate(dict(upgrade,to="head"),None)
+    raise AssertionError("unreviewed upgrade")
+except ValueError:
+    pass
+check=command.check
+def reject(*args):
+    raise RuntimeError("simulated drift")
+command.check=reject
+try:
+    entry.migrate(upgrade,None)
+    raise AssertionError("missing rollback")
+except RuntimeError as e:
+    assert str(e)=="simulated drift"
+finally:
+    command.check=check
+assert entry.migrate(probe,None)=={"revision":PREVIOUS,"changed":False}
+assert entry.migrate(upgrade,None)=={"revision":TARGET,"changed":True}
+assert entry.migrate(upgrade,None)==entry.migrate(probe,None)=={"revision":TARGET,"changed":False}
 for _ in range(2):
     assert entry.migrate({"action":"migrate"},None)["migrated"]
-from app import db, workflow
 db.engine.dispose()
 db.engine=db.create_db_engine("postgresql+psycopg://specflow_runtime:"+app_password+"@db/specflow")
 db.Session.configure(bind=db.engine)
@@ -67,7 +94,7 @@ msg={"messageId":"1","eventSourceARN":"local-queue","body":out.pop()}
 assert entry.analyze_batch({"Records":[msg,msg]},None)=={"batchItemFailures":[]}
 assert call("GET",path)["version"]==2
 assert entry.synchronize({"action":"sync"},None)=={"jira":0}
-print("PASS: ZIP, migrations x2, restricted runtime, non-demo HTTP, async job, duplicate, schedule")
+print("PASS: ZIP, guarded upgrade, drift rollback, migrations x2, restricted runtime, non-demo HTTP, async job, duplicate, schedule")
 """
 
 

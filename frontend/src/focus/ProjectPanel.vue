@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import { useRoute } from "vue-router";
-import { act, progress, readinessChecks } from "./brief";
+import {
+  act,
+  progress,
+  readinessChecks,
+  readinessLink,
+  releaseLabel,
+} from "./brief";
 import { computed, ref, onMounted } from "vue";
 import { useStore, type Data } from "../store";
 import { label } from "../rc/shared";
 import Modal from "../Modal.vue";
+import DelayImpact from "./DelayImpact.vue";
 import Checklist from "./Checklist.vue";
 import { alertNames } from "./brief";
 import { CheckCircle2, CircleAlert } from "lucide-vue-next";
@@ -15,6 +22,7 @@ const props = defineProps<{ project?: Data; items?: Data[] }>(),
   work = ref<Data>(),
   plan = ref<Data>(),
   task = ref<Data>(),
+  forecast = ref<Data>(),
   error = ref(""),
   dep = ref<Data>();
 const staff = computed<Data[]>(
@@ -68,7 +76,7 @@ async function submit(path: string, body: Data, method = "POST") {
   try {
     error.value = "";
     await s.api(path, method, body);
-    plan.value = task.value = dep.value = undefined;
+    plan.value = task.value = dep.value = forecast.value = undefined;
     if (props.project) await load();
     emit("reload");
     s.success(t("已更新", "Updated"));
@@ -124,33 +132,22 @@ const events = computed(() =>
   ].sort((a, b) => a.due.localeCompare(b.due)),
 );
 const readiness = computed(() => {
-  const checks = readinessChecks(props.project || {}, records.value, s.en);
+  const gate = props.project?.readiness;
+  const checks = readinessChecks(gate, s.en);
   return {
     checks,
-    passed: checks.filter((x) => x.ready).length,
-    ready: checks.every((x) => x.ready),
+    state: gate?.state || "pending",
+    open: checks.filter((x) => !x.ready).length,
   };
 });
-function readinessLink(key: string) {
-  if (key === "scope" || key === "change")
-    return {
-      path: "/projects",
-      query: { project: props.project?.name, view: "governance" },
-    };
-  if (key === "development" || key === "owner")
-    return {
-      path: "/projects",
-      query: { project: props.project?.name, view: "tasks" },
-    };
-  if (key === "acceptance")
-    return {
-      path: "/projects",
-      query: { project: props.project?.name, view: "acceptance" },
-    };
-  if (key === "ci") return "/github?rid=" + records.value[0]?.id;
+function estimate(w: Data) {
+  error.value = "";
+  forecast.value = { ...w };
+}
+function schedule(w: Data) {
   return {
-    path: "/projects",
-    query: { project: props.project?.name, view: "overview" },
+    forecast_due: w.forecast_due || null,
+    remaining_days: w.remaining_days === "" ? null : (w.remaining_days ?? null),
   };
 }
 </script>
@@ -210,7 +207,9 @@ function readinessLink(key: string) {
         {{ t("新增工作", "Add task") }}
       </button>
     </div>
-    <p v-if="error && !plan && !task && !dep" class="warn">{{ error }}</p>
+    <p v-if="error && !plan && !task && !dep && !forecast" class="warn">
+      {{ error }}
+    </p>
     <template v-if="project">
       <p v-if="!(project.owner_id || project.owners?.length)">
         {{
@@ -220,6 +219,13 @@ function readinessLink(key: string) {
           )
         }}
       </p>
+      <DelayImpact
+        v-if="project.delay && ['overview', 'governance'].includes(tab)"
+        :data="project.delay"
+        :project-id="project.project_id"
+        :tasks="tasks"
+        @forecast="estimate"
+      />
       <template v-if="tab === 'overview'">
         <div class="projectStats">
           <div>
@@ -235,8 +241,7 @@ function readinessLink(key: string) {
             }}</b>
           </div>
           <div>
-            <small>{{ t("相依性", "Dependency") }}</small
-            ><RouterLink
+            <small>{{ t("相依性", "Dependency") }}</small><RouterLink
               v-if="dependencies.length"
               :to="{ query: { project: project.name, view: 'tasks' } }"
               >{{ t("有前置工作未完成", "Prerequisite open") }} →</RouterLink
@@ -254,6 +259,13 @@ function readinessLink(key: string) {
             >
           </div>
         </div>
+        <RouterLink
+          class="releaseLink"
+          :class="readiness.state"
+          :to="{ query: { project: project.name, view: 'readiness' } }"
+          >{{ t("發布準備", "Release readiness") }} ·
+          {{ releaseLabel(readiness.state, s.en) }} →</RouterLink
+        >
         <section class="deliveryLine" v-if="project.decision">
           <h3>{{ t("會議決議", "Meeting decision") }}</h3>
           <p>{{ project.decision }}</p>
@@ -300,9 +312,9 @@ function readinessLink(key: string) {
             <p v-else class="muted">
               {{ t("尚未記錄專案決議。", "No project decision recorded.") }}
             </p>
-            <RouterLink class="link" to="/meetings">{{
-              t("查看會議紀錄", "View meeting notes")
-            }} →</RouterLink>
+            <RouterLink class="link" to="/meetings"
+              >{{ t("查看會議紀錄", "View meeting notes") }} →</RouterLink
+            >
           </section>
           <section class="governanceCard">
             <small>{{ t("最近變更", "Latest change") }}</small>
@@ -321,11 +333,19 @@ function readinessLink(key: string) {
           </section>
         </div>
         <h3>{{ t("需要處理的風險", "Risks to address") }}</h3>
-        <p v-if="!records.some((x) => x.alerts?.length || x.risk === 'High')" class="muted">
+        <p
+          v-if="
+            !project.delay &&
+            !records.some((x) => x.alerts?.length || x.risk === 'High')
+          "
+          class="muted"
+        >
           {{ t("目前沒有待處理風險。", "No open risks.") }}
         </p>
         <RouterLink
-          v-for="x of records.filter((x) => x.alerts?.length || x.risk === 'High')"
+          v-for="x of records.filter(
+            (x) => x.alerts?.length || x.risk === 'High',
+          )"
           :key="x.id"
           class="governanceRisk"
           :to="'/risks?rid=' + x.id"
@@ -338,48 +358,61 @@ function readinessLink(key: string) {
         </RouterLink>
       </template>
       <template v-if="tab === 'readiness'">
-        <section
-          class="readinessSummary"
-          :class="{ ready: readiness.ready }"
-        >
+        <section class="readinessSummary" :class="readiness.state">
           <div>
             <small>{{ t("發布準備度", "Release readiness") }}</small>
-            <h2>
+            <h2>{{ releaseLabel(readiness.state, s.en) }}</h2>
+            <p v-if="readiness.open">
               {{
-                readiness.ready
-                  ? t("可以發布", "Ready to release")
-                  : t("目前不能發布", "Not ready to release")
-              }}
-            </h2>
-            <p>
-              {{
-                readiness.ready
-                  ? t("所有檢查都已完成。", "All checks are complete.")
-                  : t(
-                      "先處理下方未完成的項目，再決定是否發布。",
-                      "Resolve the open checks before deciding to release.",
-                    )
+                t(
+                  "尚有 " + readiness.open + " 項必要條件未完成",
+                  readiness.open === 1
+                    ? "1 required check remains open"
+                    : readiness.open + " required checks remain open",
+                )
               }}
             </p>
+            <RouterLink
+              v-else-if="readiness.state === 'ready' && records.length"
+              :to="'/uat?rid=' + records[0].id"
+              >{{
+                t("查看驗收與發布紀錄", "Review acceptance and releases")
+              }}
+              →</RouterLink
+            >
           </div>
-          <strong>{{ readiness.passed }}/{{ readiness.checks.length }}</strong>
         </section>
         <div class="readinessList">
           <div
             v-for="check in readiness.checks"
             :key="check.key"
             class="readinessItem"
-            :class="{ done: check.ready }"
+            :class="check.state"
           >
             <CheckCircle2 v-if="check.ready" />
             <CircleAlert v-else />
             <div>
               <strong>{{ check.label }}</strong>
-              <small>{{ check.detail }}</small>
-              <RouterLink
-                v-if="!check.ready"
+              <small v-if="check.detail">{{ check.detail }}</small>
+              <button
+                v-if="
+                  s.canEdit &&
+                  ['owner', 'rollback'].includes(check.key) &&
+                  !check.ready
+                "
                 class="link"
-                :to="readinessLink(check.key)"
+                @click="edit"
+              >
+                {{ t("編輯計畫", "Edit plan") }} →
+              </button>
+              <RouterLink
+                v-else-if="
+                  !check.ready &&
+                  !['owner', 'rollback'].includes(check.key) &&
+                  (s.canEdit || check.reason !== 'no_scope')
+                "
+                class="link"
+                :to="readinessLink(check, project.name)"
                 >{{ t("處理此項", "Resolve") }} →</RouterLink
               >
             </div>
@@ -546,6 +579,13 @@ function readinessLink(key: string) {
             >
             <button
               v-if="s.canEdit"
+              @click="estimate(w)"
+              v-show="w.status !== 'done'"
+            >
+              {{ t("更新預計完成日", "Update forecast") }} {{ w.forecast_due }}
+            </button>
+            <button
+              v-if="s.canEdit"
               @click="dep = { ...w, requires: [...w.requires] }"
             >
               {{ t("前置工作", "Prerequisites") }} ({{ w.requires.length }})
@@ -672,7 +712,13 @@ function readinessLink(key: string) {
       @close="task = undefined"
       ><form
         class="col"
-        @submit.prevent="submit('/tasks', { ...task, due: task.due || null })"
+        @submit.prevent="
+          submit('/tasks', {
+            ...task,
+            ...schedule(task),
+            due: task.due || null,
+          })
+        "
       >
         <label
           >{{ t("工作名稱", "Task name")
@@ -702,12 +748,70 @@ function readinessLink(key: string) {
         <label
           >{{ t("截止日期", "Deadline") }}<input type="date" v-model="task.due"
         /></label>
+        <details>
+          <summary>{{ t("預估排程（選填）", "Estimate (optional)") }}</summary>
+          <label
+            >{{ t("預計完成日", "Forecast finish")
+            }}<input type="date" v-model="task.forecast_due"
+          /></label>
+          <label
+            >{{ t("剩餘工期（日曆天）", "Remaining calendar days")
+            }}<input
+              type="number"
+              min="0"
+              max="3650"
+              v-model.number="task.remaining_days"
+          /></label>
+        </details>
         <p v-if="error" class="warn">{{ error }}</p>
         <button class="primary" :disabled="!!s.busy">
           {{ t("建立工作", "Create task") }}
         </button>
       </form></Modal
     >
+    <Modal
+      v-if="forecast"
+      :title="t('更新預計完成日', 'Update forecast')"
+      @close="forecast = undefined"
+    >
+      <form
+        class="col"
+        @submit.prevent="
+          submit(
+            '/tasks/' + forecast.id,
+            { revision: forecast.revision, ...schedule(forecast) },
+            'PATCH',
+          )
+        "
+      >
+        <strong
+          >{{ forecast.title }} · {{ t("原訂截止", "Scheduled") }}
+          {{ forecast.due || "—" }}</strong
+        >
+        <label
+          >{{ t("預計完成日", "Forecast finish")
+          }}<input type="date" v-model="forecast.forecast_due"
+        /></label>
+        <label
+          >{{ t("剩餘工期（日曆天）", "Remaining calendar days")
+          }}<input
+            type="number"
+            min="0"
+            max="3650"
+            v-model.number="forecast.remaining_days"
+        /></label>
+        <small>{{
+          t(
+            "由今天或前置工作完成日中較晚者起算。留空表示未知，0 表示當天可完成。",
+            "From today or the last prerequisite, whichever is later. Blank means unknown. Use 0 for same-day work.",
+          )
+        }}</small>
+        <p v-if="error" class="warn">{{ error }}</p>
+        <button class="primary" :disabled="!!s.busy">
+          {{ t("儲存預估", "Save forecast") }}
+        </button>
+      </form>
+    </Modal>
     <Modal
       v-if="dep"
       :title="t('前置工作', 'Prerequisites')"
@@ -786,14 +890,36 @@ function readinessLink(key: string) {
   align-items: flex-start;
   justify-content: space-between;
   gap: 18px;
-  border: 1px solid #e8b3b8;
+  --accent: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
   border-radius: 12px;
-  background: #fff7f7;
+  background: color-mix(in srgb, var(--accent) 6%, var(--paper));
   padding: 18px;
 }
 .readinessSummary.ready {
-  border-color: #9bd5c5;
-  background: #f1fbf7;
+  --accent: var(--positive);
+}
+.readinessSummary.pending {
+  --accent: var(--schedule-warning);
+}
+.readinessSummary.pending h2,
+.readinessItem.pending > svg,
+.projectWork .releaseLink.pending {
+  color: var(--schedule-warning);
+}
+.projectWork {
+  --schedule-warning: #93600a;
+}
+:global(.dark .projectWork) {
+  --schedule-warning: #ffd47e;
+}
+.projectWork .releaseLink {
+  display: inline-block;
+  margin: 12px 0;
+  color: var(--danger);
+}
+.projectWork .releaseLink.ready {
+  color: var(--positive);
 }
 .readinessSummary small,
 .readinessSummary p,
@@ -836,7 +962,7 @@ function readinessLink(key: string) {
   height: 18px;
   color: var(--danger);
 }
-.readinessItem.done > svg {
+.readinessItem.ready > svg {
   color: var(--positive);
 }
 .readinessItem strong,

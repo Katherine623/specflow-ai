@@ -6,8 +6,9 @@ from pydantic import Field
 from sqlalchemy import select
 
 from ..auth import DB, Actor, Editor, check, log
-from ..db import User
+from ..db import Org, User
 from ..requests import scoped
+from .briefing import summarize
 from .common import Long, Target, Tester, Text, add, get, public, version
 from .models import Case, Decision, Defect, Execution, Mapping, Plan, Release, Report
 from .trace import index, matrix, pct
@@ -26,9 +27,18 @@ KINDS = {
 }
 
 
+def project_gate(s, m, r, v):
+    if v.number == r.version:
+        for project in summarize(s, m)["projects"]:
+            if project["project_id"] == r.project_id:
+                return {**project["readiness"], "project": project["name"]}
+    return {"ready": False, "state": "pending", "checks": []}
+
+
 def overview(s, m, rid, vid=None):
     r, v = version(s, m, rid, vid)
     rows = matrix(s, m, r.id, v.id)
+    gate = project_gate(s, m, r, v)
     plans = list(s.scalars(scoped(Plan, m).where(Plan.version_id == v.id)))
     cases = list(
         s.scalars(
@@ -97,7 +107,8 @@ def overview(s, m, rid, vid=None):
             )
             for x in decisions
         ],
-        "ready": all(not x["gaps"] for x in rows),
+        "ready": gate["ready"],
+        "readiness": gate,
         "metrics": pct(rows),
     }
 
@@ -346,10 +357,9 @@ class Publish(Target):
 
 @router.post("/quality/release")
 def release(body: Publish, s: DB, m: Editor):
+    s.scalar(select(Org).where(Org.id == m.organization_id).with_for_update())
     r, v = version(s, m, body.requirement_id, body.version_id, True)
-    check(
-        body.confirm and all(not x["gaps"] for x in matrix(s, m, r.id, v.id)), "Release not ready", 409
-    )
+    check(body.confirm and project_gate(s, m, r, v)["ready"], "Release not ready", 409)
     decision = s.scalar(
         scoped(Decision, m)
         .where(Decision.version_id == v.id, Decision.phase == "UAT")

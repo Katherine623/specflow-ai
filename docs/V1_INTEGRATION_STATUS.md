@@ -1,6 +1,6 @@
 # v1 外部整合與驗證紀錄
 
-**Live Verification Pending**。本版的外部 API 均只做本機 Mock、攔截式契約或替身測試。未安裝 GitHub App、未接收外部 Webhook、未進入企業租戶，也未發送客戶資料、呼叫付費模型或建立雲端資源。
+**正式整合尚待驗證**。2026-12-21 已用 GitHub CLI 唯讀取得公開 PR 與工作流程，於隔離工作區核對 SHA、確認關聯及阻擋發布。詳細範圍與申請程序見[交付驗證紀錄](28_Delivery_Review.md)。其他外部 API 僅做本機 Mock、攔截式契約或替身測試。未安裝 GitHub App、未接收外部 Webhook、未進入企業租戶，也未發送客戶資料、呼叫付費模型或建立雲端資源。
 
 ## 共用邊界
 
@@ -13,7 +13,7 @@
 
 |服務|後端設定及限制|沙箱驗收條件|
 |---|---|---|
-|GitHub App|GITHUB_READ_ENABLED、GITHUB_REPOSITORIES（逗號分隔 owner/repo，無空格）、GITHUB_INSTALLATION_TOKEN。限 Metadata、Contents、Pull requests、Actions 必要讀權限。由外部程序更新短效[安裝權杖](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)。SELF_REPOSITORY 和本平台固定名稱歸內部。|指定一個允許的測試庫，再選另一未允許庫驗證拒絕。比對[PR 與檔案](https://docs.github.com/en/rest/pulls/pulls)、[執行](https://docs.github.com/en/rest/actions/workflow-runs)和[工作](https://docs.github.com/en/rest/actions/workflow-jobs)的 PR 號、審查、SHA、attempt、duration 與成品摘要。未確認候選不算交付。|
+|GitHub App|GITHUB_READ_ENABLED、GITHUB_REQUIRED_WORKFLOWS（必要工作流程名稱）、GITHUB_REPOSITORIES（逗號分隔 owner/repo，無空格）、GITHUB_INSTALLATION_TOKEN。限 Metadata、Contents、Pull requests、Actions 必要讀權限。由外部程序更新短效[安裝權杖](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)。SELF_REPOSITORY 和本平台固定名稱歸內部。|指定一個允許的測試庫，再選另一未允許庫驗證拒絕。比對[PR 與檔案](https://docs.github.com/en/rest/pulls/pulls)、[執行](https://docs.github.com/en/rest/actions/workflow-runs)和[工作](https://docs.github.com/en/rest/actions/workflow-jobs)的 PR 號、審查、SHA、attempt、duration 與成品摘要。未確認候選不算交付。|
 |GitHub 事件|GITHUB_WEBHOOK_SECRET 驗證 [X-Hub-Signature-256](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) 的原始位元組。POST /api/github/webhook 只排入重讀，不套用事件中的狀態。Demo 依 GITHUB_WEBHOOK_ORG。|先以 pytest -k test_github 做本機重送。取得授權後僅透過受控接收器驗證 push、pull_request、pull_request_review 和 workflow_run。修改本文應得 401，同一 delivery 或摘要只排一次，舊事件觸發讀最新快照。|
 |Jira|沿用 JIRA_MODE、JIRA_READ_ENABLED、JIRA_BASE_URL、帳號、token 與專案限制。保留建單前預覽和人工確認。|用 `docker compose exec -T backend python -m app.jira_probe` 做 Mock 欄位檢查。唯讀沙箱照 [Jira 程序](21_Jira_Delivery.md)，核對已知工單與狀態，禁止自行建立遠端議題。|
 |Salesforce|SALESFORCE_READ_ENABLED、SALESFORCE_URL（https 的 my.salesforce.com 子網域）、SALESFORCE_VERSION、SALESFORCE_ACCESS_TOKEN。[OAuth Bearer](https://developer.salesforce.com/docs/platform/mobile-sdk/guide/oauth-using-tokens.html) 由授權系統供給並輪替。用 [REST Query](https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_query.htm) 讀 Case、Account、Contact、Opportunity 所需欄位。|Admin 手動同步，核對建立／更新時間、狀態、關聯與優先級。重讀同一批，無異動時 changes 應為 0。核對 LastModifiedDate 邊界及完整重讀。先核准可向本組織全體會員顯示的 CRM 欄位。|

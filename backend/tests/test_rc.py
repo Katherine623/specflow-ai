@@ -445,7 +445,9 @@ def test_optional_function_calling(monkeypatch, client, pm):
 
     def invoke(**payload):
         assert "Confidential" not in str(payload) and "uat" in payload["input"]
-        assert payload["store"] is False and len(payload["tools"]) == 11
+        assert payload["store"] is False and len(payload["tools"]) == 12
+        assert "get_delay_impact" in {x["name"] for x in payload["tools"]}
+        assert all(x["strict"] and not x["parameters"]["properties"] for x in payload["tools"])
         return SimpleNamespace(output=[call])
 
     class Fake:
