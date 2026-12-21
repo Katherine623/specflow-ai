@@ -111,7 +111,9 @@ for (const width of [1440, 390]) {
       ),
     ).toBe(true);
     await page.getByRole("button", { name: "End presentation" }).click();
-    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Sign in", exact: true }),
+    ).toBeVisible();
     expect(extra).toEqual([]);
   });
 }
