@@ -105,3 +105,4 @@ R7、R8 對應 [PRD](01_Product_Requirements_Document.md)。故事及驗收分�
 | TPM-16 AI、建單與程式交付驗證 | ai、jira、connectors、providers | test_analysis_contract、test_ai、test_jira、test_delivery、[實際驗證範圍](28_Delivery_Review.md) |
 | TPM-17 既有站台升級、結構核對、失敗回復及版本一致性 | aws_schema、aws_entry、upgrade_backend、deploy、vite.config | test_serverless.py、test_deploy.py、[維護及線上核對](27_AWS_Serverless.md) |
 | TPM-18 保留舊登入及自訂密碼切換 | owner_password、owner_gate、owner_settings、open-owner、OwnerLogin | test_owner_gate、test_deploy、owner.spec、兩個本機唯讀檢查 |
+| TPM-19 私人站限指定信箱、切換時撤銷舊登入、重設保留身分 | owner_password、owner_gate、owner_settings、open-owner、App、OwnerLogin | test_owner_gate、owner.spec 的桌機和手機流程、[私人站說明](27_AWS_Serverless.md) |

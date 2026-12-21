@@ -158,8 +158,8 @@ POST /api/requirements/{rid}/analyze 仍要求 PM 或 Admin 與當前 revision�
 
 | 方法與路徑 | 用途 | 限制與結果 |
 |---|---|---|
-| GET /api/access | 判斷是否顯示擁有者登入頁 | 未登入只回傳 owner_locked。已登入回傳 owner、expires_in、auto_demo、signup |
-| POST /api/owner/unlock | 驗證唯一帳號與密碼 | 只透過 HTTPS，以 x-specflow-username 和 x-specflow-owner 傳入，錯誤回 403。成功設定一小時的 Secure、HttpOnly、SameSite=Strict Cookie |
+| GET /api/access | 判斷是否顯示擁有者登入頁 | 未登入回傳 owner_locked。已指定信箱時另提供 owner_login=email，不回傳信箱或摘要。登入後回傳 owner、expires_in、auto_demo、signup |
+| POST /api/owner/unlock | 驗證唯一帳號與網站密碼 | 透過 HTTPS 送出 JSON 欄位 username、password。指定信箱後，舊帳號及舊式標頭登入均拒絕。驗證失敗一致回 403，成功設定一小時的 Secure、HttpOnly、SameSite=Strict Cookie |
 | POST /api/owner/present | 載入三筆示範及雙語週報 | 需擁有者 Cookie，回應同時清除 Cookie，無查詢或寫入業務資料 |
 | POST /api/owner/lock | 清除目前瀏覽器的擁有者 Cookie | 工作區登出先使用既有 /api/logout 撤銷應用程式的登入權杖 |
 

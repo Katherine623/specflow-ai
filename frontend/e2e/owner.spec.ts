@@ -4,8 +4,13 @@ const snapshot = JSON.parse(
   readFileSync("../backend/app/presentation.json", "utf8"),
 );
 
-for (const width of [1440, 390]) {
-  test("私人登入、展示隔離與結束鎖定 " + width, async ({ page }) => {
+for (const [width, entry, email] of [
+  [1440, "/owner/requirements", false],
+  [390, "/owner/requirements", false],
+  [1440, "/login", true],
+  [390, "/login?owner=1", true],
+] as const) {
+  test("私人登入、展示隔離與結束鎖定 " + entry + " " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     let signedIn = false;
     const extra: string[] = [];
@@ -16,12 +21,14 @@ for (const width of [1440, 390]) {
         return route.fulfill({
           json: signedIn
             ? { owner: true, expires_in: 3600, auto_demo: true, signup: false }
-            : { owner_locked: true },
+            : { owner_locked: true, ...(email ? { owner_login: "email" } : {}) },
         });
       if (path === "/api/owner/unlock" && req.method() === "POST") {
         expect(req.headers()["x-specflow-owner"]).toBeUndefined();
         const login = req.postDataJSON();
-        signedIn = login.username === "owner" && login.password === "sample-only";
+        signedIn =
+          login.username === (email ? "private@example.test" : "owner") &&
+          login.password === "sample-only";
         return route.fulfill({ status: signedIn ? 200 : 403, json: {} });
       }
       if (
@@ -67,11 +74,26 @@ for (const width of [1440, 390]) {
         json: { detail: "Owner login required" },
       });
     });
-    await page.goto("/owner/requirements");
+    await page.goto(entry);
     const login = page.getByRole("button", { name: "登入", exact: true });
     const pw = page.locator('input[type="password"]');
     await expect(login).toBeVisible();
     await expect(page.getByText("Demo Login")).toHaveCount(0);
+    if (email) {
+      const address = page.getByLabel("電子信箱", { exact: true });
+      await expect(address).toHaveValue("");
+      await expect(address).toHaveAttribute("type", "email");
+      await page.getByText("忘記密碼？").click();
+      await expect(page.locator(".recovery p")).toBeVisible();
+      await page.getByText("忘記密碼？").click();
+      await address.fill("other@example.test");
+      await pw.fill("sample-only");
+      await login.click();
+      await expect(page.getByRole("alert")).toContainText("登入失敗");
+      await expect(pw).toHaveValue("");
+      await address.fill("private@example.test");
+      expect(page.url()).not.toContain("@");
+    }
     await pw.fill("bad");
     await login.click();
     await expect(page.getByRole("alert")).toContainText("登入失敗");

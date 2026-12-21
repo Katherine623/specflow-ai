@@ -36,6 +36,12 @@ def connect():
     return client, secret, previous
 
 
+def read_current(client, secret, previous):
+    return client.get_secret_value(
+        SecretId=secret, VersionId=previous, VersionStage=STAGE
+    )["SecretString"]
+
+
 def save(client, secret, previous, record):
     # 先寫入獨立候選版本。比對舊版本後才切換，不移動 AWSCURRENT。
     version = str(uuid.uuid4())
@@ -57,6 +63,26 @@ def save(client, secret, previous, record):
         client.update_secret_version_stage(
             SecretId=secret, VersionStage=label, RemoveFromVersionId=version
         )
+    return version
+
+
+def enable_email(target, address):
+    """受信任的本機管理員一次性切換。沒有可透過網站設定或新增信箱的 API。"""
+    from app.owner_password import bind_email, parse_record, verify
+
+    client, secret, previous = target
+    raw = read_current(*target)
+    prior = parse_record(raw)
+    candidate = bind_email(raw, address, previous)
+    updated = parse_record(candidate)
+    if not prior or not updated or prior.key == updated.key:
+        raise ValueError("登入版本不符")
+    if prior.password_hash is None:
+        if not verify(updated, address, raw):
+            raise ValueError("原登入密碼未保留")
+    elif prior.password_hash != updated.password_hash:
+        raise ValueError("自訂密碼未保留")
+    return save(client, secret, previous, candidate)
 
 
 def run():
@@ -65,10 +91,11 @@ def run():
 
     sys.path.insert(0, str(ROOT / "backend"))
     sys.path.append(str(ROOT / ".local/deploy-lib"))
-    from app.owner_password import new_record, normalize
+    from app.owner_password import new_record, normalize, parse_record
 
     if sys.argv[1:] == ["--check"]:
-        connect()
+        if not parse_record(read_current(*connect())):
+            raise ValueError("登入版本不符")
         print("帳號、站台及登入版本已確認，未變更密碼。")
         return
     if len(sys.argv) != 1:
@@ -78,9 +105,12 @@ def run():
     title = "SpecFlow AI · 設定私人網站密碼"
     try:
         target = connect()
+        current = parse_record(read_current(*target))
+        if not current:
+            raise ValueError("登入版本不符")
         first = simpledialog.askstring(
             title,
-            "帳號 owner。輸入 15 至 128 個字元，可含中文或空格。",
+            "請輸入新的網站密碼（15 至 128 個字元），不會更改登入帳號。",
             show="*",
             parent=root,
         )
@@ -100,9 +130,9 @@ def run():
         if first != again:
             messagebox.showerror(title, "兩次輸入不同，未變更密碼。", parent=root)
             return
-        save(*target, new_record(first))
+        save(*target, new_record(first, current=current))
         messagebox.showinfo(
-            title, "密碼已更新。請用 owner 及新密碼重新登入。", parent=root
+            title, "密碼已更新。請用原登入帳號及新密碼重新登入。", parent=root
         )
     except Exception:  # noqa: BLE001 - 不顯示 AWS 機密或帳號
         messagebox.showerror(

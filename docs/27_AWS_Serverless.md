@@ -7,7 +7,7 @@
 ## 已部署的示範站
 
 - CloudFormation 堆疊為 `specflow-showcase`，區域 `ap-northeast-1`。參數為 `DemoWorkspace=true`、`ExpressDatabase=true`、`EnableSite=true`、`EnableSchedule=false`。在堆疊輸出查閱 SiteUrl。不要重建分發或更換資料庫。再次部署時沿用這些參數和相同堆疊，先檢查變更集沒有資源替換。
-- 網站入口可由任何網路開啟，未登入時可查看空白頁面預覽，只有 `owner` 完成登入後才能讀取工作區資料。API、S3 和資料庫仍由 CloudFront origin secret、owner cookie、會員角色與租戶權限保護。這不是公開試用，也沒有匿名資料存取。
+- 網站入口可由任何網路開啟，未登入時可查看空白頁面預覽。私人工作區限指定信箱和網站密碼登入。API、S3 和資料庫仍由 CloudFront 來源驗證、擁有者 Cookie、會員角色與租戶權限保護。
 - 舊版單一 IP 模式才使用下列工具。若仍部署舊規則，在信任的新網路上，於專案根目錄執行 `./infra/update-demo-ip.ps1 -CheckOnly` 核對。確定要取代舊位址才執行 `./infra/update-demo-ip.ps1`。工具檢查帳號、區域、堆疊及模式，保留其他參數。此輪只測過核對及相同 IP 路徑。不可把 IP、登入金鑰、AWS 認證或含憑證的日誌加入版本庫。
 - 實際使用 Aurora PostgreSQL 17.9 Express，容量 0 至 2 ACU、閒置 300 秒自動暫停、備份一天。引擎版本由 Express 選擇，範本的 EngineVersion 用於一般路徑。VPC 內的遷移函數透過 IAM 取得限時登入，應用程式角色只讀取執行時所需機密。查詢已確認儲存加密型態為 sse-rds。[AWS 儲存狀態欄位](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DBCluster.html)
 - 本次建立時，執行個體顯示未公開，叢集仍經由 IAM 閘道。確認執行個體所在區域有私有子網後，以 [ModifyDBCluster](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_ModifyDBCluster.html) 設定 EnableVPCNetworking 為真、EnableInternetAccessGateway 為假、指定 StorageNets 與 StorageSG。重新建立時依[官方 Express 說明](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/CHAP_GettingStartedAurora.AuroraPostgreSQL.ExpressConfig.html)再次檢查。只有叢集為 available、VPCNetworkingEnabled 為真、InternetAccessGatewayEnabled 為假、實際子網群組及安全群組符合範本後才執行遷移。
@@ -15,6 +15,10 @@
 - 帳戶為 AWS 免費方案。於帳單控制台核對剩餘額度及截止日，任一先到都會影響存取。[AWS 帳戶方案說明](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html)。若需長期保留，由帳號擁有者自行評估升級、預算警示與額外備份。此輪未改帳戶方案。
 
 ## 登入與現場展示
+
+已綁定信箱的站台請從「登入工作區」或 `/login` 開啟私人登入頁。舊網址 `/login?owner=1` 仍可使用。輸入指定信箱與網站密碼，請勿輸入郵件服務的密碼。這是使用信箱作為帳號，沒有 Google OAuth 或郵件驗證碼。忘記密碼時由已登入 AWS 的管理電腦重設，指定信箱會保留。
+
+限管理員在已發布新版後呼叫 `infra/owner_settings.py` 的 `enable_email`。從受信任的本機輸入取得指定信箱，禁止把實值放入命令列、前端、Git 或日誌。綁定只允許從未綁定狀態執行一次。登入紀錄保存正規化信箱的摘要，切換時換發工作階段金鑰。所有舊登入、`owner` 和標頭登入失效。核對原密碼仍可登入、其他信箱拒絕及登出後無法讀取帳號。切換後不能回復只認得舊格式的版本。
 
 Windows 私人展示與 IP 更新工具共同讀取 Git 忽略的 `.local/owner-site.json`。原電腦已保存此設定。換電腦或重新複製專案後，請先在專案根目錄建立該檔，將以下示意值換成原堆疊輸出的 SiteUrl 與指定 AWS 帳號末四碼。不要填入密碼或存取金鑰。若缺少設定、帳號或站台不符，工具會停止。
 

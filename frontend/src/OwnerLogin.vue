@@ -18,7 +18,8 @@ const Portfolio = defineAsyncComponent(
 );
 const s = useStore(),
   { t } = s,
-  username = ref("owner"),
+  emailLogin = computed(() => s.access.owner_login === "email"),
+  username = ref(emailLogin.value ? "" : "owner"),
   password = ref(""),
   error = ref(""),
   busy = ref(false);
@@ -58,8 +59,8 @@ async function act(mode: "login" | "present" | "logout") {
     error.value =
       mode === "login"
         ? t(
-            "登入失敗，請檢查帳號、密碼和網路。",
-            "Check your username, password and network.",
+            "登入失敗，請檢查帳號、網站密碼及網路。",
+            "Check your sign-in details, website password and connection.",
           )
         : t(
             "操作未完成，請檢查網路後重試。",
@@ -100,8 +101,8 @@ async function act(mode: "login" | "present" | "logout") {
           <p class="muted">
             {{
               t(
-                "已以 owner 登入。選擇這次要開啟的內容。",
-                "Signed in as owner. Choose a view.",
+                "已登入私人工作區。請選擇要開啟的內容。",
+                "Signed in to your private workspace. Choose a view.",
               )
             }}
           </p>
@@ -133,29 +134,38 @@ async function act(mode: "login" | "present" | "logout") {
         <template v-else-if="s.ownerLocked">
           <h1>{{ t("登入私人工作區", "Private workspace") }}</h1>
           <p class="muted">
-            {{ t("僅限擁有者使用。", "Only the owner can sign in.") }}
+            {{
+              emailLogin
+                ? t(
+                    "請用指定的電子信箱和 SpecFlow AI 網站密碼登入。",
+                    "Use your registered email and SpecFlow AI password.",
+                  )
+                : t("僅限擁有者使用。", "Only the owner can sign in.")
+            }}
           </p>
           <form @submit.prevent="act('login')">
             <label
-              >{{ t("帳號", "Username")
+              >{{ emailLogin ? t("電子信箱", "Email") : t("帳號", "Username")
               }}<input
                 v-model.trim="username"
+                :type="emailLogin ? 'email' : 'text'"
                 name="username"
+                :placeholder="emailLogin ? t('請輸入電子信箱', 'Enter your email') : undefined"
                 autocomplete="username"
                 required
-                maxlength="80"
+                maxlength="254"
                 autocapitalize="none"
                 spellcheck="false"
             /></label>
             <label
-              >{{ t("密碼", "Password")
+              >{{ t("網站密碼", "Website password")
               }}<input
                 type="password"
                 name="password"
                 v-model="password"
                 required
                 autocomplete="current-password"
-                :placeholder="t('請輸入密碼', 'Enter your password')"
+                :placeholder="t('請輸入網站密碼', 'Enter your website password')"
             /></label>
             <button class="primary" :disabled="busy">
               <LoaderCircle v-if="busy" class="spin" /><LockKeyhole v-else />{{
@@ -163,6 +173,17 @@ async function act(mode: "login" | "present" | "logout") {
               }}
             </button>
           </form>
+          <details class="recovery">
+            <summary>{{ t("忘記密碼？", "Forgot password?") }}</summary>
+            <p>
+              {{
+                t(
+                  "在已登入 AWS 的管理電腦上，開啟專案資料夾的「設定網站密碼.cmd」。設定新密碼後，請用原帳號重新登入。",
+                  "On your AWS-authorized computer, open 設定網站密碼.cmd in the project folder. Set a new website password and sign in with the same account.",
+                )
+              }}
+            </p>
+          </details>
         </template>
         <template v-else>
           <h1>{{ t("無法連接工作區", "Workspace unavailable") }}</h1>
@@ -196,6 +217,7 @@ async function act(mode: "login" | "present" | "logout") {
   padding: 24px 16px;
 }
 .ownerCard {
+  min-width: 0;
   width: min(100%, 414px);
   border: 1px solid var(--line);
   background: var(--owner-card, white);
@@ -234,13 +256,27 @@ form,
 }
 form input,
 .primary {
+  width: 100%;
+  min-width: 0;
   padding: 12px 14px;
   border-radius: 10px;
 }
 .primary {
   margin-top: 6px;
-  width: 100%;
   font-size: 15px;
+}
+.recovery {
+  margin-top: 18px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.recovery summary {
+  cursor: pointer;
+  color: var(--purple);
+}
+.recovery p {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
 }
 .modeCard {
   justify-content: flex-start;

@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from app import aws_entry, owner_gate
 
 
@@ -128,3 +130,74 @@ def test_owner_version_stage(monkeypatch):
     monkeypatch.setattr(aws_entry, "secret", secret)
     aws_entry.owner_key()
     assert calls == [("OWNER_SECRET_ARN", {"VersionStage": "SPECFLOW_OWNER"})]
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_email_binding_preserves_password_only_and_survives_reset(custom):
+    from app.owner_password import bind_email, new_record, parse_record
+
+    address = "private@example.test"
+    password = "A synthetic password 42" if custom else "P" * 48
+    before = new_record(password) if custom else password
+    after = bind_email(before, address, "b" * 36)
+
+    def login(raw, username, pw=password, header=False):
+        return owner_gate.authorize(
+            {
+                "rawPath": "/api/owner/unlock",
+                "headers": {"x-specflow-username": "owner", "x-specflow-owner": pw} if header else {},
+                "body": None if header else json.dumps({"username": username, "password": pw}),
+                "requestContext": {"http": {"method": "POST"}},
+            },
+            raw,
+        )
+
+    def access(raw, session):
+        result = owner_gate.authorize(
+            {
+                "rawPath": "/api/access",
+                "requestContext": {"http": {"method": "GET"}},
+                "cookies": [session["cookies"][0].split(";")[0]],
+            },
+            raw,
+        )
+        return json.loads(result["body"])
+
+    assert password not in after and address not in after
+    assert parse_record(after).initial_version == (None if custom else "b" * 36)
+    locked = {"owner_locked": True, "owner_login": "email"}
+    assert access(after, login(before, "owner")) == locked
+    for wrong in ["owner", "other@example.test", "private+alias@example.test", None, [], {}, ""]:
+        assert (
+            login(after, wrong)
+            == login(after, address, "incorrect")
+            == {
+                "statusCode": 403,
+                "headers": {"content-type": "application/json", "cache-control": "no-store"},
+                "body": json.dumps({"detail": "Invalid credentials"}),
+            }
+        )
+    assert login(after, address, header=True)["statusCode"] == 403
+    current = login(after, "  PRIVATE@example.test  ")
+    assert access(after, current)["owner"]
+    replacement = "Another example password!"
+    reset = new_record(replacement, current=parse_record(after))
+    assert access(reset, current) == locked
+    assert parse_record(reset).initial_version is None
+    assert login(reset, address)["statusCode"] == 403
+    assert login(reset, "owner", replacement)["statusCode"] == 403
+    assert login(reset, address, replacement)["statusCode"] == 200
+    with pytest.raises(ValueError):
+        bind_email(after, "someone@example.test", "b" * 36)
+
+
+def test_malformed_email_record_cannot_fall_back_to_owner():
+    from app.owner_password import bind_email, parse_record
+
+    for bad in ("", "owner", "a@@example.test", "user @example.test", "*.test", "a" * 300):
+        with pytest.raises(ValueError):
+            bind_email("x" * 48, bad, "b" * 36)
+    data = json.loads(bind_email("x" * 48, "user@example.test", "b" * 36))
+    for bad in (None, "", [], "short", "a" * 65):
+        assert parse_record(json.dumps({**data, "email_digest": bad})) is None
+    assert parse_record(json.dumps({**data, "version": 1})) is None

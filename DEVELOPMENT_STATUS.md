@@ -138,3 +138,9 @@
 - SQLite、PostgreSQL 各 93 項，Vitest 25 項，Playwright 24 項通過。Ruff check、本輪格式、ESLint、型別、正式建置、三組 Compose 設定與資料庫升級通過。全庫 Ruff 格式仍指出原有登入草稿 aws_entry.py、owner_password.py，未改動相關草稿。
 - 已讀取 GitHub 公開 PR 及工作流程，在本機驗證版本與阻擋。OpenAI 付費呼叫、Jira 沙箱讀寫、GitHub App 認證與企業 UAT 待授權或實測。無推送或 AWS 更新。既有部署保護會阻止資料庫版本不一致的更新。
 - [操作流程、截圖、測試及服務授權](docs/28_Delivery_Review.md)
+
+## 2026-12-21 · 私人站單一信箱登入
+
+- [前版已部署至東京私用站](https://github.com/Katherine623/specflow-ai/actions/runs/50796866724)，資料庫已核對至 `8ea13df409ce`。本輪不變更資料庫、公開預覽或工作區角色。
+- 私人站可一次性將原帳號切換為指定信箱，保留網站密碼並撤銷舊登入。未登入時僅提供欄位類型。重設網站密碼會沿用指定信箱。
+- 本機 pytest 98 項、Vitest 25 項、私人登入與展示 Playwright 4 項、部署測試 8 項通過。Ruff、ESLint、型別及建置通過。另測試未指定信箱、錯誤密碼、舊帳號、信箱別名、舊 Cookie 和重設密碼。沒有寄送郵件。

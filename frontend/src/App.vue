@@ -40,7 +40,9 @@ watch(
 const modal = ref(""),
   token = ref(""),
   ownerEntry = computed(
-    () => route.query.owner === "1",
+    () =>
+      route.query.owner === "1" ||
+      (route.path === "/login" && s.ownerLocked),
   ),
   loginEntry = computed(
     () => route.path === "/login" && !ownerEntry.value,

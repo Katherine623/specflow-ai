@@ -15,7 +15,6 @@ from .owner_password import parse_record, verify
 
 NAME = "__Host-specflow-owner"
 LIFETIME = 3600
-USERNAME = "owner"
 
 
 def signature(key: str, value: str) -> str:
@@ -69,7 +68,7 @@ def authorize(event, key):
     record = parse_record(key)
     if not record:
         return response(403, "Forbidden")
-    key, password_hash = record
+    key = record.key
     path = event.get("rawPath", "")
     headers = event.get("headers") or {}
     supplied = headers.pop("x-specflow-owner", "")
@@ -92,9 +91,9 @@ def authorize(event, key):
                     username, supplied = data["username"], data["password"]
                 except (ValueError, TypeError, KeyError, RecursionError):
                     return response(403, "Invalid credentials")
-            elif password_hash is not None:
+            elif record.password_hash is not None:
                 return response(403, "Invalid credentials")
-            if username != USERNAME or not verify(record, supplied):
+            if not verify(record, username, supplied):
                 return response(403, "Invalid credentials")
             value = f"{int(time.time()) + LIFETIME}.{token_urlsafe(24)}"
             return response(200, "Unlocked", f"{value}.{signature(key, value)}")
@@ -103,7 +102,7 @@ def authorize(event, key):
         # 未登入時只傳回登入頁需要的狀態，不查詢資料庫或列出任何使用者。
         return response(
             200,
-            {"owner_locked": True}
+            {"owner_locked": True, **({"owner_login": "email"} if record.email_digest else {})}
             if not ttl
             else {"owner": True, "expires_in": ttl, "auto_demo": True, "signup": False},
         )
