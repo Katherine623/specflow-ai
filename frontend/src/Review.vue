@@ -48,6 +48,12 @@ const tabs = computed(
       ["timeline", t("活動時間軸", "Activity timeline"), Activity],
     ] as const,
 );
+const mainTabs = computed(() =>
+  tabs.value.filter(([key]) => ["overview", "analysis", "delivery"].includes(key)),
+);
+const extraTabs = computed(() =>
+  tabs.value.filter(([key]) => ["versions", "timeline"].includes(key)),
+);
 const tab = computed(
   () => tabs.value.find((x) => x[0] === route.query.tab)?.[0] || "analysis",
 );
@@ -236,7 +242,7 @@ function updateLabels(item: Data, e: Event) {
       :aria-label="t('需求詳情', 'Requirement details')"
     >
       <RouterLink
-        v-for="[k, title, icon] in tabs"
+        v-for="[k, title, icon] in mainTabs"
         :key="k"
         role="tab"
         :aria-selected="k === tab"
@@ -244,6 +250,20 @@ function updateLabels(item: Data, e: Event) {
         replace
         ><component :is="icon" />{{ title }}</RouterLink
       >
+      <details class="reviewMoreTabs">
+        <summary>{{ t("更多", "More") }}</summary>
+        <div>
+          <RouterLink
+            v-for="[k, title, icon] in extraTabs"
+            :key="k"
+            role="tab"
+            :aria-selected="k === tab"
+            :to="{ path, query: { tab: k } }"
+            replace
+            ><component :is="icon" />{{ title }}</RouterLink
+          >
+        </div>
+      </details>
     </div>
     <div class="jump row wrap reviewTools">
       <ChangeReview

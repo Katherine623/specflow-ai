@@ -879,6 +879,35 @@ progress::-webkit-progress-value {
   border-radius: 8px;
   background: var(--soft);
 }
+.enterprise .reviewMoreTabs {
+  position: relative;
+  color: var(--purple);
+  font-size: 13px;
+  font-weight: 550;
+}
+.enterprise .reviewMoreTabs summary {
+  cursor: pointer;
+  list-style: none;
+}
+.enterprise .reviewMoreTabs summary::-webkit-details-marker {
+  display: none;
+}
+.enterprise .reviewMoreTabs summary::after {
+  content: "＋";
+  margin-left: 5px;
+}
+.enterprise .reviewMoreTabs[open] summary::after {
+  content: "−";
+}
+.enterprise .reviewMoreTabs > div {
+  display: flex;
+  gap: 7px 19px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
 .enterprise .review .analysis > header {
   background: var(--paper);
 }
