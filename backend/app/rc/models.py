@@ -220,6 +220,7 @@ class LocalAccount(Tenant):
 
 class Task(Tenant):
     __tablename__ = "work_tasks"
+    project_id = fk("projects", True)
     assignee_id = fk("organization_memberships")
     creator_id = fk("organization_memberships")
     requirement_id = fk("requirements", True)
@@ -240,3 +241,47 @@ class TaskEvent(Tenant):
     changes = payload()
     revision = Column(Integer, nullable=False)
     __table_args__ = unique("task_id", "revision")
+
+
+class ProjectPlan(Tenant):
+    __tablename__ = "project_plans"
+    project_id = fk("projects")
+    owner_id = fk("organization_memberships", True)
+    start = Column(Date)
+    due = Column(Date)
+    status = field("planned")
+    milestones = Column(JSON, nullable=False, default=list)
+    revision = Column(Integer, nullable=False, default=1)
+    __table_args__ = unique("project_id")
+    __mapper_args__ = {"version_id_col": revision}  # noqa: RUF012
+
+
+class Dependency(Tenant):
+    __tablename__ = "work_dependencies"
+    task_id = fk("work_tasks")
+    required_id = fk("work_tasks")
+    __table_args__ = unique("task_id", "required_id")
+
+
+class ChangeChoice(Tenant):
+    __tablename__ = "change_choices"
+    version_id = fk("requirement_versions")
+    baseline_id = fk("requirement_versions")
+    actor_id = fk("users")
+    option = field()
+    reason = field()
+    proposal = field()
+    evidence = payload()
+
+
+class AcceptanceMark(Tenant):
+    __tablename__ = "acceptance_marks"
+    version_id = fk("requirement_versions")
+    actor_id = fk("users")
+    code = field()
+    state = field()
+    comment = field()
+    evidence = field()
+    reason = field()
+    ordinal = Column(Integer, nullable=False)
+    __table_args__ = unique("version_id", "code", "ordinal")

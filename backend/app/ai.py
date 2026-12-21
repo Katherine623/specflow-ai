@@ -12,8 +12,8 @@ PROMPT = "v1"
 EXAMPLES = [
     (
         "部門報表下載權限",
-        "Northstar",
-        "Analytics",
+        "澄光零售",
+        "Regional Reporting Platform",
         "Email",
         "我們希望各部門主管可以下載自己部門的報表，最好下個月初就可以使用。",
         "報表範圍、匯出格式與跨部門權限為何？",
@@ -25,8 +25,8 @@ EXAMPLES = [
     ),
     (
         "訂單退款規則",
-        "Everlane",
-        "Commerce",
+        "沐禾選品",
+        "Customer Portal Upgrade",
         "Customer Feedback",
         "客戶希望可以在訂單完成後申請退款，但是不同商品可能有不同規則。",
         "哪些商品可退、期限及審核人為何？",
@@ -38,8 +38,8 @@ EXAMPLES = [
     ),
     (
         "企業單一登入與離職停權",
-        "Orbit Labs",
-        "Identity",
+        "曜嶺製造",
+        "Enterprise SSO Integration",
         "Meeting",
         "我們希望員工可以透過公司帳號登入，離職後應該自動取消權限。",
         "身分來源、離職事件與停權時效為何？",
@@ -51,8 +51,8 @@ EXAMPLES = [
     ),
     (
         "繁中與日文在地化",
-        "Aster",
-        "Global Web",
+        "青岳旅業",
+        "Multilingual System Rollout",
         "Internal Request",
         "原先只要求英文版，現在客戶希望增加繁體中文和日文，但原始交期不變。",
         "新增語言涵蓋哪些畫面？交期與範圍衝突時如何處理？",
@@ -64,8 +64,8 @@ EXAMPLES = [
     ),
     (
         "CRM 客戶資料同步",
-        "Vertex",
-        "CRM",
+        "瀚川物流",
+        "Salesforce CRM Integration",
         "Support Ticket",
         "CRM 更新客戶資料後，希望其他內部系統也能同步更新，但目前尚未決定同步頻率。",
         "目標系統、欄位、同步頻率與失敗處理為何？",
@@ -240,6 +240,15 @@ class MockProvider:
                 "與客戶逐項確認驗收範圍",
             )
         )
+        if not hit and "主管" in original and "報表" in original:
+            role = "部門主管"
+            ask = "代理主管能否下載報表？代理期限及跨部門存取規則為何？"
+            risk = "代理權限逾期或跨部門存取可能造成資料外洩"
+            mitigation = "核對部門範圍、到期時間和拒絕存取的驗收情境"
+        contradiction = bool(
+            re.search("允許|可以|可下載|allow", original, re.IGNORECASE)
+            and re.search("禁止|不可|不得|forbid|deny", original, re.IGNORECASE)
+        )
         answers = {k: v.strip() for k, v in inputs.get("answers", {}).items() if v.strip()}
         ref = original[:160]
 
@@ -253,6 +262,11 @@ class MockProvider:
                 **extra,
             )
 
+        delegated = (
+            "代理主管也能下載" in original and "七天" in original and "自己部門的報表" in original
+        )
+        if delegated and not hit:
+            inputs = dict(inputs, resolved_ids=[*inputs.get("resolved_ids", []), "Q-1"])
         questions = []
         missing = []
         for i, (level, q) in enumerate(
@@ -260,6 +274,16 @@ class MockProvider:
                 ("Blocking", ask),
                 ("Important", "例外情境由誰處理？"),
                 ("Optional", "有偏好的操作介面嗎？"),
+                *(
+                    [("Important", "哪些交付條件及完成日期已確認？")]
+                    if not hit and not inputs.get("delivery")
+                    else []
+                ),
+                *(
+                    [("Blocking", "原文同時包含允許與禁止條件，請確認角色、適用範圍與例外的優先順序。")]
+                    if contradiction and not hit
+                    else []
+                ),
             ],
             1,
         ):
@@ -303,6 +327,24 @@ class MockProvider:
                         text = scenario["answer"]
                     else:
                         text = f"Given 已收到客戶補充條件 When 執行「{goal}」 Then 驗證「{label}」"
+                if "自己部門的報表" in original and not hit:
+                    text = (
+                        {
+                            "normal": "Given 主管登入 When 選擇本人部門 Then 可下載該部門報表",
+                            "exception": "Given 部門資料無法查詢 When 申請下載 Then 拒絕存取並提示重試",
+                            "permission": "Given 主管登入 When 請求其他部門報表 Then 不提供檔案",
+                            "boundary": "Given 代理權限已滿七天 When 再次下載 Then 拒絕存取"
+                            if delegated
+                            else "Given 使用者已調離部門 When 請求原部門報表 Then 拒絕存取",
+                            "validation": "Given 沒有部門資料 When 送出下載要求 Then 提示補齊部門資料",
+                        }[cat]
+                        if not i
+                        else (
+                            "Given 代理主管仍在七天有效期內 When 下載代理部門報表 Then 允許下載"
+                            if delegated and "代理主管" in label
+                            else text
+                        )
+                    )
                 criteria.append(
                     item(
                         f"AC-{len(criteria) + 1:03}",

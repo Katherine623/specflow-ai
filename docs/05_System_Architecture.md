@@ -111,3 +111,25 @@ flowchart LR
 ## 無伺服器試點
 
 [架構圖、權限與資料流](27_AWS_Serverless.md)記錄四個 Lambda 入口、私有 Aurora PostgreSQL、SQS 及 EventBridge Scheduler。入口使用原有登入和組織權限，CloudFront 另外檢查來源 IPv4。
+
+
+## TPM 工作區與私用示範
+
+```mermaid
+flowchart TD
+    T[TPM] --> C[CloudFront 單一 IPv4]
+    C --> S[私有 S3 與 Vue]
+    C --> G[HTTP API Gateway]
+    G --> F[FastAPI Lambda 驗證來源與會員]
+    F --> B[工作摘要與週報]
+    F --> D[計畫、變更、驗收]
+    F --> Q[SQS 僅傳工作識別碼]
+    Q --> A[分析 Lambda]
+    A --> P[(私有 Aurora PostgreSQL)]
+    B --> P
+    D --> P
+    M[遷移 Lambda 與 Alembic] --> P
+    L[本機 Vue 與 FastAPI] --> X[(本機 PostgreSQL)]
+```
+
+彙整採用批次查詢，先依組織限制資料，再將驗收條件按需求去重。任務相依修改與狀態切換對組織列加鎖。變更及驗收寫入檢查需求與版本，衝突回 409。既有 Jira 同步與 GitHub 只讀整合保留，示範站排程關閉。完整雲端限制見 [AWS 操作](27_AWS_Serverless.md)。

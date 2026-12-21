@@ -1,15 +1,23 @@
 # SpecFlow AI
-AI-Powered Technical Project Management Platform · 本機候選版 1.0.0-rc.1
+AI-Powered Technical Project Management Assistant · TPM 工作區
+
+工作總覽看逾期、阻礙與下一步。需求管理分析客戶原文及變更，專案追蹤整合里程碑、工作、工單與驗收。上方可隨時開啟 AI 助手，右上角帳號選單提供使用指南、設定及進階功能。預設為繁體中文，可切換英文。
+
+[新版操作與測試紀錄](docs/Workday_UX.md) · [改版前後畫面](docs/screenshots/workday/index.html) · [三分鐘中英文展示](docs/Three_Minute_Demo.md) · [產品設計](docs/TPM_Product_Design.md) · [取捨紀錄](docs/Product_Decision_Log.md) · [實測證據](docs/Portfolio_Evidence.md) · [AWS 私用示範站維護](docs/27_AWS_Serverless.md)
+
+本機先看 [5 個企業專案的獨立範例工作區](http://127.0.0.1:5188/)。尚未啟動時依[本機預覽步驟](docs/Workday_UX.md#本機預覽)執行。工作總覽點「已逾期」，再點待辦可查看負責人與阻礙。需求分析先看四個重點，從「查看完整規格」進入版本與變更影響。
+
+一般開發環境使用 `docker compose up --build`，開啟 [工作總覽](http://localhost:5173/)。私用 AWS 站仍為先前部署的版本，使用單一 IP 與擁有者帳號驗證。詳見[登入與現場展示](docs/27_AWS_Serverless.md#登入與現場展示)。
 
 ## 新版從這裡開始
 
 開啟 [登入頁](http://localhost:5173/login)，選「建立工作區」就能從空白組織開始，建立自己的需求、邀請成員、分派任務和追蹤受阻原因。已登入示範帳號時，請先從右上角登出。參閱[工作區教學](docs/25_Team_Workspace.md)、[AWS 單機部署](docs/26_AWS_Pilot.md)及 [AWS 無伺服器部署](docs/27_AWS_Serverless.md)。
 
-若想演練範例，登入頁選「試用獨立示範環境」，再到 [示範中心](http://localhost:5173/demo) 載入「代理主管的七天權限」。從需求釐清、版本差異到 PR、CI、缺陷、人工驗收和報表都可以在本機操作。已有進度可另開副本。正式服務、企業驗收與付費模型仍待授權及驗證。
+若想演練既有案例，登入頁選「使用獨立範例工作區」，從右上角頭像 → [管理範例資料](http://localhost:5173/demo) 開啟「代理主管的七天權限」或報表權限案例。從需求釐清、版本差異到 PR、CI、缺陷、人工驗收和報表都可以在本機操作。已有進度可另開副本。正式服務、企業驗收與付費模型仍待授權及驗證。
 
 [完整操作指南](docs/V1_COMPLETE_GUIDE.md) · [本機測試](docs/V1_TEST_REPORT.md) · [整合狀態](docs/V1_INTEGRATION_STATUS.md) · [作品集證據](docs/V1_PORTFOLIO_EVIDENCE.md) · [修改清單](docs/V1_CHANGES.md) · [逐項檢核](docs/24_Implementation_Checklist.md)
 
-![任務看板，畫面使用隔離測試資料](docs/screenshots/work-board.png)
+![工作總覽，畫面使用虛構的專案與客戶](docs/screenshots/workday/after-home-1440.png)
 
 從客戶原文到有驗收條件、可回查版本的 Jira 議題。預設各項服務使用本機 Mock，所有示範企業、使用者、客戶、KPI 及議題都屬模擬資料。程式不會自動送出 Jira。
 ## 快速啟動

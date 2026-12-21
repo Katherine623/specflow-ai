@@ -80,6 +80,15 @@ def admin(m: Actor):
 Admin = Annotated[Member, Depends(admin)]
 
 
+SAMPLE_ORGS = {"a": "Northline Systems", "b": "Ternion Digital"}
+
+
+def sample_name(org):
+    if org.slug in SAMPLE_ORGS and org.name == "Demo Company " + org.slug.upper():
+        return SAMPLE_ORGS[org.slug]
+    return org.name
+
+
 def profile(s, m):
     o = s.get(Org, m.organization_id)
     u = s.get(User, m.user_id)
@@ -87,9 +96,9 @@ def profile(s, m):
         "id": m.id,
         "role": m.role,
         "name": u.name,
-        "org": o.name,
+        "org": sample_name(o) if m.demo else o.name,
         "slug": o.slug,
-        "demo": DEMO and o.slug in ("a", "b"),
+        "demo": DEMO and m.demo and o.slug in ("a", "b", "workday"),
         "jira_enabled": o.jira_enabled,
     }
 
@@ -203,7 +212,7 @@ def bootstrap(s):
         for slug in ["a", "b"]:
             if s.scalar(select(Org).where(Org.slug == slug)):
                 continue
-            org = Org(name="Demo Company " + slug.upper(), slug=slug)
+            org = Org(name=SAMPLE_ORGS[slug], slug=slug)
             s.add(org)
             s.flush()
             for name, role_name in zip(

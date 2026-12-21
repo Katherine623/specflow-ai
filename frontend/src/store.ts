@@ -14,7 +14,7 @@ export const blank = (): Input => ({
   title: "",
   customer: "",
   project: "",
-  source: "Email",
+  source: "Internal Request",
   original: "",
   delivery: null,
 });
@@ -57,6 +57,10 @@ export const zh: Record<string, string> = {
       ][i],
     ]),
   ),
+  "Must Have": "必要",
+  "Should Have": "重要",
+  "Could Have": "選配",
+  "Won't Have This Release": "本次不納入",
   Unassigned: "未指定",
   explicit: "原文陳述",
   inferred: "推論",
@@ -85,6 +89,11 @@ export const zh: Record<string, string> = {
   "Wait for Jira retry window": "請等候 Jira 限流時間結束再同步。",
   "Live reads disabled or unconfigured": "尚未啟用 Live 讀取，請檢查後端設定。",
   "Jira disabled": "組織已停用 Jira。",
+  "Circular dependency": "工作不可互相依賴，請調整前置工作。",
+  "Unfinished prerequisites": "請先完成前置工作。",
+  "Project already exists": "已有同名專案。",
+  "Reopen dependent work first": "請先重開後續工作。",
+  "Check dates": "請核對日期區間。",
   "Invalid sign-in": "電子郵件或密碼不正確。",
   "Invalid invitation": "邀請碼或信箱不正確，或已啟用。",
   "Account unavailable": "此電子郵件無法使用，請改用登入或詢問管理員。",
@@ -112,11 +121,17 @@ export const useStore = defineStore("app", () => {
     error = ref(""),
     notice = ref(""),
     ready = ref(false);
+  const ownerLocked = ref(false);
   const me = ref<Data | null>(null),
     access = ref<Data>({}),
     accounts = ref<Data[]>([]);
   const canEdit = computed(() => ["Admin", "PM"].includes(me.value?.role));
   const t = (cn: string, eng: string) => (en.value ? eng : cn);
+  // 舊範例使用過固定前綴。顯示時整理名稱，表單、原文、資料鍵和網址仍保留原值。
+  function displayName(value: string) {
+    if (!me.value?.demo || !value) return value;
+    return value.replace(/^Demo\s*·\s*/i, "");
+  }
   const tr = (key: string) => (en.value ? key : zh[key] || key);
   let timer: number;
   const success = (message: string) => {
@@ -128,19 +143,36 @@ export const useStore = defineStore("app", () => {
     busy.value++;
     error.value = "";
     try {
-      const response = await fetch("/api" + path, {
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          ...(sessionStorage.token
-            ? { Authorization: "Bearer " + sessionStorage.token }
-            : {}),
-        },
-        body: data ? JSON.stringify(data) : undefined,
-      });
+      const send = () =>
+        fetch("/api" + path, {
+          method,
+          headers: {
+            "Content-Type": "application/json",
+            ...(sessionStorage.token
+              ? { Authorization: "Bearer " + sessionStorage.token }
+              : {}),
+          },
+          body: data ? JSON.stringify(data) : undefined,
+        });
+      let response = await send();
+      if (method === "GET" && [502, 503, 504].includes(response.status)) {
+        await new Promise((resolve) => window.setTimeout(resolve, 900));
+        response = await send();
+      }
+      if (
+        !response.headers.get("content-type")?.includes("application/json") &&
+        !response.ok
+      )
+        throw new Error(
+          t(
+            "服務暫時無法使用，請重新整理。",
+            "Service unavailable. Please refresh.",
+          ),
+        );
       const value = await response.json();
       if (!response.ok) {
         if (response.status === 401) {
+          if (value.detail === "Owner login required") ownerLocked.value = true;
           sessionStorage.removeItem("token");
           me.value = null;
         }
@@ -148,7 +180,11 @@ export const useStore = defineStore("app", () => {
       }
       return value;
     } catch (e) {
-      error.value = e instanceof Error ? e.message : String(e);
+      error.value = ownerLocked.value
+        ? ""
+        : e instanceof Error
+          ? e.message
+          : String(e);
       throw e;
     } finally {
       busy.value--;
@@ -162,6 +198,12 @@ export const useStore = defineStore("app", () => {
   async function init() {
     try {
       access.value = await api("/access");
+      if (access.value.owner_locked) {
+        ownerLocked.value = true;
+        sessionStorage.removeItem("token");
+        return;
+      }
+      if (access.value.owner && location.pathname === "/presentation") return;
       accounts.value = await api("/accounts");
       if (sessionStorage.token) await login();
       else if (
@@ -171,7 +213,9 @@ export const useStore = defineStore("app", () => {
         location.pathname !== "/login"
       )
         await login(
-          accounts.value.find((x) => x.role === "PM" && x.slug === "a")?.id ||
+          accounts.value.find((x) => x.role === "PM" && x.slug === "workday")
+            ?.id ||
+            accounts.value.find((x) => x.role === "PM" && x.slug === "a")?.id ||
             accounts.value[0].id,
         );
     } catch {
@@ -184,6 +228,7 @@ export const useStore = defineStore("app", () => {
     en,
     t,
     tr,
+    displayName,
     api,
     busy,
     error,
@@ -191,6 +236,7 @@ export const useStore = defineStore("app", () => {
     success,
     me,
     accounts,
+    ownerLocked,
     access,
     canEdit,
     ready,

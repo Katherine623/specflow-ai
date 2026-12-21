@@ -95,6 +95,7 @@ class Ask(Body):
     question: str = Field(min_length=1, max_length=700)
     tool: str | None = None
     rid: UUID | None = None
+    project: str | None = Field(default=None, max_length=200)
     en: bool = False
 
 
@@ -122,6 +123,8 @@ def dispatch(s, m, body):
         return eng if en else zh
 
     rows = matrix(s, m, rid)
+    if body.project:
+        rows = [x for x in rows if x["project"] == body.project]
     mapping = {x["rid"]: x for x in rows}
     requests = list(mapping.values())
     missing = t("未列出的證據尚待核對。", "Unlisted evidence has not been verified.")
@@ -182,11 +185,36 @@ def dispatch(s, m, body):
         if re.search("相依|依賴|depend", q, re.IGNORECASE):
             out = [x for x in out if x["category"] == "Dependency" or x["title"] == "dependency_delay"]
         for x in out:
+            if x["requirement_id"] not in mapping:
+                continue
             doc = evidence(mapping[x["requirement_id"]])
             doc["detail"] = f"{x['title']} · {x['score']}/25 · " + x["mitigation"]
             docs.append(doc)
-        if out:
-            action = out[0]["mitigation"]
+        if docs:
+            action = next(x["mitigation"] for x in out if x["requirement_id"] in mapping)
+        from .briefing import ACTIONS, summarize
+
+        for item in summarize(s, m)["items"]:
+            if rid and item["id"] != str(rid) or body.project and item["project"] != body.project:
+                continue
+            if tool == "get_overdue_tasks" and not item["late"]:
+                continue
+            if re.search("相依|依賴|depend", q, re.IGNORECASE) and "dependency" not in item["alerts"]:
+                continue
+            if not (item["late"] or item["blocked"] or item["confirm"] or item["accept"]):
+                continue
+            if not docs:
+                action = ACTIONS[item["action"]][int(en)]
+            docs.append(
+                {
+                    "label": item["title"],
+                    "url": item["url"],
+                    "detail": " · ".join(
+                        [item["owner"], str(item["due"] or "—"), ACTIONS[item["action"]][int(en)]]
+                    ),
+                    "at": now(),
+                }
+            )
     else:
         if tool == "get_jira_progress":
             requests = [x for x in requests if x["jira"]]

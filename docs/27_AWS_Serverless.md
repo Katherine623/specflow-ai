@@ -2,7 +2,35 @@
 
 [部署範本](../infra/serverless.yaml) · [本機打包](../infra/package-serverless.ps1) · [隔離測試](../infra/test_serverless.py)
 
-適合少量使用、需要保留 PostgreSQL 的團隊。預設網站及定時同步關閉。試點使用獨立的空白資料庫，保留應用程式現有帳號、邀請和角色設計，不會搬移本機帳號、需求、資料庫或金鑰。未建立 AWS 資源。
+適合少量使用、需要保留 PostgreSQL 的團隊。預設網站及定時同步關閉。試點使用獨立的空白資料庫，保留應用程式現有帳號、邀請和角色設計，不會搬移本機帳號、需求、資料庫或金鑰。依使用者本次明確授權，東京區已部署私用示範站。以下區分本次配置與通用正式設定。
+
+## 已部署的示範站
+
+- CloudFormation 堆疊為 `specflow-showcase`，區域 `ap-northeast-1`。參數為 `DemoWorkspace=true`、`ExpressDatabase=true`、`EnableSite=true`、`EnableSchedule=false`。在堆疊輸出查閱 SiteUrl。不要重建分發或更換資料庫。再次部署時沿用這些參數和相同堆疊，先檢查變更集沒有資源替換。
+- 入口限制單一對外 IPv4，另有專屬帳號 `owner`。同一網路的其他人也需密碼才能進入。沒有公開試用或自行開通帳號的入口。見下方登入方式。出現 403 時先確認 VPN、行動網路或電信商是否改變對外位址。請勿移除 CloudFront 的檢查。
+- 在信任的新網路上，於專案根目錄執行 `./infra/update-demo-ip.ps1 -CheckOnly` 核對。確定要取代舊位址才執行 `./infra/update-demo-ip.ps1`。工具檢查帳號、區域、堆疊及模式，保留其他參數。此輪只測過核對及相同 IP 路徑。不可把 IP、登入金鑰、AWS 認證或含憑證的日誌加入版本庫。
+- 實際使用 Aurora PostgreSQL 17.9 Express，容量 0 至 2 ACU、閒置 300 秒自動暫停、備份一天。引擎版本由 Express 選擇，範本的 EngineVersion 用於一般路徑。VPC 內的遷移函數透過 IAM 取得限時登入，應用程式角色只讀取執行時所需機密。查詢已確認儲存加密型態為 sse-rds。[AWS 儲存狀態欄位](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DBCluster.html)
+- 本次建立時，執行個體顯示未公開，叢集仍經由 IAM 閘道。確認執行個體所在區域有私有子網後，以 [ModifyDBCluster](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_ModifyDBCluster.html) 設定 EnableVPCNetworking 為真、EnableInternetAccessGateway 為假、指定 StorageNets 與 StorageSG。重新建立時依[官方 Express 說明](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/CHAP_GettingStartedAurora.AuroraPostgreSQL.ExpressConfig.html)再次檢查。只有叢集為 available、VPCNetworkingEnabled 為真、InternetAccessGatewayEnabled 為假、實際子網群組及安全群組符合範本後才執行遷移。
+- 網站入口曾維持關閉直到遷移完成。已驗證單一地址規則，拒絕其他位址、直接 API 和匿名 S3 讀取。首次開啟可能需等待資料庫恢復。正式展示前先從允許的網路打開首頁。
+- 帳戶為 AWS 免費方案。於帳單控制台核對剩餘額度及截止日，任一先到都會影響存取。[AWS 帳戶方案說明](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html)。若需長期保留，由帳號擁有者自行評估升級、預算警示與額外備份。此輪未改帳戶方案。
+
+## 登入與現場展示
+
+Windows 私人展示與 IP 更新工具共同讀取 Git 忽略的 `.local/owner-site.json`。原電腦已保存此設定。換電腦或重新複製專案後，請先在專案根目錄建立該檔，將以下示意值換成原堆疊輸出的 SiteUrl 與指定 AWS 帳號末四碼。不要填入密碼或存取金鑰。若缺少設定、帳號或站台不符，工具會停止。
+
+```json
+{"SiteUrl":"https://<原分發網域>","AccountSuffix":"<帳號末四碼>"}
+```
+
+
+1. 在自己的 Windows 電腦上確認 AWS CLI 的 default 設定檔已登入。雙擊專案根目錄的「開啟私人展示.cmd」。工具核對 AWS 帳號、區域、網站及 IP，從 Secrets Manager 取得密碼，並打開原本的 CloudFront 網址。請在受信任的電腦上使用，別把密碼或剪貼簿內容投影給他人。
+2. 保持命令視窗開啟。網站已填好 `owner`，在 60 秒內將游標移到密碼欄按 Ctrl+V，再按「登入」。工具會在 60 秒後清空尚未被取代的密碼。若提前關閉視窗，請自行清空剪貼簿。此時限只適用於剪貼簿，密碼本身不會在一分鐘後更換。
+3. 一般面試選「開始展示」。系統會清除瀏覽器的擁有者登入，已開啟的其他工作區分頁會收到鎖定通知。三個合成案例只保留在本頁記憶體中。此時再分享單一分頁。示範逾期項目、七天代理變更、Jira 完成待驗收與雙語週報。按「結束展示」或重新整理便回到登入頁。
+4. 若需新增、編輯或演示全流程，選「進入工作區」。完整工作區會顯示原有資料，預設使用示範 PM 身分，右上角可切換既有角色。請先確認畫面內容再分享。從頭像選單可「返回展示選單」或「登出」。只關閉分頁依然可能保留一小時內的登入狀態，請主動登出。
+
+網站可在本機關機後繼續運作。也可在 AWS 東京區的 CloudFormation 查看 `specflow-showcase` 輸出，使用 SiteUrl 開啟網站，依 AdminSecretArn 於 Secrets Manager 讀取密碼。能讀取該機密或操作已登入電腦的人也可能取得存取權，應限制 AWS IAM 權限並保護裝置。本次沒有加入 MFA。更換機密後要讓處理 API 的 Lambda 更新執行環境以清除快取，並重新驗證舊密碼和工作階段失效。網站展示模式不會把密碼傳給任何觀眾。
+
+只檢查 Windows 取密碼工具而不改動剪貼簿或啟動瀏覽器，可執行 `powershell.exe -NoProfile -STA -File infra/open-owner.ps1 -CheckOnly`。範例內容由 `backend/.venv/Scripts/python.exe -I infra/portfolio_snapshot.py` 以全新記憶體資料庫及 Mock 產生，寫入 `backend/app/presentation.json`。舊版若要更新案例日期，需重新產生、測試、打包及部署 Lambda。新版的日期行為見[介面改版更新程序](#本機介面改版的更新程序)。
 
 ## 請求如何處理
 
@@ -11,7 +39,9 @@ flowchart LR
   User[指定 IPv4 使用者] --> CF[CloudFront 驗證來源 IP]
   CF -->|靜態資產| S3[私有 S3]
   CF -->|同源 API| Gateway[HTTP API Gateway]
-  Gateway --> API[FastAPI Lambda]
+  Gateway --> Guard[Lambda 檢查來源及擁有者登入]
+  Guard -->|開始展示並清除登入| Sample[唯讀範例]
+  Guard -->|工作區| API[FastAPI 身分與角色驗證]
   API -->|工作 UUID| SQS[SQS]
   SQS --> AI[分析 Lambda]
   SQS -->|多次失敗| DLQ[失敗佇列]
@@ -80,3 +110,14 @@ if ($LASTEXITCODE) { throw '入口上傳失敗' }
 ## 成本
 
 Aurora 設定 0 至 2 ACU，無連線五分鐘後可休眠。首次喚醒通常約 15 秒，長時間閒置可能更久。[AWS 休眠條件](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2-auto-pause.html)說明維護和其他例外。儲存、I/O、快照、Secrets Manager、日誌及流量仍可能收費。記得把排程喚醒時間算入預算，實際費用以 [Aurora 計價](https://aws.amazon.com/rds/aurora/pricing/)及目標帳號帳單為準。
+
+## 本機介面改版的更新程序
+
+2026 年 12 月 21 日的改版只在本機完成。上方「登入與現場展示」仍描述先前已部署的站台。以下步驟僅在擁有者另行同意更新與相關費用後執行。請勿把建立新站台的參數直接套到既有站台。
+
+1. 在原專案備存上一版 ZIP、前端靜態檔和範本。核對既有資料庫備份與可用還原點。用 `./infra/package-serverless.ps1` 產生 `.local/serverless/lambda.zip` 及 `frontend/dist`，執行 `backend/.venv/Scripts/python.exe infra/test_serverless.py`。記錄套件雜湊。本輪沒有新增遷移，部署前仍要比對線上 Alembic 版本與工作區現有版本。
+2. 檢查帳戶、東京區 `ap-northeast-1` 及既有堆疊 `specflow-showcase`。從堆疊查回目前的 `ViewerIPv4`、`EngineVersion` 和其他參數。沿用原本的單一 IP、`ExpressDatabase=true`、`DemoWorkspace=true`、`EnableSite=true`、`EnableSchedule=false`。若有差異先查明原因。保留原資料庫、CloudFront、擁有者密鑰及網路限制。不可將金鑰、本機資料庫或截圖資料夾上傳。
+3. 用現有 SAM 範本和原堆疊參數產生待審的 CloudFormation 變更集。先檢查是否有刪除、替換、權限擴大或額外資源。確認符合預期才執行。先更新後端，待站台登入、`/api/me` 與 `/api/briefing` 成功，再切換前端。不要在雲端執行 `backend/preview.py` 或本機範例初始化。
+4. 依上文的 S3 指令從既有堆疊輸出取得 `AssetsBucket`，先同步 `frontend/dist` 中除 `index.html` 外的檔案，最後單獨上傳 `index.html`。保留舊資產。使用原有 `DistributionId` 清除入口與標誌的快取，檢查 `/`、`/index.html`、`/logo.svg` 與舊書籤。若曾對其他路徑個別快取 HTML，也需重新整理相應路徑。
+5. 由允許的 IP 測試匿名鎖定、擁有者登入、總覽、週報、舊網址、跨分頁登出及權限限制。新版本登入後先到工作總覽。要現場分享時，先停止畫面分享，從頭像 →「私人展示選單」→「開始展示」進入僅含三筆合成案例的分頁，確認內容後再分享該頁。展示快照按當天日期平移，五個本機可編輯專案不會跟著上傳。若要更改快照的內容才需重新產生 JSON。
+6. 若驗證失敗，先復原舊前端入口和靜態檔，再將舊 ZIP 與範本部署回同一堆疊，重新整理快取並再測登入和存取限制。沒有資料庫異動時無須還原使用者資料。

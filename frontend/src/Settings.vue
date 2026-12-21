@@ -6,7 +6,10 @@ const s = useStore(),
   { t } = s,
   roles = ["Admin", "PM", "Engineer", "Viewer"];
 const members = ref<Data[]>([]),
-  org = ref({ ...s.me }),
+  org = ref({
+    name: String(s.me?.org || ""),
+    jira_enabled: Boolean(s.me?.jira_enabled),
+  }),
   newMember = ref({ name: "", email: "", role: "Viewer" }),
   secret = ref("");
 async function load() {
@@ -40,6 +43,15 @@ async function add() {
 }
 async function test() {
   const x = await s.api("/jira/test");
+  if (x.jira === "Mock") {
+    s.success(
+      t(
+        "模擬檢查完成，未連接 Jira。",
+        "Mock check completed. Jira is not connected.",
+      ),
+    );
+    return;
+  }
   s.success(
     x.jira +
       " · " +
@@ -54,6 +66,14 @@ async function test() {
     <div class="pageHead">
       <h1>{{ t("設定", "Settings") }}</h1>
       <p>{{ s.me.org }} · {{ s.me.name }} · {{ s.me.role }}</p>
+      <p v-if="s.me.demo" class="sampleInfo">
+        {{
+          t(
+            "範例工作區使用虛構資料，未連接外部服務。",
+            "Sample data only. No external services are connected.",
+          )
+        }}
+      </p>
     </div>
     <section class="panel pad">
       <h2>{{ t("服務連線", "Integrations") }}</h2>
@@ -67,7 +87,9 @@ async function test() {
         {{
           !s.me.demo && s.me.jira === "Mock"
             ? t("未連接", "Disconnected")
-            : s.me.jira + " / " + s.me.project_key
+            : s.me.jira === "Mock"
+              ? t("模擬，未連接", "Simulated, disconnected")
+              : s.me.jira + " / " + s.me.project_key
         }}
       </p>
       <p class="muted">

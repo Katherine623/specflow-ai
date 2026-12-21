@@ -100,11 +100,11 @@ defineExpose({ customize });
                 class="requestName"
                 :to="dir(row)"
                 @click.stop
-                :title="row.title"
-                >{{ row.title }}</RouterLink
+                :title="s.displayName(row.title)"
+                >{{ s.displayName(row.title) }}</RouterLink
               >
               <small
-                >{{ numberId(row.number) }} · {{ row.customer }}
+                >{{ numberId(row.number) }} · {{ s.displayName(row.customer) }}
                 <template v-if="!visible.includes('status')">
                   · {{ s.tr(row.status) }}</template
                 ></small

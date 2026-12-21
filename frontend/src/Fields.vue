@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Paperclip } from "lucide-vue-next";
 import { useStore, type Input } from "./store";
+defineProps<{ compact?: boolean; projects?: string[] }>();
 const s = useStore(),
   { t } = s,
   form = defineModel<Input>({ required: true });
@@ -19,43 +19,17 @@ const s = useStore(),
       >{{ t("專案名稱", "Project name") }} *<input
         v-model="form.project"
         name="project"
+        list="work-projects"
         required
         maxlength="200"
         :placeholder="t('輸入專案名稱', 'Enter project name')"
     /></label>
-    <label class="wide"
-      >{{ t("需求標題", "Request title") }} *<input
-        v-model="form.title"
-        name="title"
-        required
-        maxlength="200"
-        :placeholder="t('用一句話描述需求', 'A short, descriptive title')"
-    /></label>
-    <label
-      >{{ t("需求來源", "Request source")
-      }}<select v-model="form.source">
-        <option
-          v-for="x in [
-            'Email',
-            'Meeting',
-            'Customer Feedback',
-            'Internal Request',
-            'Support Ticket',
-          ]"
-          :key="x"
-          :value="x"
-        >
-          {{ s.tr(x) }}
-        </option>
-      </select></label
-    >
-    <label
-      >{{ t("期望交付日", "Requested delivery date")
-      }}<input v-model="form.delivery" type="date"
-    /></label>
+    <datalist id="work-projects">
+      <option v-for="name of projects" :key="name" :value="name" />
+    </datalist>
     <label class="wide"
       ><div class="row between">
-        {{ t("原始需求", "Original request") }} *<small
+        {{ t("需求內容", "Request details") }} *<small
           >{{ form.original.length }} / 30,000</small
         >
       </div>
@@ -64,17 +38,55 @@ const s = useStore(),
         name="original"
         required
         maxlength="30000"
-        rows="9"
+        rows="7"
         :placeholder="
-          t(
-            '貼上客戶 Email、會議紀錄或問題描述…',
-            'Paste an email, meeting notes or customer feedback…',
-          )
+          form.source === 'Email'
+            ? t(
+                '貼上客戶的郵件內容與主旨…',
+                'Paste the email subject and message…',
+              )
+            : t(
+                '描述客戶的需求、遇到的問題與預期結果…',
+                'Paste an email, meeting notes specifications or customer feedback…',
+              )
         "
       />
     </label>
-    <div class="wide muted row">
-      <Paperclip />{{ t("附件 · 後續版本開放", "Attachments · Planned") }}
-    </div>
+    <label
+      >{{ t("預計交付日期（選填）", "Target delivery (optional)")
+      }}<input name="delivery" v-model="form.delivery" type="date"
+    /></label>
+    <details class="wide extraFields" :open="!compact">
+      <summary>
+        {{ t("其他資訊", "More details")
+        }}<span v-if="form.title"> · {{ form.title }}</span>
+      </summary>
+      <label class="wide"
+        >{{ t("需求標題", "Request title") }} *<input
+          v-model="form.title"
+          name="title"
+          :required="!compact"
+          maxlength="200"
+          :placeholder="t('用一句話描述需求', 'A short, descriptive title')"
+      /></label>
+      <label
+        >{{ t("需求來源", "Request source")
+        }}<select v-model="form.source">
+          <option
+            v-for="x in [
+              'Email',
+              'Meeting',
+              'Customer Feedback',
+              'Internal Request',
+              'Support Ticket',
+            ]"
+            :key="x"
+            :value="x"
+          >
+            {{ s.tr(x) }}
+          </option>
+        </select></label
+      >
+    </details>
   </div>
 </template>

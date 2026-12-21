@@ -158,9 +158,6 @@ onMounted(() => {
   <div class="rc">
     <div class="pageHead row between wrap">
       <div>
-        <p class="rcEyebrow">
-          {{ workspace.demo ? "DEMO · " : "" }}SPECFLOW / {{ titles[2] }}
-        </p>
         <h1>{{ t(titles[1], titles[2]) }}</h1>
       </div>
       <div class="row wrap noPrint" v-if="permitted">
@@ -177,7 +174,9 @@ onMounted(() => {
             {{ t("所有需求", "All requests") }}
           </option>
           <option v-for="x in items" :key="x.id" :value="x.id">
-            {{ numberId(x.number) }} · {{ x.title }} · v{{ x.version }}
+            {{ numberId(x.number) }} · {{ s.displayName(x.title) }} · v{{
+              x.version
+            }}
           </option>
         </select>
         <button aria-label="Refresh" :disabled="busy" @click="refresh">

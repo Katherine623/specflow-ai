@@ -7,19 +7,19 @@ const confirm = async (p: Page) => {
 };
 async function start(p: Page, n = 1, draft = false) {
   await p.goto("/new");
-  await expect(btn(p, "AI 分析")).toBeDisabled();
+  await expect(btn(p, "AI 分析需求")).toBeDisabled();
   await btn(p, "載入範例").click();
   await p
     .locator("dialog .option")
     .nth(n - 1)
     .click();
-  await btn(p, draft ? "儲存草稿" : "AI 分析").click();
+  await btn(p, draft ? "儲存草稿" : "AI 分析需求").click();
   await expect(p.locator(".review .badge")).toHaveText(
     draft ? "草稿" : "待釐清",
   );
 }
 async function answer(p: Page) {
-  await btn(p, "帶入示範答覆").click();
+  await btn(p, "帶入範例答覆").click();
   await btn(p, "依答覆重新分析").click();
   await confirm(p);
   await expect(p.locator(".review .badge")).toHaveText("待審核");
@@ -51,6 +51,7 @@ test("AC-001 002 003 004 005 006 007 008 009 014 016 017 018 019 020 • review 
   await edit(p);
   await p.reload();
   await expect(p.locator("#summary")).toContainText("主管匯出月報");
+  await btn(p, "查看完整規格").click();
   await btn(p, "AI 原始輸出").click();
   await expect(p.locator("dialog")).not.toContainText("主管匯出月報");
   await btn(p, "Close").click();
@@ -80,7 +81,7 @@ test("AC-010 011 015 • organizations, roles, KPI and filters", async ({
 }) => {
   await start(p, 2, true);
   const url = p.url();
-  await p.goto("/");
+  await p.goto("/analytics");
   const token = await p.evaluate(() => sessionStorage.token);
   const headers = { Authorization: "Bearer " + token };
   const res = await (
@@ -92,9 +93,10 @@ test("AC-010 011 015 • organizations, roles, KPI and filters", async ({
   await p.getByLabel("Status", { exact: true }).selectOption("Draft");
   await expect(p.locator("tbody tr").first()).toContainText("草稿");
   await btn(p, "Profile").click();
+  await p.locator(".switchWorkspace summary").click();
   await p
     .locator("dialog .option")
-    .filter({ hasText: "Demo Company A" })
+    .filter({ hasText: "Northline Systems" })
     .filter({ hasText: "Viewer" })
     .click();
   await expect(p.locator(".profile")).toContainText("Viewer");
@@ -102,12 +104,13 @@ test("AC-010 011 015 • organizations, roles, KPI and filters", async ({
   await expect(p.locator(".review")).toBeVisible();
   await expect(btn(p, "AI 分析")).toHaveCount(0);
   await btn(p, "Profile").click();
+  await p.locator(".switchWorkspace summary").click();
   await p
     .locator("dialog .option")
-    .filter({ hasText: "Demo Company B" })
+    .filter({ hasText: "Ternion Digital" })
     .filter({ hasText: "PM" })
     .click();
-  await expect(p.locator(".org")).toContainText("Demo Company B");
+  await expect(p.locator(".org")).toContainText("Ternion Digital");
   await p.goto(url);
   await expect(p.getByRole("alert")).toContainText("找不到資料");
 });
@@ -149,13 +152,15 @@ test("tablet language switch and administrator", async ({ page: p }) => {
   await p.setViewportSize({ width: 820, height: 1024 });
   await p.goto("/");
   await btn(p, "Language").click();
-  await expect(p.locator("h1")).toHaveText("Dashboard");
+  await expect(p.locator("h1")).toHaveText(/(morning|afternoon|evening), Alex/);
+  await p.goto("/analytics");
   await p.getByLabel("Distribution").selectOption("edits");
   await expect(p.locator(".plots")).toContainText("Human edits");
   await btn(p, "Profile").click();
+  await p.locator(".switchWorkspace summary").click();
   await p
     .locator("dialog .option")
-    .filter({ hasText: "Demo Company A" })
+    .filter({ hasText: "Northline Systems" })
     .filter({ hasText: "Admin" })
     .click();
   await expect(p.locator(".profile")).toContainText("Admin");

@@ -23,6 +23,7 @@ import {
   LoaderCircle,
 } from "lucide-vue-next";
 import DeliveryGrid from "./DeliveryGrid.vue";
+import BriefGrid from "./focus/BriefGrid.vue";
 import {
   Columns3,
   RefreshCw,
@@ -46,7 +47,34 @@ import {
 } from "./store";
 const s = useStore(),
   { t } = s,
-  dash = useRoute().path === "/";
+  dash = useRoute().path === "/analytics";
+const management = useRoute().path === "/requirements";
+const viewKey = "specflow.req.view." + s.me?.id;
+const simple = ref(management && localStorage.getItem(viewKey) !== "delivery");
+// 與總覽共用下一步判斷。排序、搜尋及分頁重用同一份工作摘要。
+const followUps = ref(new Map<string, Data>());
+let version = 0;
+async function refreshList() {
+  const request = ++version;
+  list();
+  if (!simple.value) return;
+  followUps.value = new Map();
+  try {
+    const { items }: { items: Data[] } = await s.api("/briefing");
+    if (request === version)
+      followUps.value = new Map(
+        items.filter((x) => x.number).map((x) => [x.id, x]),
+      );
+  } catch {
+    // 共用錯誤列會提示使用者，仍可開啟需求。
+  }
+}
+function toggleView() {
+  simple.value = !simple.value;
+  localStorage.setItem(viewKey, simple.value ? "simple" : "delivery");
+  if (simple.value) quick.value = "all";
+  refreshList();
+}
 const team = ref<Data>();
 const d = ref<Data>(),
   rows = ref<Data>(),
@@ -79,6 +107,7 @@ async function list() {
   const id = ++seq;
   const params = new URLSearchParams({
     delivery: quick.value,
+    brief: String(simple.value),
     q: q.value,
     status: status.value,
     priority: priority.value,
@@ -101,7 +130,7 @@ function load() {
   if (dash && !s.me?.demo)
     s.api("/tasks").then((x) => (team.value = x.summary));
   if (dash) s.api("/dashboard").then((x) => (d.value = x));
-  list();
+  refreshList();
 }
 onMounted(load);
 watch([q, status, priority, quick], () => {
@@ -286,7 +315,13 @@ const line = computed(() => {
   <div class="pageHead row between">
     <div>
       <h1>
-        {{ dash ? t("儀表板", "Dashboard") : t("需求清單", "Requirements") }}
+        {{
+          dash
+            ? t("趨勢與統計", "Trends & metrics")
+            : $route.path === "/jira"
+              ? t("Jira 交付", "Jira delivery")
+              : t("需求管理", "Requirements")
+        }}
       </h1>
       <p>
         {{
@@ -296,8 +331,8 @@ const line = computed(() => {
                 "Track requirements, reviews and delivery across your workspace.",
               )
             : t(
-                "追蹤客戶需求、Jira 開發進度與交付風險。",
-                "Track customer requests, Jira progress and delivery risk.",
+                "選擇需求，核對客戶期望、待確認事項、風險與驗收方式。",
+                "Review goals, open questions, risks and acceptance criteria.",
               )
         }}
       </p>
@@ -312,8 +347,6 @@ const line = computed(() => {
   <div v-if="dash" class="jump row wrap">
     <RouterLink to="/tasks"
       >{{ t("任務與進度", "Tasks & progress") }} →</RouterLink
-    ><RouterLink v-if="s.me?.demo" to="/demo"
-      >{{ t("體驗完整交付流程", "Try the delivery demo") }} →</RouterLink
     >
     <RouterLink to="/reports">{{
       t("管理報表", "Executive reports")
@@ -480,17 +513,28 @@ const line = computed(() => {
           :aria-label="t('重新整理清單', 'Refresh list')"
           :title="t('重新整理清單', 'Refresh list')"
           :disabled="!!s.busy"
-          @click="list"
+          @click="refreshList"
         >
           <RefreshCw :class="{ spin: s.busy }" />
         </button>
-        <button @click="grid && (grid.customize = true)" aria-label="Columns">
+        <button v-if="management" @click="toggleView">
+          {{
+            simple
+              ? t("交付詳情", "Delivery view")
+              : t("需求摘要", "Request summaries")
+          }}
+        </button>
+        <button
+          v-if="!simple"
+          @click="grid && (grid.customize = true)"
+          aria-label="Columns"
+        >
           <Columns3 />{{ t("顯示欄位", "Columns") }}
         </button>
       </div>
     </header>
     <div
-      v-if="!dash"
+      v-if="!dash && !simple"
       class="quickFilters"
       role="group"
       :aria-label="t('快速篩選', 'Quick filters')"
@@ -539,8 +583,14 @@ const line = computed(() => {
         ><ChevronDown />
       </div>
     </div>
+    <BriefGrid
+      v-if="simple"
+      :items="rows.items"
+      :follow-ups="followUps"
+      @order="order"
+    />
     <DeliveryGrid
-      v-if="!dash"
+      v-else-if="!dash"
       ref="grid"
       :items="rows.items"
       :sort="sort"

@@ -6,7 +6,7 @@ test("AC-050 背景分析可離開頁面，重新進入後自動顯示分析結�
   await page.goto("/new");
   await page.getByRole("button", { name: "載入範例" }).click();
   await page.locator("dialog .option").first().click();
-  await page.getByRole("button", { name: "AI 分析", exact: true }).click();
+  await page.getByRole("button", { name: "AI 分析需求", exact: true }).click();
   await expect(page.locator(".review .badge")).toHaveText("待釐清", {
     timeout: 20000,
   });

@@ -1,0 +1,777 @@
+:root {
+  --paper: #fff;
+  --soft: #f7f8fc;
+  --fig: #222c4a;
+  --ink: #53627e;
+  --tint: #f1efff;
+  --danger: #ba3944;
+  --positive: #087b66;
+}
+:root.dark {
+  --paper: #1a2439;
+  --soft: #131e32;
+  --fig: #edf1ff;
+  --ink: #b3bfd7;
+  --tint: #312d58;
+  --danger: #ff9aa7;
+  --positive: #6cdec8;
+}
+.focusNav .navSearch {
+  margin-bottom: 22px;
+}
+.focusNav a {
+  padding: 13px 12px;
+  gap: 13px;
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+.focusNav a svg.lucide {
+  width: 19px;
+  height: 19px;
+}
+.focusNav a:hover {
+  background: var(--soft);
+}
+.focusNav a.selected {
+  background: var(--tint);
+  color: var(--purple);
+}
+.demoNotice {
+  background: #fff3d6;
+  color: #88560c;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  padding: 5px 11px;
+}
+.focusCounts,
+.copilotActions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 22px;
+}
+.focusCounts button.panel {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--paper);
+  padding: 17px 20px;
+  color: var(--ink);
+  --tone: var(--purple);
+  text-align: left;
+}
+.focusCounts button.late {
+  --tone: var(--danger);
+}
+.focusCounts button.confirm {
+  --tone: #bf7909;
+}
+.focusCounts button.dev,
+.focusCounts button.progress {
+  --tone: #397ee6;
+}
+.focusCounts button.accept {
+  --tone: var(--positive);
+}
+.focusCounts button.panel:hover,
+.focusCounts button.panel[aria-pressed="true"] {
+  border-color: var(--tone);
+  box-shadow: 0 2px 10px #1523490c;
+}
+.focusCounts button span,
+.focusCounts button i,
+.focus h2,
+.insights h2,
+.focus .teamPulse a,
+.actionLink,
+.projectName,
+.actionList label,
+.prog {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.focusCounts button i {
+  border-radius: 9px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
+  padding: 8px;
+}
+.focusCounts button > svg {
+  position: absolute;
+  right: 17px;
+  bottom: 21px;
+  color: var(--muted);
+}
+.focusCounts strong {
+  font-size: 31px;
+  line-height: 1.1;
+  letter-spacing: -1px;
+  color: var(--fig);
+  font-weight: 700;
+}
+.focusCounts span {
+  font-weight: 600;
+  font-size: 14px;
+}
+.focusGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.52fr) minmax(300px, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.rightRail {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.focus .panel > header,
+.insights > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 19px 20px 17px;
+}
+.focus h2,
+.insights h2,
+.rc .insights h2 {
+  font-size: 16px;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+.focus h2 svg,
+.insights h2 svg,
+.moreGrid a > svg:first-child {
+  color: var(--purple);
+}
+.focus h2 small {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--soft);
+  color: var(--ink);
+}
+.focus .panel > header :is(label, a),
+.focus .teamPulse,
+.insights small,
+.focus small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.focus .panel > header a.link,
+.focus .teamPulse a {
+  color: var(--purple);
+  font-weight: 600;
+}
+.actionList input {
+  accent-color: var(--purple);
+}
+.actionList > button {
+  margin: 0 auto 9px;
+}
+.actionItem,
+.insights > a,
+.riskRow,
+.moreGrid a {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.actionItem:hover,
+.moreGrid a:hover,
+.riskRow:hover,
+.projectRow.chosen {
+  background: var(--soft);
+}
+.actionItem > div,
+.riskRow > div,
+.insights > a > div,
+.moreGrid a > span {
+  min-width: 0;
+  flex: 1;
+}
+.actionItem strong,
+.riskRow strong,
+.insights strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 620;
+  color: var(--fig);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.actionItem small,
+.riskRow small,
+.moreGrid a small {
+  display: block;
+  margin-top: 4px;
+}
+.actionItem i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e5a434;
+  flex: none;
+}
+.actionItem i.dev {
+  background: #4381ec;
+}
+.actionItem i.ready {
+  background: #0fa989;
+}
+.actionItem i.hot {
+  background: #e85361;
+}
+.actionLink,
+.projectName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--purple);
+  gap: 4px;
+}
+.actionLink svg,
+.riskRow > svg,
+.insights > a > svg,
+.moreGrid a > svg:last-child {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.focus .teamPulse {
+  margin: 0;
+  padding: 16px 20px;
+  border-top: 1px solid var(--line);
+  gap: 8px;
+}
+.focus .dangerText {
+  color: var(--danger);
+}
+.insights.panel,
+.rc .insights.panel {
+  background: linear-gradient(125deg, var(--tint), var(--paper) 115%);
+  padding: 0;
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--purple) 20%, var(--line));
+}
+.insights h2 {
+  color: var(--purple);
+}
+.insights > a {
+  align-items: flex-start;
+  border-top: 0;
+  padding-top: 8px;
+}
+.insights > a:hover strong {
+  color: var(--purple);
+}
+.insights > a > svg {
+  color: var(--purple);
+}
+.insightOrder {
+  color: var(--purple);
+  background: var(--paper);
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  font-weight: 650;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.insights p,
+.rc .insights p {
+  color: var(--ink);
+  margin: 4px 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.quiet,
+.openSpace {
+  padding: 16px 20px 22px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.openSpace {
+  padding-block: 52px;
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  text-align: center;
+}
+.openSpace > svg {
+  width: 32px;
+  height: 32px;
+  color: var(--positive);
+}
+.openSpace strong {
+  font-size: 15px;
+  color: var(--fig);
+}
+.riskList h2 svg {
+  color: var(--danger);
+}
+.projectsPanel {
+  overflow: hidden;
+}
+.projectsPanel .navSearch input {
+  width: auto;
+  min-width: 0;
+  max-width: 200px;
+}
+.projectRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns:
+    minmax(110px, 1.35fr) minmax(75px, 1fr)
+    1fr 1.1fr 0.65fr 1.2fr 1.18fr;
+  font-size: 13px;
+  gap: 14px;
+  padding: 18px 20px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.projectRow.labels {
+  background: var(--soft);
+  font-size: 12px;
+  color: var(--ink);
+  font-weight: 600;
+  padding-block: 13px;
+}
+.projectRow .projectName {
+  color: var(--fig);
+  font-size: 14px;
+  gap: 7px;
+}
+.projectName[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.projectName:hover,
+.projectDetail a:hover {
+  color: var(--purple);
+}
+.projectDetail {
+  padding: 18px 26px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+.projectDetail > div {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr auto;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  font-size: 13px;
+}
+.projectDetail h3 {
+  margin: 0 0 10px;
+}
+.prog {
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.prog progress {
+  width: 100%;
+  max-width: 98px;
+  height: 6px;
+  border: none;
+  accent-color: var(--purple);
+  background: var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.prog progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.prog progress::-webkit-progress-value {
+  background: var(--purple);
+}
+.level {
+  color: var(--positive);
+  padding: 3px 9px;
+  border-radius: 8px;
+  font-weight: 600;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 12px;
+}
+.level.High {
+  color: var(--danger);
+}
+.level.Medium {
+  color: #99610c;
+}
+.dark .level.Medium {
+  color: #efc772;
+}
+.moreGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(285px, 100%), 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.moreGrid .panel {
+  overflow: hidden;
+}
+.moreGrid h2 {
+  padding: 17px 20px;
+  font-size: 16px;
+}
+.moreGrid a {
+  font-size: 14px;
+  font-weight: 550;
+}
+.moreGrid a small {
+  font-weight: 400;
+}
+.copilotActions {
+  gap: 12px;
+  margin-bottom: 0;
+}
+.copilotActions :is(.btn, button) {
+  white-space: normal;
+  min-height: 74px;
+  text-align: left;
+  justify-content: start;
+  gap: 13px;
+  line-height: 1.5;
+  font-size: 14px;
+  padding: 14px;
+}
+.copilotActions svg.lucide {
+  width: 21px;
+  height: 21px;
+  color: var(--purple);
+}
+.copilotActions button[aria-pressed="true"],
+.weekPane button[aria-pressed="true"] {
+  background: var(--tint);
+  border-color: var(--purple);
+  color: var(--purple);
+}
+.weekPane pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.9;
+  font-family: inherit;
+  background: var(--soft);
+  color: var(--fig);
+  border-radius: 12px;
+  padding: 18px;
+  margin: 0;
+}
+.weekPane select {
+  max-width: 100%;
+}
+.review .briefReview {
+  display: block;
+}
+.briefReview .analysis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  overflow: hidden;
+}
+.briefReview .analysis > :not(.blockitem) {
+  grid-column: 1/-1;
+}
+.briefReview .blockitem {
+  min-width: 0;
+  align-self: stretch;
+  overflow-wrap: anywhere;
+}
+.briefReview #questions,
+.briefReview #criteria {
+  border-left: 1px solid var(--line);
+}
+.briefReview .blockitem header {
+  padding: 0;
+}
+.briefReview .blockitem .item {
+  padding: 12px 0;
+}
+.briefReview .blockitem details {
+  font-size: 12px;
+}
+.reviewTools {
+  align-items: center;
+}
+.reviewTools button {
+  padding: 5px 8px;
+}
+.expandBrief {
+  width: 100%;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  padding: 16px;
+  color: var(--purple);
+}
+@media (max-width: 1220px) {
+  .projectRow {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .focusGrid {
+    grid-template-columns: minmax(0, 1.32fr) minmax(285px, 1fr);
+  }
+}
+@media (max-width: 985px) {
+  .focusGrid {
+    grid-template-columns: 1fr;
+  }
+  .rightRail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .focusCounts button.panel {
+    padding: 14px;
+  }
+  .focusCounts {
+    gap: 10px;
+  }
+  .projectRows {
+    padding: 12px;
+    background: var(--soft);
+    display: grid;
+    gap: 12px;
+  }
+  .projectRow.labels {
+    display: none;
+  }
+  .projectRow {
+    grid-template-columns: 1fr 1fr;
+    gap: 13px;
+    border: 1px solid var(--line);
+    padding: 16px;
+    border-radius: 12px;
+    background: var(--paper);
+  }
+  .projectRow > div:before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .projectRow > .projectName,
+  .projectRow > .actionLink {
+    grid-column: 1/-1;
+  }
+  .projectDetail > div {
+    grid-template-columns: 1fr 1fr;
+  }
+  .briefReview .analysis {
+    display: block;
+  }
+  .copilotActions {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .focusCounts {
+    grid-template-columns: 1fr 1fr;
+  }
+  .rightRail {
+    grid-template-columns: 1fr;
+  }
+  .focusCounts button.panel {
+    padding: 13px;
+    gap: 7px;
+  }
+  .focusCounts span {
+    font-size: 12px;
+  }
+  .focusCounts strong {
+    font-size: 25px;
+  }
+  .focusCounts button > svg {
+    bottom: 13px;
+    right: 12px;
+  }
+  .focus .pageHead {
+    gap: 8px;
+  }
+  .focus .panel > header,
+  .insights > header,
+  .actionItem,
+  .insights > a,
+  .riskRow,
+  .focus .teamPulse {
+    padding: 15px;
+  }
+  .projectDetail > div {
+    grid-template-columns: 1fr;
+  }
+  .actionItem {
+    gap: 8px;
+  }
+  .actionLink {
+    font-size: 12px;
+  }
+  .top .tools {
+    gap: 3px;
+  }
+  .demoNotice {
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+  .focus .pageHead p {
+    display: block;
+    font-size: 12px;
+  }
+  .copilotActions :is(.btn, button) {
+    font-size: 13px;
+    padding: 12px;
+    gap: 9px;
+  }
+  .review .toolbar {
+    position: static;
+  }
+  .focus .teamPulse {
+    font-size: 12px;
+  }
+}
+@media (max-width: 420px) {
+  .top .crumb,
+  .top .divider {
+    display: none;
+  }
+  .top .row > strong {
+    max-width: 88px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .top {
+    gap: 3px;
+  }
+  .top .tools {
+    gap: 1px;
+  }
+  .top .tools > button {
+    padding-inline: 5px;
+  }
+}
+
+@media (max-width: 700px) {
+  .review .reviewTabs {
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    overflow: visible;
+  }
+  .review .reviewTabs a {
+    padding: 9px 4px;
+    font-size: 12px;
+  }
+  .review .reviewTabs svg {
+    width: 15px;
+  }
+  .focus .projectDetail {
+    padding: 12px;
+  }
+  .focus .actionItem small {
+    white-space: normal;
+  }
+}
+.changePane .col label,
+.aiDrawer .col label {
+  overflow-wrap: anywhere;
+}
+.aiDrawer .weekPane pre {
+  white-space: pre-wrap;
+  max-height: 48vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+/* 跨頁抽屜及對話框使用同一套欄距，避免相鄰工作連結連在一起。 */
+:is(.aiDrawer, .changePane, .projectWork, .acList) .col,
+.accountNav.col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.changePane .col > p,
+.aiDrawer .col > p {
+  margin: 0;
+}
+.changePane a,
+.aiDrawer a:not(.btn) {
+  color: var(--purple);
+  display: block;
+  line-height: 1.6;
+}
+.changePane .col > a {
+  border-left: 3px solid var(--line);
+  padding-left: 12px;
+}
+.changePane input[type="radio"] {
+  width: auto;
+  margin-right: 9px;
+  accent-color: var(--purple);
+}
+.changePane label:has(input[type="radio"]) {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  cursor: pointer;
+}
+.changePane label:has(input[type="radio"]:checked) {
+  border-color: var(--purple);
+  background: var(--tint);
+}
+.changePane label small {
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.changePane summary,
+.projectWork summary {
+  cursor: pointer;
+}
+.aiDrawer .copilotActions > :is(.btn, button) {
+  min-height: 48px;
+  flex: 1 1 185px;
+  padding: 10px 12px;
+}
+.aiDrawer .weekPane {
+  padding: 14px;
+}
+.aiDrawer .weekPane :is(input, select, label),
+.projectWork :is(select, input) {
+  max-width: 100%;
+  min-width: 0;
+}
+.projectsPanel .navSearch,
+.focus .actionList header label {
+  flex-direction: row;
+  align-items: center;
+}
+@media (max-width: 550px) {
+  .changePane,
+  .aiDrawer {
+    padding: 16px;
+  }
+  .aiDrawer .copilotActions > :is(.btn, button) {
+    flex-basis: 130px;
+    font-size: 13px;
+  }
+  .projectWork .row {
+    gap: 8px;
+  }
+}

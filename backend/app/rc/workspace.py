@@ -99,10 +99,24 @@ def scenario(code: str, s: DB, m: Editor, copy_id: UUID | None = None):
         return {"id": existing.requirement_id}
     title, original = EXAMPLES[code]
     suffix = f" · {str(copy_id)[:8]}" if copy_id else ""
+    customers = {
+        "sso": "曜嶺製造",
+        "salesforce": "瀚川物流",
+        "languages": "青岳旅業",
+        "refund": "沐禾選品",
+    }
+    projects = {
+        "sso": "員工身分整合",
+        "salesforce": "客戶案件同步",
+        "languages": "多語系上線",
+        "refund": "售後服務入口",
+        "failure": "財務匯出服務",
+        "uat": "營運報表下載",
+    }
     body = Input(
-        title="Demo · " + title + suffix,
-        customer="Demo · Orion",
-        project="Demo · " + code + suffix,
+        title=title + suffix,
+        customer=customers.get(code, "澄光零售"),
+        project=projects.get(code, "營運報表交付") + suffix,
         original=original,
         source="Customer Feedback",
     )
@@ -154,7 +168,7 @@ def scenario(code: str, s: DB, m: Editor, copy_id: UUID | None = None):
         index_document(
             s,
             m,
-            "Demo · 代理主管下載報表 API",
+            "代理主管下載報表 API",
             '{"paths":{"/reports/delegated":{"get":{}}}}',
             "OpenAPI",
             "demo/" + code + "/api",
@@ -163,7 +177,7 @@ def scenario(code: str, s: DB, m: Editor, copy_id: UUID | None = None):
         index_document(
             s,
             m,
-            "Demo · 代理權限資料庫",
+            "代理權限資料庫",
             "-- 代理主管下載報表\nCREATE TABLE delegation_grants (valid_until date);",
             "SQL",
             "demo/" + code + "/sql",
@@ -172,7 +186,7 @@ def scenario(code: str, s: DB, m: Editor, copy_id: UUID | None = None):
         index_document(
             s,
             m,
-            "Demo · 歷史代理規格",
+            "歷史代理規格",
             "代理主管下載報表有效期為三天。",
             "History",
             "demo/" + code + "/wiki",

@@ -139,7 +139,7 @@ def mock_cases(refresh):
             "number": "0007",
             "title": "代理主管下載報表",
             "description": "代理主管需要七天的報表下載權限，跨部門拒絕。",
-            "account": "Demo · Orion",
+            "account": "澄光零售",
             "contact": "Jamie",
             "opportunities": [{"name": "Analytics", "stage": "Proposal"}],
             "priority": "High",
@@ -293,7 +293,7 @@ def confluence(body: Page, s: DB, m: Editor):
         authorized(s, m, "CONFLUENCE")
         title, content, revision = ConfluenceAdapter().page(body.page)
     else:
-        title = "Demo · 報表下載權限規格"
+        title = "報表下載權限規格"
         revision = 2 if body.revised else 1
         content = (
             "代理主管可下載所屬部門報表。代理權限有效期為"

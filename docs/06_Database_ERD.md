@@ -110,3 +110,23 @@ erDiagram
   organization_memberships ||--o{ analysis_jobs : "送件"
   ai_analyses ||--o| analysis_jobs : "背景執行"
 ```
+
+
+## TPM 增量資料表
+
+```mermaid
+erDiagram
+    projects ||--o| project_plans : 計畫
+    projects o|--o{ work_tasks : 直屬工作
+    requirements o|--o{ work_tasks : 需求工作
+    organization_memberships o|--o{ project_plans : 負責人
+    work_tasks ||--o{ work_dependencies : 後續工作
+    work_tasks ||--o{ work_dependencies : 前置工作
+    requirement_versions ||--o{ change_choices : 目前版
+    requirement_versions ||--o{ change_choices : 比較基準
+    requirement_versions ||--o{ acceptance_marks : 驗收版本
+    users ||--o{ change_choices : 決策人
+    users ||--o{ acceptance_marks : 驗收人
+```
+
+`87e45818ebdc → 30d44ce07a18`。四個新增資料表都有 organization_id。計畫內含里程碑清單和樂觀鎖修訂號。工作若有需求，專案從需求取得。前置關係按組織、工作、前置工作唯一。驗收以組織、版本、條件代碼、序號唯一，逐筆追加。退版會影響新資料，既有環境優先前滾修復。

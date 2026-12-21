@@ -223,7 +223,7 @@ def github_mock(name, reference, scenario="normal", previous=None):
         "number": 42,
         "title": ref + " · Delegate access",
         "description": ref + " · Verify access expiry",
-        "author": "demo-dev",
+        "author": "eric-huang",
         "branch": branch,
         "sha": sha,
         "commits": [sha],
@@ -260,7 +260,7 @@ def github_mock(name, reference, scenario="normal", previous=None):
         {
             "sha": sha,
             "message": ref + " · " + ("Fix expiry" if fixed else "Delegate reports"),
-            "author": "demo-dev",
+            "author": "eric-huang",
             "at": at,
         }
     ]
@@ -270,8 +270,8 @@ def github_mock(name, reference, scenario="normal", previous=None):
     return {
         "default_branch": "main",
         "private": True,
-        "description": "Demo · " + name,
-        "contributors": [{"login": "demo-dev", "count": len(commits)}],
+        "description": "權限與報表服務 · " + name,
+        "contributors": [{"login": "eric-huang", "count": len(commits)}],
         "branches": [
             {"name": branch, "sha": sha, "protected": False},
             {"name": "main", "sha": sha, "protected": True},

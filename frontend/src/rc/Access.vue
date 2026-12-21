@@ -1,13 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed } from "vue";
 import { useRouter } from "vue-router";
-import {
-  ArrowRight,
-  Globe2,
-  KeyRound,
-  Layers3,
-  CheckCircle2,
-} from "lucide-vue-next";
+import { ArrowRight, Globe2, KeyRound } from "lucide-vue-next";
 import { useStore } from "../store";
 const s = useStore(),
   { t } = s,
@@ -44,7 +38,7 @@ async function submit(demoId?: string) {
       await s.login(undefined, result.token);
     }
     sessionStorage.removeItem("signedOut");
-    await router.replace(demoId ? "/demo" : "/");
+    await router.replace("/");
   } catch {
     password.value = "";
   }
@@ -61,51 +55,14 @@ async function submit(demoId?: string) {
       </button>
     </header>
     <main class="accessMain">
-      <section class="intro">
-        <small>SPECFlow · {{ t("團隊工作區", "TEAM WORKSPACE") }}</small>
-        <h1>
-          {{
-            t(
-              "從客戶需求，追到團隊交付。",
-              "Track a request from intake to delivery.",
-            )
-          }}
-        </h1>
-        <p>
-          {{
-            t(
-              "把需求、負責人和截止日期放在一起，讓下一步一目了然。",
-              "Keep requests, owners and deadlines together so everyone knows what comes next.",
-            )
-          }}
-        </p>
-        <div
-          v-for="[icon, cn, en] in [
-            [
-              Layers3,
-              '用自己的資料建立專案與需求',
-              'Start with your own project data',
-            ],
-            [
-              CheckCircle2,
-              '分派任務、追蹤受阻原因與驗收結果',
-              'Assign work, resolve blockers and review acceptance',
-            ],
-          ]"
-          :key="String(cn)"
-          class="row"
-        >
-          <component :is="icon" />{{ t(String(cn), String(en)) }}
-        </div>
-      </section>
       <section class="panel authBox">
-        <h2>
+        <h1>
           {{
             tab === "token"
               ? t("使用登入金鑰", "Use an access token")
               : options.find((x) => x[0] === tab)?.[1]
           }}
-        </h2>
+        </h1>
         <div class="accessTabs">
           <button
             v-for="[k, name] of options"
@@ -193,7 +150,7 @@ async function submit(demoId?: string) {
         </button>
         <details v-if="s.accounts.length">
           <summary>
-            {{ t("試用獨立示範環境", "Try the separate demo") }}
+            {{ t("使用獨立範例工作區", "Use a sample workspace") }}
           </summary>
           <p class="muted">
             {{
@@ -220,7 +177,7 @@ async function submit(demoId?: string) {
 <style scoped>
 .accessShell {
   min-height: 100dvh;
-  background: radial-gradient(ellipse at 8% 20%, #7468ef12, transparent 65%);
+  background: var(--soft);
   padding: 0 clamp(18px, 6vw, 110px) 30px;
 }
 .accessShell header {
@@ -230,43 +187,14 @@ async function submit(demoId?: string) {
   padding: 0;
 }
 .accessMain {
-  max-width: 1120px;
-  margin: clamp(24px, 9vh, 106px) auto 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(360px, 455px);
-  align-items: center;
-  gap: 8%;
-}
-.intro small {
-  font-weight: 700;
-  color: var(--purple);
-  letter-spacing: 2px;
-}
-.intro h1 {
-  max-width: 11em;
-  font-size: clamp(32px, 3.9vw, 56px);
-  line-height: 1.33;
-  letter-spacing: -0.035em;
-  margin: 20px 0;
-}
-.intro p {
-  font-size: 17px;
-  line-height: 1.9;
-  color: var(--muted);
-  margin-bottom: 28px;
-}
-.intro .row {
-  gap: 12px;
-  margin: 14px 0;
-}
-.intro svg {
-  color: var(--purple);
+  max-width: 430px;
+  margin: clamp(30px, 9vh, 120px) auto;
 }
 .authBox {
   padding: clamp(18px, 2.6vw, 35px);
   box-shadow: 0 20px 70px #33406511;
 }
-.authBox h2 {
+.authBox h1 {
   font-size: 24px;
   margin: 0 0 20px;
 }
@@ -326,14 +254,6 @@ async function submit(demoId?: string) {
     display: block;
     max-width: 480px;
     margin: 10px auto;
-  }
-  .intro > :not(h1) {
-    display: none;
-  }
-  .intro h1 {
-    font-size: 24px;
-    margin: 0 0 18px;
-    max-width: none;
   }
   .accessShell header {
     height: 66px;

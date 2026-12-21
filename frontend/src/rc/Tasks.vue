@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import { useRc } from "./shared";
 import { useStore, type Data, numberId } from "../store";
@@ -14,6 +14,11 @@ const selected = ref<Data>(),
   filter = ref(String(useRoute().query.view || "all")),
   q = ref(""),
   owner = ref("");
+const taskId = useRoute().query.task;
+onMounted(() => {
+  const target = d.value.tasks?.find((x: Data) => x.id === taskId);
+  if (target) open(target);
+});
 const states = computed<Record<string, string>>(() => ({
   todo: t("待處理", "To do"),
   doing: t("進行中", "In progress"),

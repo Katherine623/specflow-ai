@@ -1,5 +1,5 @@
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal
 from uuid import UUID
 
@@ -8,6 +8,7 @@ from pydantic import Field
 
 from ..auth import DB, Actor, Editor, check, log
 from ..db import Requirement
+from ..jira_read import today
 from ..requests import Input, insert, scoped
 from .common import Body, Text, get, public
 from .knowledge import index_document, similar
@@ -17,7 +18,7 @@ from .sources import GraphAdapter, authorized, still_visible
 router = APIRouter()
 DEMO_TEXT = """需求：客戶要求代理主管下載部門報表，代理權限有效期為七天。
 決議：到期後拒絕下載。
-待辦：補上權限測試。負責人：Jamie，期限：2027-01-08
+待辦：補上權限測試。負責人：Jamie，期限：{deadline}
 待辦：確認代理授權的稽核欄位。
 風險：歷史規格只有三天。
 依賴：身分管理團隊提供代理名單。
@@ -98,7 +99,7 @@ def create(body: Meeting, s: DB, m: Editor):
         content = GraphAdapter().transcript(body.meeting, body.transcript)
     if body.mode == "Mock":
         check(m.demo, "Demo only")
-        content = DEMO_TEXT
+        content = DEMO_TEXT.format(deadline=today() + timedelta(days=4))
     check(content.strip(), "Missing notes", 422)
     item = index_document(
         s,

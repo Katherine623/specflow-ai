@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from "vue";
-import { useRouter, onBeforeRouteLeave } from "vue-router";
+import { ref, onMounted, computed, watch } from "vue";
+import { useRoute, useRouter, onBeforeRouteLeave } from "vue-router";
 import {
   Sparkles,
   Save,
@@ -14,12 +14,39 @@ import Modal from "./Modal.vue";
 const s = useStore(),
   { t } = s,
   router = useRouter(),
-  form = ref(blank()),
+  project = useRoute().query.project,
+  form = ref({
+    ...blank(),
+    project: typeof project === "string" ? project : "",
+  }),
   examples = ref<Data[]>([]),
   modal = ref(""),
-  saved = ref(false);
+  saved = ref(false),
+  projects = ref<string[]>([]);
+let lastSuggestion = "";
+watch(
+  () => form.value.original,
+  (value) => {
+    if (!form.value.title.trim() || form.value.title === lastSuggestion) {
+      lastSuggestion =
+        value
+          .trim()
+          .replace(/^(主旨|subject)[:：]\s*/i, "")
+          .split(/[。！？\n]/)
+          .find((line) => line.trim())
+          ?.trim()
+          .slice(0, 64) || value.trim().slice(0, 64);
+      form.value.title = lastSuggestion;
+    }
+  },
+);
 const dirty = computed(
-  () => JSON.stringify(form.value) !== JSON.stringify(blank()),
+  () =>
+    JSON.stringify(form.value) !==
+    JSON.stringify({
+      ...blank(),
+      project: typeof project === "string" ? project : "",
+    }),
 );
 onBeforeRouteLeave(
   () =>
@@ -28,7 +55,15 @@ onBeforeRouteLeave(
     confirm(t("放棄未儲存的需求？", "Discard unsaved changes?")),
 );
 onMounted(async () => {
+  if (!s.canEdit) return;
   if (s.me?.demo) examples.value = await s.api("/examples");
+  try {
+    projects.value = (await s.api("/briefing")).projects.map(
+      (p: Data) => p.name,
+    );
+  } catch {
+    /*無法載入建議時仍可輸入專案*/
+  }
 });
 function load(x: Data) {
   form.value = {
@@ -69,8 +104,8 @@ async function submit(analyze: boolean) {
         <p>
           {{
             t(
-              "整理客戶原始需求，交由 AI 產生可審核的草稿。",
-              "Capture the source, then generate a reviewable draft.",
+              "輸入客戶原文，標題會自動帶入。",
+              "The title is filled in from the request.",
             )
           }}
         </p>
@@ -80,7 +115,32 @@ async function submit(analyze: boolean) {
       </button>
     </div>
     <form class="panel pad" @submit.prevent="submit(true)">
-      <Fields v-model="form" />
+      <div class="sourceSwitch">
+        <button
+          type="button"
+          :aria-pressed="form.source !== 'Email'"
+          @click="form.source = 'Internal Request'"
+        >
+          {{ t("手動輸入", "Type a request") }}
+        </button>
+        <button
+          type="button"
+          :aria-pressed="form.source === 'Email'"
+          @click="form.source = 'Email'"
+        >
+          {{ t("貼上客戶 Email", "Paste email") }}
+        </button>
+        <RouterLink v-if="s.me?.providers?.SALESFORCE" to="/crm">{{
+          t("匯入 Salesforce 案件", "Import Salesforce case")
+        }}</RouterLink>
+      </div>
+      <Fields compact :projects="projects" v-model="form" />
+      <small class="formNote" v-if="s.me?.ai === 'Mock'">{{
+        t(
+          "使用本機模擬分析，請核對結果。",
+          "Local simulation. Review results before approval.",
+        )
+      }}</small>
       <footer class="row between">
         <button
           type="button"
@@ -101,7 +161,7 @@ async function submit(analyze: boolean) {
             <Sparkles />{{
               s.busy
                 ? t("處理中…", "Processing…")
-                : t("AI 分析", "Analyze with AI")
+                : t("AI 分析需求", "Analyze with AI")
             }}
           </button>
         </div>
@@ -109,7 +169,7 @@ async function submit(analyze: boolean) {
     </form>
     <Modal
       v-if="modal === 'examples'"
-      :title="t('選擇示範案例', 'Choose an example')"
+      :title="t('選擇範例資料', 'Choose an example')"
       @close="modal = ''"
       ><p v-if="dirty" class="warn">
         {{

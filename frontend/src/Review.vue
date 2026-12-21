@@ -31,6 +31,8 @@ import { stamp } from "./delivery";
 import { ListChecks, Activity } from "lucide-vue-next";
 import Badge from "./Badge.vue";
 import Fields from "./Fields.vue";
+import ChangeReview from "./focus/ChangeReview.vue";
+import Checklist from "./focus/Checklist.vue";
 import Modal from "./Modal.vue";
 const s = useStore(),
   { t } = s,
@@ -59,17 +61,28 @@ const modal = ref(""),
   editing = ref(""),
   comment = ref(""),
   scenario = ref("success");
+const riskLabels: Record<string, string> = {
+  level: "等級",
+  probability: "機率",
+  impact: "影響",
+  mitigation: "對策",
+  owner: "負責人",
+};
+const technical = ref(route.query.details === "1");
 const sections = [
-  ["summary", "需求摘要", "Requirement summary"],
+  ["summary", "客戶需要什麼？", "What does the customer need?"],
+  ["questions", "還有哪些問題需要確認？", "What needs clarification?"],
+  ["risks", "可能有哪些風險？", "What could go wrong?"],
+  ["criteria", "如何確認完成？", "How will we verify completion?"],
+
   ["objective", "商業目的", "Business objective"],
   ["story", "使用者故事", "User story"],
   ["functional", "功能需求", "Functional requirements"],
   ["nonfunctional", "非功能需求", "Non-functional requirements"],
   ["missing", "資訊缺口", "Missing information"],
-  ["questions", "待確認問題", "Clarification questions"],
+
   ["impact", "技術影響分析", "Technical impact"],
-  ["criteria", "驗收條件", "Acceptance criteria"],
-  ["risks", "風險評估", "Risk assessment"],
+
   ["priority", "優先順序建議", "Priority recommendation"],
   ["jira", "Jira 議題預覽", "Jira issue preview"],
 ];
@@ -107,6 +120,7 @@ const sample = computed(
 );
 function accept(value: Data) {
   doc.value = value;
+  if (!value.result) technical.value = false;
   result.value = copy(value.result);
   editing.value = "";
 }
@@ -209,9 +223,14 @@ function updateLabels(item: Data, e: Event) {
           t("尚未儲存", "Unsaved changes")
         }}</small>
       </div>
-      <h1>{{ doc.input.title }}</h1>
+      <h1>{{ s.displayName(doc.input.title) }}</h1>
+      <p>
+        {{ s.displayName(doc.input.customer) }} ·
+        {{ s.displayName(doc.input.project) }}
+      </p>
     </div>
     <div
+      v-if="technical || !result || tab !== 'analysis'"
       class="reviewTabs"
       role="tablist"
       :aria-label="t('需求詳情', 'Requirement details')"
@@ -226,7 +245,14 @@ function updateLabels(item: Data, e: Event) {
         ><component :is="icon" />{{ title }}</RouterLink
       >
     </div>
-    <div class="jump row wrap">
+    <div class="jump row wrap reviewTools">
+      <ChangeReview
+        v-if="!locked || result"
+        :doc="doc"
+        :dirty="dirty"
+        :expanded="technical || !result"
+        @updated="load"
+      />
       <RouterLink
         v-for="[slug, cn, en] in [
           ['tasks', '分派與追蹤', 'Team tasks'],
@@ -237,13 +263,28 @@ function updateLabels(item: Data, e: Event) {
           ['trace', '追溯矩陣', 'Traceability'],
           ['uat', '使用者驗收', 'UAT'],
         ]"
+        v-show="technical || (!result && slug === 'tasks')"
         :key="slug"
         :to="'/' + slug + '?rid=' + doc.id"
         >{{ t(cn, en) }}</RouterLink
       >
+      <button
+        v-if="tab === 'analysis' && result"
+        class="ghost link"
+        :aria-expanded="technical"
+        @click="technical = !technical"
+      >
+        {{
+          technical
+            ? t("收合詳細資訊", "Hide details")
+            : t("查看完整規格", "View full specification")
+        }}
+      </button>
     </div>
     <p
-      v-if="!s.me?.demo && s.me?.ai === 'Mock' && tab === 'analysis'"
+      v-if="
+        technical && !s.me?.demo && s.me?.ai === 'Mock' && tab === 'analysis'
+      "
       class="hint"
     >
       {{
@@ -311,7 +352,11 @@ function updateLabels(item: Data, e: Event) {
           {{ name("recover") }}
         </button>
       </template>
-      <button class="ghost ml-auto" @click="history(doc.version)">
+      <button
+        v-if="technical"
+        class="ghost ml-auto"
+        @click="history(doc.version)"
+      >
         <History />{{ name("history") }}
       </button>
     </div>
@@ -325,7 +370,12 @@ function updateLabels(item: Data, e: Event) {
     </p>
     <p v-if="doc.error" class="warn">{{ s.tr(doc.error) }}</p>
     <div v-if="doc.issue && tab === 'analysis'" class="hint">
-      {{ doc.issue.mode }} · {{ s.tr(doc.issue.status) }} ·
+      {{
+        doc.issue.mode === "Mock"
+          ? t("模擬工單", "Simulated issue")
+          : doc.issue.mode
+      }}
+      · {{ s.tr(doc.issue.status) }} ·
       {{ doc.issue.attempts }}
       {{ t("次嘗試", doc.issue.attempts === 1 ? "attempt" : "attempts") }}　
       <a
@@ -338,6 +388,15 @@ function updateLabels(item: Data, e: Event) {
       >
       <b v-else>{{ doc.issue.key || doc.issue.marker }}</b>
     </div>
+    <Checklist
+      v-if="
+        result &&
+        ((technical && tab === 'analysis') ||
+          ['overview', 'delivery'].includes(tab))
+      "
+      :key="doc.revision"
+      :rid="doc.id"
+    />
     <DeliveryPanel
       v-if="tab === 'delivery'"
       :rid="doc.id"
@@ -369,8 +428,12 @@ function updateLabels(item: Data, e: Event) {
         <small>{{ stamp(v.created_at) }}</small>
       </button>
     </section>
-    <div v-else class="split">
-      <div class="original">
+    <div
+      v-else
+      class="split"
+      :class="{ briefReview: result && !technical && tab === 'analysis' }"
+    >
+      <div v-show="!result || technical || tab !== 'analysis'" class="original">
         <section class="panel pad">
           <header class="row between">
             <h2 class="row">
@@ -404,7 +467,7 @@ function updateLabels(item: Data, e: Event) {
             <p>{{ a }}</p>
           </div>
           <details v-if="s.me?.demo && s.canEdit && !locked">
-            <summary>Mock · {{ t("測試情境", "Test scenarios") }}</summary>
+            <summary>{{ t("模擬分析選項", "Simulation options") }}</summary>
             <button :disabled="dirty || !!s.busy" @click="action('failure')">
               {{ t("模擬分析失敗", "Simulate AI failure") }}
             </button>
@@ -488,13 +551,23 @@ function updateLabels(item: Data, e: Event) {
             <h2 class="row">
               <Sparkles />{{ t("AI 分析與審核", "AI analysis & review") }}
             </h2>
-            <small
+            <small v-if="!technical">{{
+              doc.ai.provider === "Mock"
+                ? t(
+                    "本機規則草稿，請核對內容",
+                    "Local draft · Review before approval",
+                  )
+                : t("AI 草稿，請核對內容", "AI draft · Review before approval")
+            }}</small>
+            <small v-else
               >{{ doc.ai.provider }} · {{ doc.ai.model }} ·
               {{ doc.ai.prompt_version }} ·
               {{ new Date(doc.ai.created_at + "Z").toLocaleString() }}</small
             >
           </div>
-          <button @click="open('raw')">{{ name("raw") }}</button>
+          <button v-if="technical" @click="open('raw')">
+            {{ name("raw") }}
+          </button>
         </header>
         <a
           v-if="doc.status === 'Pending Clarification'"
@@ -502,7 +575,7 @@ function updateLabels(item: Data, e: Event) {
           href="#questions"
           >{{
             t(
-              "請先回答 Blocking 問題並重新分析，才能核准。",
+              "請先回答必要問題，再重新分析並核准。",
               "Answer blocking questions and regenerate before approval.",
             )
           }}
@@ -510,6 +583,7 @@ function updateLabels(item: Data, e: Event) {
         >
         <div
           v-for="([key, cn, en], index) in sections"
+          v-show="index < 4 || technical"
           :id="key"
           :key="key"
           class="blockitem"
@@ -534,16 +608,26 @@ function updateLabels(item: Data, e: Event) {
           <p v-if="!items(key).length" class="muted">
             {{ t("目前無項目", "None outstanding") }}
           </p>
+          <p v-if="key === 'summary' && !technical" class="muted">
+            {{ result.objective?.content }}
+          </p>
           <div v-for="x in items(key)" :key="x.id" class="item">
             <div class="row meta wrap">
-              <b>{{ x.id }}</b><span :class="x.classification">{{
-                s.tr(x.classification)
-              }}</span
-              ><b v-if="x.fr_id">{{ x.fr_id }} · {{ s.tr(x.category) }}</b
+              <b v-if="technical">{{ x.id }}</b><span
+                :class="x.classification"
+                >{{ s.tr(x.classification) }}</span
+              ><b v-if="technical && x.fr_id"
+                >{{ x.fr_id }} · {{ s.tr(x.category) }}</b
               ><b
                 v-if="x.priority"
                 :class="{ red: x.priority === 'Blocking' }"
-                >{{ x.priority }}</b
+                >{{
+                  x.priority === "Blocking"
+                    ? t("必要", "Required")
+                    : x.priority === "Important"
+                      ? t("重要", "Important")
+                      : t("選填", "Optional")
+                }}</b
               ><b v-if="x.review_status === 'edited'">{{
                 t("人工修改", "Edited")
               }}</b>
@@ -573,7 +657,16 @@ function updateLabels(item: Data, e: Event) {
               rows="3"
               :aria-label="x.id"
             />
-            <p v-else>{{ x.content }}</p>
+            <p v-else>
+              {{
+                key === "criteria" && !technical
+                  ? x.content
+                      .replace(/^Given /i, t("當", "For "))
+                      .replace(/ When /i, t("，", ", when "))
+                      .replace(/ Then /i, t("，應", ", expect "))
+                  : x.content
+              }}
+            </p>
             <template v-if="key === 'risks'"
               ><div
                 v-for="k in [
@@ -583,10 +676,16 @@ function updateLabels(item: Data, e: Event) {
                   'mitigation',
                   'owner',
                 ]"
+                v-show="
+                  technical ||
+                  editing === key ||
+                  ['level', 'impact', 'mitigation'].includes(k)
+                "
                 :key="k"
                 class="risk"
               >
-                <b>{{ k }}</b><template v-if="editing === key"
+                <b>{{ s.en ? k : riskLabels[k] }}</b><template
+                  v-if="editing === key"
                   ><select
                     v-if="['level', 'probability', 'impact'].includes(k)"
                     v-model="x[k]"
@@ -619,7 +718,7 @@ function updateLabels(item: Data, e: Event) {
                 class="link ghost"
                 @click="x.answer = sample"
               >
-                {{ t("帶入示範答覆", "Use sample answer") }}
+                {{ t("帶入範例答覆", "Use sample answer") }}
               </button></template
             >
           </div>
@@ -649,6 +748,20 @@ function updateLabels(item: Data, e: Event) {
             </button></template
           >
         </div>
+        <button
+          class="expandBrief"
+          :aria-expanded="technical"
+          @click="technical = !technical"
+        >
+          {{
+            technical
+              ? t("收合技術分析", "Collapse technical analysis")
+              : t(
+                  "查看原文與完整技術分析",
+                  "View source and full technical analysis",
+                )
+          }}
+        </button>
       </section>
       <div v-else class="panel empty">
         <Sparkles />{{ t("尚未產生分析結果", "No analysis yet") }}
@@ -685,7 +798,7 @@ function updateLabels(item: Data, e: Event) {
           <pre>{{ preview.description }}</pre>
           <p class="muted">{{ preview.labels.join(", ") }}</p>
           <label v-if="preview.jira === 'Mock' && approved"
-            >Mock · {{ t("建單情境", "Scenario")
+            >{{ t("模擬建單情境", "Simulated issue creation")
             }}<select v-model="scenario" aria-label="Scenario">
               <option
                 v-for="x in [

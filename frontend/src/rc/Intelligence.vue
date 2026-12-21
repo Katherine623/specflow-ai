@@ -4,6 +4,7 @@ import { useStore, type Data, numberId } from "../store";
 import { useRc, label } from "./shared";
 import { stamp } from "../delivery";
 import Grid from "./Grid.vue";
+import CopilotTools from "../focus/CopilotTools.vue";
 import { Sparkles, ArrowUpRight } from "lucide-vue-next";
 const { items, data: d, page, rid, r, run } = useRc(),
   s = useStore(),
@@ -114,6 +115,7 @@ const detail = ref<Data>();
 </script>
 <template>
   <template v-if="page === 'copilot'">
+    <CopilotTools :rid="rid" :project="r?.project" />
     <section class="panel col">
       <h2 class="row">
         <Sparkles />{{
@@ -155,12 +157,16 @@ const detail = ref<Data>();
           }}</label
         >
         <div class="row between">
-          <select v-model="tool" aria-label="Tool">
-            <option value="">
-              {{ t("自動選取唯讀工具", "Auto-select read tool") }}
-            </option>
-            <option v-for="x in tools" :key="x">{{ x }}</option></select
-          ><button class="primary" :disabled="!!s.busy">
+          <details>
+            <summary>{{ t("進階工具", "Advanced tools") }}</summary>
+            <select v-model="tool" aria-label="Tool">
+              <option value="">
+                {{ t("自動選取唯讀工具", "Auto-select read tool") }}
+              </option>
+              <option v-for="x in tools" :key="x">{{ x }}</option>
+            </select>
+          </details>
+          <button class="primary" :disabled="!!s.busy">
             {{ t("送出問題", "Ask") }} <ArrowUpRight />
           </button>
         </div>

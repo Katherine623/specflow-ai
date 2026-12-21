@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from .ai import PROMPT, MockProvider, examples, validate
 from .auth import bootstrap
-from .db import DEMO, Analysis, Issue, Member, Org, Session, Usage, now
+from .db import DEMO, Analysis, Issue, Member, Org, Session, Usage, env, now
 from .jira import mock_key
 from .requests import Input, insert, record
 from .workflow import decision
@@ -146,6 +146,14 @@ if __name__ == "__main__":
     with Session() as s:
         bootstrap(s)
         if DEMO:
+            if (
+                env("APP_ENV", "development") == "development"
+                and env("AI_MODE", "mock") == "mock"
+                and env("JIRA_MODE", "mock") == "mock"
+            ):
+                from .rc.workday import create_samples
+
+                create_samples(s)
             for org in s.scalars(select(Org).where(Org.slug.in_(["a", "b"]), Org.counter == 0)):
                 seed(s, org)
         from .sync import backfill

@@ -29,6 +29,7 @@ test("Private workspace with invitation, assignment, updates and logout", async 
   const invitation = await p.getByTestId("invite").innerText();
   await p.goto("/new");
   await expect(button(p, "載入範例")).toHaveCount(0);
+  await p.locator(".extraFields summary").click();
   for (const [k, v] of Object.entries({
     customer: "設計部",
     project: "客戶入口",
@@ -54,7 +55,7 @@ test("Private workspace with invitation, assignment, updates and logout", async 
   await w.locator("[name=code]").fill(invitation);
   await w.locator("[name=password]").fill(randomUUID());
   await button(w, "啟用帳號").click();
-  await w.getByRole("link", { name: "開啟任務看板" }).click();
+  await w.getByRole("link", { name: "任務看板" }).click();
   await expect(w.locator(".workCard")).toContainText("退貨訂單");
   await expect(button(w, "新增任務")).toHaveCount(0);
   await w.locator(".workCard").click();

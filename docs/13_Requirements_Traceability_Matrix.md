@@ -81,3 +81,21 @@ R7、R8 對應 [PRD](01_Product_Requirements_Document.md)。故事及驗收分�
 |US-049／FR-049 私用部署|AC-049 關閉示範與註冊、網站限主機內部位址、套件校驗|TC-049 [部署測試](V1_TEST_REPORT.md)、[實機程序](26_AWS_Pilot.md)|本機通過，AWS 待驗證|
 |US-050／FR-050 無伺服器分析|AC-050 背景工作去重、角色再驗證、頁面自動更新|TC-050 [後端](../backend/tests/test_serverless.py)、[瀏覽器](../frontend/e2e/serverless.spec.ts)|本機通過|
 |US-051／FR-051 無伺服器試點|AC-051 網站預設關閉、資料庫權限隔離、重複遷移|TC-051 [Lambda 測試](../infra/test_serverless.py)、[實機程序](27_AWS_Serverless.md)|本機通過，AWS 待驗證|
+
+
+## TPM 工作流程增量
+
+| 需求 | 來源 | 驗證 |
+|---|---|---|
+| TPM-01 三選單、摘要、可點指標 | Nav、Focus、briefing | brief.test、focus.spec、test_briefing |
+| TPM-02 需求清單及 AI 四區 | BriefGrid、Fields、Review | delivery.spec、flow.spec、focus.spec |
+| TPM-03 變更影響及人為決策 | ChangeReview、tpm、impact | test_tpm、tpm.spec |
+| TPM-04 計畫、工作、前置阻擋 | ProjectPanel、tpm、work | test_tpm、test_work、tpm.spec |
+| TPM-05 驗收狀態與證據 | Checklist、trace、quality | test_tpm、rc.spec、tpm.spec |
+| TPM-06 助手與雙語週報 | Assistant、CopilotTools、copilot、briefing | test_briefing、focus.spec、雲端列印檢查 |
+| TPM-07 已確認的開發成果 | connectors、trace、ProjectPanel | rc.spec、既有 GitHub 契約測試 |
+| TPM-08 持久示範及存取隔離 | serverless.yaml、aws_entry、showcase | ZIP 隔離驗證、實站雙工作階段與 403、404 |
+| TPM-09 擁有者帳號與現場展示 | owner_gate、OwnerLogin、Portfolio、open-owner.ps1 | test_owner_gate、data.test、owner.spec、AWS 登出及跨分頁鎖定 |
+| TPM-10 三項主選單、舊網址及身分限制 | App、Nav、Access、main、owner_gate | focus.spec、owner.spec、work.spec、test_owner_gate |
+| TPM-11 四項指標、四區分析、專案五頁及週報 | Today、New、Review、ProjectPanel、Assistant、briefing | Today.test、focus.spec、tpm.spec、test_briefing |
+| TPM-12 五個隔離情境及相對日期 | workday、preview、seed | test_workday、[畫面比較](screenshots/workday/index.html)、[驗證結果](Workday_UX.md) |

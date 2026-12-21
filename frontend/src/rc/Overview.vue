@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from "vue-router";
 import { computed, ref } from "vue";
 import { useStore, numberId, type Data } from "../store";
 import { useRc, label, download, pct, asText } from "./shared";
@@ -8,6 +9,13 @@ import { ArrowUpRight, PlayCircle } from "lucide-vue-next";
 const s = useStore(),
   { t } = s,
   { data: d, run, page, items, query, url, fetchData } = useRc();
+const router = useRouter();
+async function showcase(copy = false) {
+  const r = await run(
+    "/showcase" + (copy ? "?copy_id=" + crypto.randomUUID() : ""),
+  );
+  if (r?.id) await router.push("/requirements/" + r.id);
+}
 const types = [
   ["executive", "管理摘要", "Executive summary"],
   ["weekly", "每週進度", "Weekly report"],
@@ -110,6 +118,24 @@ const journey = [
 </script>
 <template>
   <template v-if="page === 'demo'">
+    <section class="panel pad" v-if="s.canEdit">
+      <h2>{{ t("報表權限與變更管理", "Report permissions and changes") }}</h2>
+      <p>
+        {{
+          t(
+            "虛構資料僅供練習，開啟既有範例會保留進度。",
+            "Fictional records for practice. Existing progress is preserved.",
+          )
+        }}
+      </p>
+      <div class="row wrap">
+        <button class="primary" @click="showcase()">
+          {{ t("開啟報表權限案例", "Open permissions case") }}</button
+        ><button @click="showcase(true)">
+          {{ t("建立範例副本", "Create a copy") }}
+        </button>
+      </div>
+    </section>
     <section class="panel accentPanel col">
       <h2>{{ t("代理主管的七天權限", "Seven days of delegated access") }}</h2>
       <p>
@@ -158,9 +184,7 @@ const journey = [
     </section>
     <div class="cards">
       <article v-for="(name, code, i) in d.scenarios" :key="code" class="panel">
-        <span class="tag"
-          >DEMO · {{ String(Number(i) + 1).padStart(2, "0") }}</span
-        >
+        <span class="tag">{{ String(Number(i) + 1).padStart(2, "0") }}</span>
         <h2>{{ s.en ? names[String(code)] : name }}</h2>
         <button v-if="s.canEdit" @click="load(String(code))">
           {{
@@ -214,7 +238,7 @@ const journey = [
     </form>
     <section class="panel row between">
       <div>
-        <h2>{{ d.demo ? "Demo · " : "" }}{{ d.summary }}</h2>
+        <h2>{{ d.summary }}</h2>
         <p class="sub">{{ d.recommendations.join(" · ") }}</p>
       </div>
       <div class="row noPrint">

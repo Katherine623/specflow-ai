@@ -24,7 +24,10 @@ from sqlalchemy.pool import NullPool
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 env = os.getenv
-DEMO = env("APP_ENV", "development") == "development" and env("DEMO_LOGIN", "true").lower() == "true"
+DEMO = (
+    env("APP_ENV", "development") in ("development", "private_demo")
+    and env("DEMO_LOGIN", "true").lower() == "true"
+)
 
 
 def uuid():

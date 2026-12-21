@@ -1,7 +1,11 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: SpecFlow private serverless pilot for Tokyo
+Description: SpecFlow private workspace and owner-controlled presentations
 Parameters:
+  ExpressDatabase:
+    Type: String
+    AllowedValues: ['true','false']
+    Default: 'false'
   EngineVersion:
     Type: String
     Description: Supported Aurora PostgreSQL 16 minor version with 0 ACU in the target region
@@ -10,6 +14,10 @@ Parameters:
     Type: String
     Description: Single trusted IPv4 address (no CIDR)
     AllowedPattern: '([0-9]{1,3}\.){3}[0-9]{1,3}'
+  DemoWorkspace:
+    Type: String
+    AllowedValues: ['true','false']
+    Default: 'false'
   EnableSite:
     Type: String
     AllowedValues: ['true','false']
@@ -19,6 +27,9 @@ Parameters:
     AllowedValues: ['true','false']
     Default: 'false'
 Conditions:
+  Express: !Equals [!Ref ExpressDatabase, 'true']
+  Standard: !Equals [!Ref ExpressDatabase, 'false']
+  DemoMode: !Equals [!Ref DemoWorkspace, 'true']
   Publish: !Equals [!Ref EnableSite, 'true']
   Schedule: !Equals [!Ref EnableSchedule, 'true']
 Globals:
@@ -34,7 +45,8 @@ Globals:
     Environment:
       Variables:
         SPECFLOW_LAMBDA: '1'
-        APP_ENV: production
+        APP_ENV: !If [DemoMode, private_demo, production]
+        DB_NAME: !If [Express, postgres, specflow]
         DB_HOST: !GetAtt Database.Endpoint.Address
         DEMO_LOGIN: 'false'
         JIRA_WORKER_ENABLED: 'false'
@@ -97,6 +109,14 @@ Resources:
     Properties:
       RouteTableId: !Ref Table
       SubnetId: !Ref NetB
+  StorageC:
+    Type: AWS::EC2::Subnet
+    Condition: Express
+    Properties:
+      VpcId: !Ref Network
+      AvailabilityZone: !Select [2, !GetAZs '']
+      CidrBlock: 10.74.2.0/24
+      MapPublicIpOnLaunch: false
   ApplicationSG:
     Type: AWS::EC2::SecurityGroup
     Properties:
@@ -116,20 +136,23 @@ Resources:
     Type: AWS::RDS::DBSubnetGroup
     Properties:
       DBSubnetGroupDescription: Private SpecFlow database
-      SubnetIds: [!Ref NetA, !Ref NetB]
+      SubnetIds: !If [Express, [!Ref NetA, !Ref NetB, !Ref StorageC], [!Ref NetA, !Ref NetB]]
   Database:
     Type: AWS::RDS::DBCluster
     DeletionPolicy: Snapshot
     UpdateReplacePolicy: Snapshot
     Properties:
       Engine: aurora-postgresql
-      EngineVersion: !Ref EngineVersion
-      DatabaseName: specflow
-      MasterUsername: specflow_owner
-      ManageMasterUserPassword: true
-      StorageEncrypted: true
-      EnableHttpEndpoint: false
-      BackupRetentionPeriod: 7
+      WithExpressConfiguration: !If [Express, true, !Ref 'AWS::NoValue']
+      EnableVPCNetworking: !If [Express, true, !Ref 'AWS::NoValue']
+      EnableInternetAccessGateway: !If [Express, false, !Ref 'AWS::NoValue']
+      EngineVersion: !If [Express, !Ref 'AWS::NoValue', !Ref EngineVersion]
+      DatabaseName: !If [Express, !Ref 'AWS::NoValue', specflow]
+      MasterUsername: !If [Express, postgres, specflow_owner]
+      ManageMasterUserPassword: !If [Express, !Ref 'AWS::NoValue', true]
+      StorageEncrypted: !If [Express, !Ref 'AWS::NoValue', true]
+      EnableHttpEndpoint: !If [Express, !Ref 'AWS::NoValue', false]
+      BackupRetentionPeriod: !If [Express, !Ref 'AWS::NoValue', 1]
       DBSubnetGroupName: !Ref StorageNets
       VpcSecurityGroupIds: [!GetAtt StorageSG.GroupId]
       ServerlessV2ScalingConfiguration:
@@ -137,6 +160,7 @@ Resources:
         MaxCapacity: 2
         SecondsUntilAutoPause: 300
   Writer:
+    Condition: Standard
     Type: AWS::RDS::DBInstance
     Properties:
       DBClusterIdentifier: !Ref Database
@@ -187,6 +211,7 @@ Resources:
         Variables:
           DB_SECRET_ARN: !Ref RuntimeSecret
           ORIGIN_SECRET_ARN: !Ref OriginSecret
+          OWNER_SECRET_ARN: !If [DemoMode, !Ref AdminSecret, !Ref 'AWS::NoValue']
           SITE_ENABLED: !Ref EnableSite
           SYNC_SCHEDULED: !Ref EnableSchedule
           ANALYSIS_QUEUE_URL: !Ref AnalysisQueue
@@ -194,6 +219,13 @@ Resources:
         - AWSLambdaVPCAccessExecutionRole
         - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref RuntimeSecret}
         - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref OriginSecret}
+        - !If
+          - DemoMode
+          - Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref AdminSecret
+          - !Ref 'AWS::NoValue'
         - SQSSendMessagePolicy: {QueueName: !GetAtt AnalysisQueue.QueueName}
       Events:
         Requests:
@@ -249,19 +281,28 @@ Resources:
             RetryPolicy: {MaximumRetryAttempts: 1, MaximumEventAgeInSeconds: 900}
   Migrate:
     Type: AWS::Serverless::Function
-    DependsOn: Writer
+    DependsOn: Database
     Properties:
       CodeUri: ../.local/serverless/lambda.zip
       Handler: app.aws_entry.migrate
       Timeout: 300
       Environment:
         Variables:
-          DB_SECRET_ARN: !GetAtt Database.MasterUserSecret.SecretArn
+          DB_SECRET_ARN: !If [Express, 'iam', !GetAtt Database.MasterUserSecret.SecretArn]
           APP_SECRET_ARN: !Ref RuntimeSecret
           ADMIN_SECRET_ARN: !Ref AdminSecret
       Policies:
         - AWSLambdaVPCAccessExecutionRole
-        - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !GetAtt Database.MasterUserSecret.SecretArn}
+        - !If
+          - Express
+          - Statement:
+              - Effect: Allow
+                Action: rds-db:connect
+                Resource: !Sub 'arn:${AWS::Partition}:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:${Database.DBClusterResourceId}/postgres'
+          - Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !GetAtt Database.MasterUserSecret.SecretArn
         - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref RuntimeSecret}
         - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref AdminSecret}
   HttpLogGroup:
@@ -286,7 +327,7 @@ Resources:
       RetentionInDays: 14
   Assets:
     Type: AWS::S3::Bucket
-    DeletionPolicy: Retain
+    DeletionPolicy: RetainExceptOnCreate
     UpdateReplacePolicy: Retain
     Properties:
       PublicAccessBlockConfiguration:
@@ -313,14 +354,14 @@ Resources:
       Name: !Sub '${AWS::StackName}-allow-viewer'
       AutoPublish: true
       FunctionConfig:
-        Comment: Single viewer and SPA routes
+        Comment: Trusted IPv4 only, including sign-in and presentation
         Runtime: cloudfront-js-2.0
       FunctionCode: !Sub |
         function handler(event) {
+          var r = event.request;
           if (event.viewer.ip !== '${ViewerIPv4}') {
             return {statusCode: 403, statusDescription: 'Forbidden'};
           }
-          var r = event.request;
           if (!r.uri.startsWith('/api/') && !r.uri.startsWith('/assets/') && r.uri !== '/logo.svg') {
             r.uri = '/index.html';
           }

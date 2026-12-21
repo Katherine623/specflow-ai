@@ -320,6 +320,7 @@ def listing(
     status: str = "",
     priority: str = "",
     delivery: Filter = "all",
+    brief: bool = False,
     sort: str = "updated_at",
     desc: bool = True,
     page: int = Query(1, ge=1),
@@ -337,6 +338,7 @@ def listing(
         "updated_at": R.updated_at,
     }
     p = projection(m.organization_id)
+    cols["delivery"] = R.delivery
     cols["version"] = R.version
     cols.update({c.key: c for c in p.c if c.key not in ("rank", "rid")})
     query = (
@@ -380,7 +382,32 @@ def listing(
         .limit(size)
         .offset((page - 1) * size)
     )
-    return {"total": count, "items": [serialize(x) for x in rows]}
+    items = [serialize(x) for x in rows]
+    if brief and items:
+        summaries = s.execute(
+            select(R.id, R.original, Version.result)
+            .join(
+                Version,
+                (Version.requirement_id == R.id)
+                & (Version.number == R.version)
+                & (Version.organization_id == m.organization_id),
+            )
+            .where(R.organization_id == m.organization_id, R.id.in_([x["id"] for x in items]))
+        )
+        source = {rid: (text, answer or {}) for rid, text, answer in summaries}
+        for x in items:
+            text, answer = source.get(x["id"], ("", {}))
+            x["brief"] = {
+                "goal": (answer.get("summary", {}).get("content") or text)[:180],
+                "question": next(
+                    (v["content"][:160] for v in answer.get("questions", []) if not v.get("answer")),
+                    None,
+                ),
+                "risk": next((v["content"][:160] for v in answer.get("risks", [])), None),
+                "acceptance": next((v["content"][:200] for v in answer.get("criteria", [])), None),
+                "analyzed": bool(answer),
+            }
+    return {"total": count, "items": items}
 
 
 @router.get("/dashboard")

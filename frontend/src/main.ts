@@ -6,6 +6,8 @@ import "@fontsource-variable/noto-sans-tc";
 import "./style.css";
 import "./delivery.css";
 import "./rc/style.css";
+import "./focus/style.css";
+import "./workday.css";
 import { routes } from "./rc/nav";
 import App from "./App.vue";
 import Dashboard from "./Dashboard.vue";
@@ -14,8 +16,17 @@ const router = createRouter({
   scrollBehavior: () => ({ top: 0 }),
   routes: [
     ...routes,
-    { path: "/login", component: Dashboard },
-    { path: "/", component: Dashboard },
+    { path: "/presentation", component: () => import("./focus/Focus.vue") },
+    {
+      path: "/owner/:part(.*)*",
+      redirect: (to) => ({
+        path: to.path.replace(/^\/owner(?=\/|$)/, "") || "/",
+        query: to.query,
+        hash: to.hash,
+      }),
+    },
+    { path: "/login", component: () => import("./focus/Focus.vue") },
+    { path: "/", component: () => import("./focus/Focus.vue") },
     { path: "/requirements", component: Dashboard },
     { path: "/new", component: () => import("./New.vue") },
     { path: "/requirements/:id", component: () => import("./Review.vue") },

@@ -16,7 +16,7 @@ const mode = ref(s.me?.demo ? "Mock" : "Live"),
   revised = ref(false);
 const meeting = reactive({
     mode: s.me?.demo ? "Mock" : "Manual",
-    title: s.me?.demo ? "Demo · Delegation" : "",
+    title: s.me?.demo ? "代理權限確認會議" : "",
     notes: "",
     meeting: "",
     transcript: "",

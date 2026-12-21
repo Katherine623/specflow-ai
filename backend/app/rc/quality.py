@@ -307,6 +307,8 @@ def sign(body: Sign, s: DB, m: Editor):
             "jira_incomplete",
             "sync_error",
         }
+        if body.phase == "SIT":
+            allowed.add("acceptance_pending")
         check(all(not set(row["gaps"]) - allowed for row in rows), "Resolve test gaps", 409)
         if body.phase == "UAT":
             check(rows[0]["sit"] == "Passed", "SIT sign-off required", 409)
@@ -317,6 +319,7 @@ def sign(body: Sign, s: DB, m: Editor):
     )
     check(
         not last
+        or (body.phase == "UAT" and rows[0]["uat"] == "Stale")
         or (last.phase, last.status, last.baseline) != (body.phase, body.status, rows[0]["baseline"]),
         "Already signed",
         409,

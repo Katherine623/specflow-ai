@@ -1,0 +1,152 @@
+{
+  "date": "2026-12-21",
+  "records": [
+    {
+      "number": 1,
+      "title": "跨國企業報表權限管理",
+      "project": "跨國企業報表權限管理",
+      "owner": "Marcus Lee",
+      "late": true,
+      "confirm": true,
+      "accept": false,
+      "progress": true,
+      "risk": "High",
+      "jira": null,
+      "jira_status": null,
+      "status": "Pending Clarification",
+      "due": "2026-12-20",
+      "action": "blocked",
+      "alerts": [
+        "dependency",
+        "waiting",
+        "late",
+        "blocked"
+      ],
+      "finished": 0,
+      "units": 2,
+      "uat": "Pending",
+      "original": "主管只能下載自己部門的報表。",
+      "priority": "Should Have",
+      "questions": [
+        "代理主管能否下載報表？代理期限及跨部門存取規則為何？"
+      ],
+      "checks": [
+        "Given 主管登入 When 選擇本人部門 Then 可下載該部門報表",
+        "Given 部門資料無法查詢 When 申請下載 Then 拒絕存取並提示重試",
+        "Given 主管登入 When 請求其他部門報表 Then 不提供檔案",
+        "Given 使用者已調離部門 When 請求原部門報表 Then 拒絕存取",
+        "Given 沒有部門資料 When 送出下載要求 Then 提示補齊部門資料"
+      ],
+      "risks": [
+        {
+          "issue": "代理權限逾期或跨部門存取可能造成資料外洩",
+          "mitigation": "核對部門範圍、到期時間和拒絕存取的驗收情境"
+        }
+      ],
+      "tasks": [
+        {
+          "title": "驗證跨部門拒絕下載",
+          "owner": "Marcus Lee",
+          "due": "2026-12-23",
+          "blocked": true,
+          "status": "todo"
+        },
+        {
+          "title": "核對部門與代理名單",
+          "owner": "Marcus Lee",
+          "due": "2026-12-20",
+          "blocked": false,
+          "status": "doing"
+        }
+      ],
+      "proposal": "代理主管也能下載，但權限只有七天。",
+      "signals": [
+        "access",
+        "time"
+      ],
+      "target": "2026-12-28"
+    },
+    {
+      "number": 2,
+      "title": "Jira 完成待驗收",
+      "project": "營運報表下載",
+      "owner": "Alex Chen",
+      "late": false,
+      "confirm": false,
+      "accept": true,
+      "progress": false,
+      "risk": "High",
+      "jira": "MOCK-0002-2",
+      "jira_status": "Done",
+      "status": "Jira Created",
+      "due": null,
+      "action": "accept",
+      "alerts": [
+        "accept"
+      ],
+      "finished": 1,
+      "units": 1,
+      "uat": "Pending",
+      "original": "業務需驗收報表下載功能。",
+      "priority": "Unassigned",
+      "questions": [],
+      "checks": [
+        "Given 使用者（待確認）符合資格 When 執行「業務需驗收報表下載功能」 Then 操作結果符合此項需求並顯示成功狀態",
+        "Given 相依服務無回應 When 送出操作 Then 顯示失敗原因且不重複寫入",
+        "Given 帳號沒有操作權限 When 嘗試執行 Then 拒絕要求且不顯示受限資料",
+        "Given 已達雙方約定的上限 When 再新增一筆 Then 阻止超限並提示限制",
+        "Given 必填資料空白 When 送出表單 Then 標明缺漏欄位並取消送出",
+        "Given 使用者（待確認）符合資格 When 執行「授權的部門主管」 Then 操作結果符合此項需求並顯示成功狀態"
+      ],
+      "risks": [
+        {
+          "issue": "需求範圍不明確",
+          "mitigation": "與客戶逐項確認驗收範圍"
+        }
+      ],
+      "tasks": []
+    },
+    {
+      "number": 3,
+      "title": "CI 測試失敗",
+      "project": "財務匯出服務",
+      "owner": "Alex Chen",
+      "late": false,
+      "confirm": false,
+      "accept": false,
+      "progress": true,
+      "risk": "Medium",
+      "jira": "MOCK-0003-2",
+      "jira_status": "In Progress",
+      "status": "Jira Created",
+      "due": "2026-12-27",
+      "action": "develop",
+      "alerts": [],
+      "finished": 0,
+      "units": 1,
+      "uat": "Pending",
+      "original": "修復報表匯出測試失敗。",
+      "priority": "Unassigned",
+      "questions": [],
+      "checks": [
+        "Given 使用者（待確認）符合資格 When 執行「修復報表匯出測試失敗」 Then 操作結果符合此項需求並顯示成功狀態",
+        "Given 相依服務無回應 When 送出操作 Then 顯示失敗原因且不重複寫入",
+        "Given 帳號沒有操作權限 When 嘗試執行 Then 拒絕要求且不顯示受限資料",
+        "Given 已達雙方約定的上限 When 再新增一筆 Then 阻止超限並提示限制",
+        "Given 必填資料空白 When 送出表單 Then 標明缺漏欄位並取消送出",
+        "Given 使用者（待確認）符合資格 When 執行「授權的部門主管」 Then 操作結果符合此項需求並顯示成功狀態"
+      ],
+      "risks": [
+        {
+          "issue": "需求範圍不明確",
+          "mitigation": "與客戶逐項確認驗收範圍"
+        }
+      ],
+      "tasks": []
+    }
+  ],
+  "weekly": {
+    "zh": "專案週報 · 全部專案\n2026-12-15 – 2026-12-21\n\n管理摘要\n本週新增 3 筆需求、修改 0 筆、核准 0 筆，完成 0 項任務。\n期間完成任務 · 0\n\n目前狀態 · 2026-12-21\n目前 1 項逾期，1 筆待驗收。\n開發中 · 跨國企業報表權限管理, CI 測試失敗\n接下來的里程碑 · 跨國企業報表權限管理 · 部門主管驗收 · 2026-12-28\n高風險專案 · 跨國企業報表權限管理、營運報表下載\n待決策 · 跨國企業報表權限管理\n\n下週優先行動\n- 排除阻礙 · REQ-0001 跨國企業報表權限管理 · Marcus Lee · 2026-12-20\n- 安排驗收 · REQ-0002 Jira 完成待驗收 · Alex Chen\n- 追蹤進度 · REQ-0003 CI 測試失敗 · Alex Chen · 2026-12-27\n來源 · 需求版本、核准紀錄、專案里程碑及任務歷程 · 2026-12-21T01:58:28.225162Z",
+    "en": "Weekly progress · All projects\n2026-12-15 – 2026-12-21\n\nExecutive summary\nNew requests: 3 · Revised: 0 · Approved: 0 · Completed tasks: 0\nCompleted tasks · 0\n\nCurrent snapshot · 2026-12-21\nCurrently overdue: 1. Awaiting acceptance: 1.\nIn progress · 跨國企業報表權限管理, CI 測試失敗\nUpcoming milestones · 跨國企業報表權限管理 · 部門主管驗收 · 2026-12-28\nHigh-risk projects · 跨國企業報表權限管理, 營運報表下載\nDecisions required · 跨國企業報表權限管理\n\nNext week's priorities\n- Resolve blocker · REQ-0001 跨國企業報表權限管理 · Marcus Lee · 2026-12-20\n- Plan acceptance · REQ-0002 Jira 完成待驗收 · Alex Chen\n- Follow up · REQ-0003 CI 測試失敗 · Alex Chen · 2026-12-27\nSources · Request versions, approvals, project milestones and task history · 2026-12-21T01:58:28.225162Z"
+  }
+}

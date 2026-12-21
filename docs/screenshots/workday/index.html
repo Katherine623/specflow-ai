@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpecFlow AI · 介面改版前後比較</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7fb;color:#142d52;font-family:system-ui,"Microsoft JhengHei",sans-serif}
+header,main{max-width:1800px;margin:auto;padding:24px clamp(15px,3vw,54px)}
+header{padding-bottom:0}
+h1{font-size:clamp(20px,2vw,27px);margin:0}
+p{margin:8px 0 20px;color:#425775;font-size:14px;line-height:1.7}
+nav,section{display:flex;flex-wrap:wrap;gap:6px}
+nav{border-bottom:1px solid #d3dfed;padding-bottom:12px}
+section{margin-top:15px;align-items:center}
+button{font:inherit;font-size:14px;cursor:pointer;padding:8px 13px;border:1px solid #d3dfed;background:white;color:#143967;border-radius:7px}
+button[aria-pressed=true]{background:#173e76;color:white;border-color:#173e76}
+button:hover{border-color:#225ea6}
+span{margin-left:auto;color:#445d7f;font-size:13px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:24px}
+figure{margin:0;justify-self:center;width:100%;max-width:var(--width)}
+figcaption{display:flex;gap:14px;align-items:center;margin-bottom:10px;font-weight:600}
+img{width:100%;height:auto;display:block;background:white;box-shadow:0 2px 10px #2343630c;border:1px solid #cedaeb;border-radius:10px}
+</style>
+<header>
+<h1>SpecFlow AI　介面改版前後比較</h1>
+<p>2026 年 12 月 21 日 · 本機 Chromium 實際截圖。兩版皆為獨立範例資料，專案與數字依各版情境而異。點選圖片可查看原尺寸。</p>
+<nav aria-label="畫面"></nav>
+<section aria-label="裝置"><span aria-live="polite"></span></section>
+</header>
+<main></main>
+<script>
+const pages = {home:'工作總覽',requirements:'需求管理',new:'新增需求',review:'需求分析',projects:'專案追蹤',login:'登入',detail:'專案總覽',tasks:'工作',timeline:'時程',delivery:'交付',acceptance:'驗收',settings:'工作區設定',advanced:'進階功能'}
+const sizes = {1440:'桌機 1440 × 940',768:'平板 768 × 1024',390:'手機 390 × 844'}
+const main=document.querySelector('main')
+let page='home', width=1440
+function pick(where, value, label, action) {
+  const b=document.createElement('button')
+  b.dataset.value=value
+  b.textContent=label
+  b.onclick=()=>{action(); show()}
+  document.querySelector(where).insertBefore(b,document.querySelector(where+' span'))
+}
+for(const [key,label] of Object.entries(pages)) pick('nav',key,label,()=>page=key)
+for(const w of [1440,768,390]) pick('section',w,sizes[w],()=>width=w)
+function show(){
+  document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', String([page,String(width)].includes(b.dataset.value))))
+  main.replaceChildren()
+  main.style.setProperty('--width',width+'px')
+  const pair=Object.keys(pages).indexOf(page)<6
+  document.querySelector('span').textContent=pair?'改版前後對照':'新版畫面'
+  for(const version of pair?['before','after']:['after']){
+    const figure=document.createElement('figure'), caption=document.createElement('figcaption'), link=document.createElement('a'), img=new Image()
+    img.alt=caption.textContent=(version==='before'?'改版前':'改版後')+' · '+pages[page]
+    link.href=img.src=version+'-'+page+'-'+width+'.png'
+    link.target='_blank'
+    link.rel='noopener'
+    link.append(img)
+    figure.append(caption,link)
+    main.append(figure)
+  }
+}
+show()
+</script>
+</html>

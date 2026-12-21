@@ -11,11 +11,11 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import select
 
 from ..auth import DB, Actor, Editor, check, digest, log, start_session
-from ..db import DEMO, Member, Org, Requirement, User, env, now, uuid
+from ..db import DEMO, Member, Org, Project, Requirement, User, env, now, uuid
 from ..jira_read import today
 from ..requests import find, scoped
 from .common import Body, Text, add, get, public
-from .models import LocalAccount, Task, TaskEvent
+from .models import Dependency, LocalAccount, Task, TaskEvent
 
 router = APIRouter()
 passwords = PasswordHasher()
@@ -125,6 +125,7 @@ Priority = Literal["normal", "high", "urgent"]
 
 
 class NewTask(Body):
+    project_id: UUID | None = None
     title: Text
     detail: str = Field(default="", max_length=5000)
     requirement_id: UUID | None = None
@@ -179,6 +180,9 @@ def record(s, m, task, changes, comment):
 def create_task(body: NewTask, s: DB, m: Editor):
     owner = check_assignee(s, m, body.assignee_id)
     rid = find(s, m, body.requirement_id).id if body.requirement_id else None
+    project = get(s, m, Project, body.project_id) if body.project_id else None
+    if rid and project:
+        check(find(s, m, rid).project_id == project.id, "Project mismatch", 422)
     task = add(
         s,
         m,
@@ -187,6 +191,7 @@ def create_task(body: NewTask, s: DB, m: Editor):
         detail=body.detail,
         creator_id=m.id,
         assignee_id=owner,
+        project_id=project.id if project and not rid else None,
         requirement_id=rid,
         priority=body.priority,
         due=body.due,
@@ -206,7 +211,33 @@ def create_task(body: NewTask, s: DB, m: Editor):
 
 @router.patch("/tasks/{tid}")
 def change_task(tid: UUID, body: Update, s: DB, m: Actor):
+    s.scalar(select(Org).where(Org.id == m.organization_id).with_for_update())
     task = get(s, m, Task, tid, True)
+    if body.status == "done":
+        unmet = s.scalar(
+            scoped(Dependency, m)
+            .join(Task, Task.id == Dependency.required_id)
+            .where(
+                Dependency.task_id == task.id,
+                Task.organization_id == m.organization_id,
+                Task.status != "done",
+            )
+        )
+        check(not unmet, "Unfinished prerequisites", 409)
+    elif body.status and task.status == "done":
+        check(
+            not s.scalar(
+                scoped(Dependency, m)
+                .join(Task, Task.id == Dependency.task_id)
+                .where(
+                    Dependency.required_id == task.id,
+                    Task.organization_id == m.organization_id,
+                    Task.status == "done",
+                )
+            ),
+            "Reopen dependent work first",
+            409,
+        )
     manager = m.role in ("Admin", "PM")
     check(manager or (m.role == "Engineer" and m.id == task.assignee_id))
     check(task.revision == body.revision, "Conflict. Please refresh.", 409)
@@ -250,7 +281,7 @@ def tasks(s: DB, m: Actor):
         )
     ]
     records = s.execute(
-        select(Task, Requirement.number, Requirement.title)
+        select(Task, Requirement.number, Requirement.title, Requirement.project_id)
         .outerjoin(
             Requirement,
             (Requirement.id == Task.requirement_id) & (Requirement.organization_id == m.organization_id),
@@ -259,7 +290,10 @@ def tasks(s: DB, m: Actor):
         .order_by(Task.updated_at.desc())
     )
     items = []
-    for x, n, title in records:
+    deps = {}
+    for link in s.scalars(scoped(Dependency, m)):
+        deps.setdefault(link.task_id, []).append(link.required_id)
+    for x, n, title, pid in records:
         late = max(0, (day - x.due).days) if x.due and x.status != "done" else 0
         items.append(
             dict(
@@ -276,6 +310,8 @@ def tasks(s: DB, m: Actor):
                     "requirement_id",
                     "updated_at",
                 ),
+                project_id=pid or x.project_id,
+                requires=deps.get(x.id, []),
                 number=n,
                 requirement=title,
                 overdue=late,

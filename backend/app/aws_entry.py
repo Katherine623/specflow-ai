@@ -21,18 +21,26 @@ def secret(key):
 
 @lru_cache
 def configure():
-    if os.getenv("SPECFLOW_LAMBDA") != "1" or os.getenv("APP_ENV") != "production":
+    if os.getenv("SPECFLOW_LAMBDA") != "1" or os.getenv("APP_ENV") not in {"production", "private_demo"}:
         raise RuntimeError("Missing production settings")
     from sqlalchemy import URL
 
-    db = json.loads(secret("DB_SECRET_ARN"))
+    if os.getenv("DB_SECRET_ARN") == "iam":
+        import boto3
+
+        token = boto3.client("rds").generate_db_auth_token(
+            DBHostname=os.environ["DB_HOST"], Port=5432, DBUsername="postgres"
+        )
+        db = {"username": "postgres", "password": token}
+    else:
+        db = json.loads(secret("DB_SECRET_ARN"))
     url = URL.create(
         "postgresql+psycopg",
         username=db["username"],
         password=db["password"],
         host=os.environ["DB_HOST"],
         port=5432,
-        database="specflow",
+        database=os.getenv("DB_NAME", "specflow"),
         query={
             "sslmode": "verify-full",
             "sslrootcert": str(Path(__file__).parent.parent / "rds.pem"),
@@ -41,7 +49,8 @@ def configure():
     )
     os.environ.update(
         DATABASE_URL=url.render_as_string(hide_password=False),
-        DEMO_LOGIN="false",
+        DEMO_LOGIN="true" if os.getenv("APP_ENV") == "private_demo" else "false",
+        DEMO_AUTO_LOGIN="true" if os.getenv("APP_ENV") == "private_demo" else "false",
         LOCAL_SIGNUP="false",
         JIRA_WORKER_ENABLED="false",
         GITHUB_WORKER_ENABLED="false",
@@ -52,6 +61,11 @@ def configure():
 @lru_cache
 def origin_key():
     return secret("ORIGIN_SECRET_ARN")
+
+
+@lru_cache
+def owner_key():
+    return secret("OWNER_SECRET_ARN")
 
 
 @lru_cache
@@ -73,6 +87,12 @@ def http(event, context):
         or not hmac.compare_digest(key, origin_key())
     ):
         return {"statusCode": 403, "body": "Forbidden"}
+    if os.getenv("APP_ENV") == "private_demo":
+        from .owner_gate import authorize
+
+        failure = authorize(event, owner_key())
+        if failure:
+            return failure
     configure()
     return adapter()(event, context)
 

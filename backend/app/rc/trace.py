@@ -16,6 +16,7 @@ from ..requests import scoped
 from .common import ratio, version
 from .exports import export
 from .models import (
+    AcceptanceMark,
     Case,
     Decision,
     Defect,
@@ -83,6 +84,9 @@ def matrix(s, m, rid=None, vid=None):
     def all_of(model, key="version_id", values=vids):
         return list(s.scalars(scoped(model, m).where(getattr(model, key).in_(values))))
 
+    marks = defaultdict(dict)
+    for mark in sorted(all_of(AcceptanceMark), key=lambda x: x.ordinal):
+        marks[mark.version_id][mark.code] = mark
     frs = all_of(Functional)
     crit = index(all_of(Criterion, "functional_id", [f.id for f in frs]), "functional_id")
     funcs = index(frs, "version_id")
@@ -118,6 +122,27 @@ def matrix(s, m, rid=None, vid=None):
                 for p in repos[link.repo_id].data.get("pulls", [])
             ):
                 valid.append(link)
+        development = []
+        for link in valid:
+            repository = repos[link.repo_id]
+            pull = next(
+                (
+                    x
+                    for x in repository.data.get("pulls", [])
+                    if x["number"] == link.pr and x["sha"] == link.sha
+                ),
+                {},
+            )
+            development.append(
+                {
+                    "repo": repository.name,
+                    "mode": repository.mode,
+                    "pr": link.pr,
+                    "sha": link.sha,
+                    "state": "merged" if pull.get("merged") else pull.get("state"),
+                    "title": pull.get("title"),
+                }
+            )
         shas = {x.sha for x in valid}
         pairs_by_repo = {(x.repo_id, x.sha) for x in valid}
         ci = {
@@ -209,6 +234,8 @@ def matrix(s, m, rid=None, vid=None):
                     "criterion": a.content if a else None,
                     "category": a.category if a else None,
                     "jira": jira,
+                    "issue_id": issue.id if issue else None,
+                    "updated": r.updated_at,
                     "stage": d.stage if d else None,
                     "jira_status": d.status if d else None,
                     "assignee": d.assignee if d else None,
@@ -216,6 +243,7 @@ def matrix(s, m, rid=None, vid=None):
                     "synced": d.last_synced_at if d else None,
                     "prs": sorted({x.pr for x in valid if x.pr}),
                     "commits": sorted(shas),
+                    "development": development,
                     "repos": sorted({x.repo_id for x in valid}),
                     "ci": list(ci.values()),
                     "reports": [x.id for x in current_reports],
@@ -250,7 +278,25 @@ def matrix(s, m, rid=None, vid=None):
             sit != "Passed" or last_by_phase.get("SIT", 0) > last_by_phase.get("UAT", 0)
         ) and uat == "Passed":
             uat = "Stale"
+        pending_checks = (
+            any(
+                marks[v.id].get(row["ac"]) is None or marks[v.id][row["ac"]].state != "passed"
+                for row in rowset
+            )
+            if marks[v.id]
+            else False
+        )
+        if uat == "Passed" and (
+            pending_checks
+            or any(
+                mark.created_at > next(x.created_at for x in decisions[v.id] if x.phase == "UAT")
+                for mark in marks[v.id].values()
+            )
+        ):
+            uat = "Stale"
         for row in rowset:
+            if pending_checks:
+                row["gaps"].append("acceptance_pending")
             row.update(sit=sit, uat=uat, baseline=baseline, releases=[x.name for x in releases[v.id]])
             if sit != "Passed":
                 row["gaps"].append("sit")

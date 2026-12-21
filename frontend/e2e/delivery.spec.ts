@@ -8,8 +8,8 @@ async function create(p: Page) {
   await p.goto("/new");
   await button(p, "載入範例").click();
   await p.locator("dialog .option").first().click();
-  await button(p, "AI 分析").click();
-  await button(p, "帶入示範答覆").click();
+  await button(p, "AI 分析需求").click();
+  await button(p, "帶入範例答覆").click();
   await button(p, "依答覆重新分析").click();
   await button(p, "確認").click();
   await expect(p.locator(".review .badge")).toHaveText("待審核");
@@ -38,6 +38,7 @@ test("AC-021 022 023 024 025 • progress, UAT, webhooks, version tabs and timel
   page: p,
 }) => {
   const key = await create(p);
+  await button(p, "查看完整規格").click();
   await expect(p.getByRole("tab")).toHaveCount(5);
   await tab(p, "需求總覽").click();
   await expect(p.locator(".overview")).toContainText("交付測試");
@@ -86,6 +87,8 @@ test("AC-026 027 028 • list filters, direct sync, drawer, error recovery, colu
 }) => {
   const key = await create(p);
   await p.goto("/requirements");
+  await expect(p.locator(".briefGrid")).toContainText("下一步");
+  await button(p, "交付詳情").click();
   await p.getByRole("searchbox").fill(key);
   await expect(p.locator("tbody tr")).toHaveCount(1);
   await button(p, "Sync " + key).click();
@@ -134,9 +137,10 @@ test("AC-029 • viewer sees delivery without sync controls and cross-tenant acc
   const key = await create(p);
   const url = p.url().split("?")[0] + "?tab=delivery";
   await button(p, "Profile").click();
+  await p.locator(".switchWorkspace summary").click();
   await p
     .locator("dialog .option")
-    .filter({ hasText: "Demo Company A" })
+    .filter({ hasText: "Northline Systems" })
     .filter({ hasText: "Viewer" })
     .click();
   await expect(p.locator(".profile")).toContainText("Viewer");
@@ -144,12 +148,13 @@ test("AC-029 • viewer sees delivery without sync controls and cross-tenant acc
   await expect(p.locator(".ticketHead")).toContainText(key);
   await expect(button(p, "立即同步")).toHaveCount(0);
   await button(p, "Profile").click();
+  await p.locator(".switchWorkspace summary").click();
   await p
     .locator("dialog .option")
-    .filter({ hasText: "Demo Company B" })
+    .filter({ hasText: "Ternion Digital" })
     .filter({ hasText: "PM" })
     .click();
-  await expect(p.locator(".org")).toContainText("Demo Company B");
+  await expect(p.locator(".org")).toContainText("Ternion Digital");
   await p.goto(url);
   await expect(p.getByRole("alert")).toContainText("找不到資料");
 });

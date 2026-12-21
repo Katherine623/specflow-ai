@@ -72,6 +72,7 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
   await go("trace");
   await expect(p.locator("tbody").first()).toContainText("通過");
   await p.goto("/requirements/" + rid);
+  await btn(p, "查看完整規格").click();
   await p.getByRole("tab", { name: "Jira 交付" }).click();
   await p.getByLabel("Sync scenario").selectOption("done");
   await btn(p, "立即同步").click();
@@ -153,8 +154,10 @@ test("S17–20 • risks and tools, dark mode, responsive navigation, viewer", a
   await btn(p, "Theme").click();
   await btn(p, "Language").click();
   await expect(p.locator("html")).toHaveClass(/dark/);
-  await p.getByRole("textbox", { name: "Find a page" }).fill("report");
-  await p.getByRole("link", { name: "Executive reports" }).click();
+  await btn(p, "Profile").click();
+  await p.getByRole("link", { name: "Settings & more" }).click();
+  await p.getByRole("searchbox", { name: "Find a page" }).fill("report");
+  await p.getByRole("link", { name: /Executive reports/ }).click();
   await expect(p.locator(".metrics")).toBeVisible();
   for (const width of [820, 390]) {
     await p.setViewportSize({ width, height: 940 });
@@ -165,9 +168,10 @@ test("S17–20 • risks and tools, dark mode, responsive navigation, viewer", a
     ).toBeTruthy();
   }
   await btn(p, "Profile").click();
+  await p.locator(".switchWorkspace summary").click();
   await p
     .locator("dialog .option")
-    .filter({ hasText: "Demo Company A" })
+    .filter({ hasText: "Northline Systems" })
     .filter({ hasText: "Viewer" })
     .click();
   await expect(p.locator(".profile")).toContainText("Viewer");
@@ -198,7 +202,7 @@ test("S11 S19 • report filters, PDF, RTM exports and no data", async ({
   await p
     .locator(".rc form select")
     .first()
-    .selectOption({ label: "Demo · failure" });
+    .selectOption({ label: "財務匯出服務" });
   await apply();
   await expect(p.locator(".rcGrid tbody tr")).toHaveCount(1);
   await expect(p.locator(".rcGrid tbody")).toContainText("CI 測試失敗");

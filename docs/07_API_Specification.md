@@ -122,3 +122,53 @@ Jira 採 [Cloud Basic Auth](https://developer.atlassian.com/cloud/jira/platform/
 ## 非同步分析
 
 POST /api/requirements/{rid}/analyze 仍要求 PM 或 Admin 與當前 revision。原有同步模式回 200。設定 ANALYSIS_QUEUE_URL 後回 202 和 Analyzing 的需求快照。前端每五秒 GET /api/requirements/{rid} 直到完成，沒有額外開放工作查詢或遷移端點。佇列無法接受工作回 503，請先重新讀取需求。已領取的工作如遇程序中斷，確認狀態後五分鐘可用既有 recover 端點。開發時設定 LOCAL_ASYNC_ANALYSIS=true 可用本機背景工作測試，不會連線 AWS。
+
+
+## TPM 工作介面
+
+所有路徑以 `/api` 開頭，須有有效會員權杖。「編輯」限 PM 或 Admin。未登入回 401、角色不足回 403、跨組織資源回 404、版本衝突或相依阻擋回 409、輸入錯誤回 422。
+
+| 方法與路徑 | 權限 | 契約 |
+|---|---|---|
+| GET /briefing | 會員 | 日期、更新時間、專案健康、去重待辦、開發分子分母、負責人、來源連結 |
+| GET /briefing/weekly | 會員 | project、start、end 可選，日界採工作區設定，預設近七天，回 zh、en、from、to、has_data |
+| GET /requirements | 會員 | brief=true 加入摘要資料。保留關鍵字、排序、分頁與交付篩選 |
+| GET /changes/{rid} | 會員 | 決策版本、決策人、提案、理由和證據 |
+| POST /changes/{rid} | 會員 | revision、proposal。預覽原核准版、現版、補充內容、相關任務與檢查 |
+| POST /changes/{rid}/decision | 編輯 | 另帶 option 為 phase、scope 或 plan，reason 必填。apply 預設 false，為真才追加原文並重設審核 |
+| POST /plans | 編輯 | name、owner_id、start、due、status、milestones。更新須附 project_id、revision。里程碑有 title、due、done |
+| GET 或 POST /tasks | 讀取為會員，建立限編輯 | 支援 project_id。GET 回傳 members、tasks、requires |
+| PUT /tasks/{tid}/dependencies | 編輯 | revision、requires 取代前置清單，拒絕循環、跨專案及非法完成 |
+| GET /checklist/{rid} | 會員 | 目前版本、逐條狀態、歷史、開發、CI、SIT、UAT 和交付 |
+| POST /checklist/{rid} | 編輯 | version_id、code、ordinal、state、comment、evidence、reason。pending、passed、failed、retest 四態。通過要證據、未通過要原因 |
+| POST /showcase | 示範編輯 | 同組織重複載入傳回同一案例，指定新的 copy_id 才另建 |
+| POST /copilot | 會員 | question、rid、project、en、tool、use_model。受控查詢，未授權不可呼叫外部模型 |
+
+範例先從需求詳情讀取 revision，使用 POST /changes/{rid} 預覽。
+
+```json
+{"revision": 3, "proposal": "代理主管也能下載，但權限只有七天。"}
+```
+
+欲保存決策，加上 option、reason 與 apply，改送決策端點。每次收到 409 均需重讀版本，不要盲目重試。
+
+## AWS 私人展示帳號
+
+僅適用於 `DemoWorkspace=true` 的 AWS Lambda。先檢查 CloudFront 來源憑證及網站啟用狀態。這組 API 在 FastAPI 前處理，不改本機 API 契約。所有回應設為 no-store。
+
+| 方法與路徑 | 用途 | 限制與結果 |
+|---|---|---|
+| GET /api/access | 判斷是否顯示擁有者登入頁 | 未登入只回傳 owner_locked。已登入回傳 owner、expires_in、auto_demo、signup |
+| POST /api/owner/unlock | 驗證唯一帳號與密碼 | 只透過 HTTPS，以 x-specflow-username 和 x-specflow-owner 傳入，錯誤回 403。成功設定一小時的 Secure、HttpOnly、SameSite=Strict Cookie |
+| POST /api/owner/present | 載入三筆示範及雙語週報 | 需擁有者 Cookie，回應同時清除 Cookie，無查詢或寫入業務資料 |
+| POST /api/owner/lock | 清除目前瀏覽器的擁有者 Cookie | 工作區登出先使用既有 /api/logout 撤銷應用程式的登入權杖 |
+
+未登入的帳號清單、Demo 登入、展示資料及其他工作區請求均回 401。工作區 API 繼續套用原本的會員、權杖和組織權限檢查。登出清除瀏覽器內的擁有者 Cookie，已被複製的有效簽章仍有可能在期限內使用。請勿保存或分享請求標頭、瀏覽器 HAR、追蹤檔或密碼。
+
+## 工作總覽與專案頁的讀取欄位
+
+- `GET /api/me` 的 `providers` 顯示各服務是否具備此工作區的讀取設定。它不是連線健檢結果。Salesforce 入口使用 `providers.SALESFORCE` 判斷，實際請求另由後端驗證權限。前端不取得任何外部金鑰。
+- `GET /api/briefing` 的 `items[].next_task` 為用來判斷下一步的工作名稱，可為空。首頁直接篩選 `late`、`confirm`、`progress` 和 `accept`。一項工作可符合多種條件。
+- `projects[].customers` 為同專案下不重複的客戶名稱。`decision` 只採用本組織、本人擁有、有效、明確關聯專案的手動或模擬會議決議。`change` 是最近一筆相關變更決策，包含 `rid`、`proposal` 和 `reason`。缺少資料時回傳空陣列或空值。以群組查詢整理，沒有逐專案讀取資料庫。
+- `GET /api/briefing/weekly` 沿用既有登入與專案篩選。前端以 `/projects?project=…&view=delivery` 指定顯示位置，進入工作或驗收時仍須授權。網址參數不具授權效果。
+- 擁有者展示端點只對內建合成快照平移日期。一般工作區資料不會被重寫。
