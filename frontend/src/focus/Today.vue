@@ -12,9 +12,19 @@ import {
   FileText,
   Sparkles,
   CheckCircle2,
+  ShieldAlert,
 } from "lucide-vue-next";
 import { useStore, type Data } from "../store";
-import { act, reason, focusItems, progress, projectLink } from "./brief";
+import {
+  act,
+  reason,
+  focusItems,
+  progress,
+  projectLink,
+  projectRiskImpact,
+  projectRiskReason,
+  riskProjects,
+} from "./brief";
 const { data } = defineProps<{ data: Data }>();
 const s = useStore(),
   { t } = s;
@@ -64,6 +74,7 @@ const day = computed(() =>
 );
 const all = computed<Data[]>(() => data.items);
 const today = computed(() => focusItems(all.value));
+const risks = computed(() => riskProjects(data.projects));
 const active = computed<Data[]>(() =>
   data.projects.filter(
     (p: Data) =>
@@ -127,6 +138,13 @@ function due(x: Data) {
   if (x.today) return t("今天到期", "Due today");
   return x.due?.slice(5).replace("-", "/") || t("待安排", "To schedule");
 }
+function riskLevel(x: Data) {
+  if (x.risk === "High" || x.blocked || x.late)
+    return t("高風險", "High risk");
+  if (x.risk === "Medium" || x.confirm || x.accept)
+    return t("需要關注", "Needs attention");
+  return t("待追蹤", "Monitor");
+}
 function open(e: MouseEvent, name: string) {
   (e.currentTarget as HTMLElement).dispatchEvent(
     new CustomEvent(name, { bubbles: true }),
@@ -170,14 +188,78 @@ function open(e: MouseEvent, name: string) {
       <span class="digestIcon"><Sparkles /></span>
       <div>
         <h2>
-          {{ t("AI 今日工作摘要", "AI daily brief")
-          }}<small>{{ t("依工作紀錄整理", "From work records") }}</small>
+          {{ t("今日工作建議", "Today’s focus")
+          }}<small>{{ t("依目前工作整理", "Based on current work") }}</small>
         </h2>
         <p>{{ detail }}</p>
       </div>
       <button @click="open($event, 'ask')">
-        {{ t("詢問 AI", "Ask AI") }}<ArrowRight />
+        {{ t("問助手", "Ask assistant") }}<ArrowRight />
       </button>
+    </section>
+    <section
+      class="deliveryHealth"
+      aria-labelledby="delivery-health-title"
+    >
+      <header class="deliveryHealthHead">
+        <div>
+          <div class="deliveryHealthKicker">
+            <ShieldAlert />{{ t("交付健康", "Delivery health") }}
+          </div>
+          <h2 id="delivery-health-title">
+            {{ t("今天先注意的專案", "Projects to watch today") }}
+            <small>{{ risks.length }}</small>
+          </h2>
+          <p>
+            {{
+              t(
+                "先看紅色專案，再按下一步處理；下面的清單是今天要做的工作。",
+                "Start with red projects, then follow the next action. The list below contains today’s work.",
+              )
+            }}
+          </p>
+        </div>
+        <RouterLink class="deliveryHealthLink" to="/projects">
+          {{ t("查看專案追蹤", "Open project tracking") }}<ArrowRight />
+        </RouterLink>
+      </header>
+      <div v-if="risks.length" class="healthGrid">
+        <RouterLink
+          v-for="x of risks"
+          :key="x.id"
+          class="healthCard"
+          :class="{ high: x.risk === 'High' || x.blocked || x.late }"
+          :to="projectLink(x.name)"
+        >
+          <div class="healthCardMeta">
+            <span class="healthLevel">{{
+              riskLevel(x)
+            }}</span>
+            <span>{{ x.due || t("尚未排期", "Unscheduled") }}</span>
+          </div>
+          <strong>{{ s.displayName(x.name) }}</strong>
+          <p>
+            <b>{{ t("風險原因", "Risk") }}</b>
+            {{ projectRiskReason(x, s.en) }}
+          </p>
+          <p class="healthImpact">{{ projectRiskImpact(x, s.en) }}</p>
+          <div class="healthCardFooter">
+            <span>{{
+              x.owners?.join(", ") || t("尚未指派負責人", "Owner not assigned")
+            }}</span>
+            <span>{{ act(x.action, s.en) }}<ArrowUpRight /></span>
+          </div>
+        </RouterLink>
+      </div>
+      <div v-else class="healthEmpty">
+        <CheckCircle2 />
+        <span>{{
+          t(
+            "目前沒有需要升級的交付風險。",
+            "No delivery risks need escalation right now.",
+          )
+        }}</span>
+      </div>
     </section>
     <div class="workColumns">
       <section ref="priorities" class="workList priorities">

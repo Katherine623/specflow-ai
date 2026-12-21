@@ -46,6 +46,99 @@ export function focusItems(items: Data[]) {
         (x.mine && x.action === "task" && !x.due)),
   );
 }
+function riskWeight(x: Data) {
+  return (
+    (x.blocked ? 100 : 0) +
+    (x.late ? 80 : 0) +
+    (x.risk === "High" ? 60 : x.risk === "Medium" ? 30 : 0) +
+    (Array.isArray(x.alerts) ? x.alerts.length * 5 : 0) +
+    (x.confirm ? 8 : 0) +
+    (x.accept ? 5 : 0)
+  );
+}
+export function riskItems(items: Data[]) {
+  return items
+    .filter(
+      (x) =>
+        !x.done &&
+        (x.risk === "High" ||
+          x.blocked ||
+          x.late ||
+          x.confirm ||
+          x.accept ||
+          (Array.isArray(x.alerts) && x.alerts.length > 0)),
+    )
+    .sort((a, b) => riskWeight(b) - riskWeight(a))
+    .slice(0, 3);
+}
+function projectRiskWeight(x: Data) {
+  return (
+    (x.risk === "High" ? 100 : x.risk === "Medium" ? 50 : 0) +
+    (x.reason === "blocked" ? 80 : 0) +
+    (x.late ? 40 : 0) +
+    (x.waiting ? 20 : 0) +
+    (x.reason ? 10 : 0)
+  );
+}
+export function riskProjects(projects: Data[]) {
+  return projects
+    .filter(
+      (x) =>
+        x.risk === "High" ||
+        x.risk === "Medium" ||
+        x.late ||
+        x.waiting > 0 ||
+        x.reason,
+    )
+    .sort((a, b) => projectRiskWeight(b) - projectRiskWeight(a))
+    .slice(0, 3);
+}
+export function projectRiskReason(x: Data, en: boolean) {
+  if (x.late) return en ? "Project or milestone is overdue." : "專案或里程碑已逾期。";
+  if (x.reason === "owner")
+    return en ? "A delivery owner has not been assigned." : "交付工作尚未指派負責人。";
+  if (x.waiting)
+    return en ? "Acceptance or review is still open." : "驗收或審核仍未完成。";
+  if (x.reason === "blocked")
+    return en ? "A delivery task is blocked." : "專案中有工作受到阻礙。";
+  if (x.change)
+    return en ? "A recent scope change needs a decision." : "最近有範圍變更需要做決策。";
+  return en ? "Review the project signals before the next checkpoint." : "請在下一個檢查點前核對專案狀態。";
+}
+export function projectRiskImpact(x: Data, en: boolean) {
+  if (x.late)
+    return en ? "The committed date or next milestone may be affected." : "已承諾的交期或下一個里程碑可能受到影響。";
+  if (x.waiting)
+    return en ? "The project cannot be considered ready until the open checks are closed." : "未完成確認前，不能把專案視為可以交付。";
+  if (x.reason === "blocked")
+    return en ? "Downstream work may wait for the blocker." : "後續工作可能必須等待阻礙排除。";
+  return en ? "Open the project to confirm the owner and next action." : "請進入專案確認負責人和下一步。";
+}
+export function riskImpact(x: Data, en: boolean) {
+  if (x.blocked)
+    return en
+      ? "Downstream work cannot proceed until the blocker is resolved."
+      : "後續工作無法繼續，必須先解除阻礙。";
+  if (x.late)
+    return en
+      ? "The delay may affect the next milestone or committed date."
+      : "目前延遲可能影響下一個里程碑或已承諾的交期。";
+  if (x.accept)
+    return en
+      ? "Delivery is not complete until acceptance evidence is recorded."
+      : "在完成驗收並留下證據前，不能視為已完成交付。";
+  if (x.confirm)
+    return en
+      ? "A decision is still open and may create avoidable rework."
+      : "決策尚未完成，可能造成後續返工或範圍不一致。";
+  if (x.alerts?.includes("dependency"))
+    return en
+      ? "A prerequisite is still open and needs an owner."
+      : "前置工作尚未完成，需要明確的負責人和下一步。";
+  return en
+    ? "Review the evidence before the next delivery checkpoint."
+    : "請在下一個交付檢查點前核對相關證據。";
+}
 export function progress(x: Data) {
   return x.units ? Math.round((x.finished * 100) / x.units) : null;
 }

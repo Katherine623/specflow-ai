@@ -364,6 +364,166 @@ a:focus-visible {
   color: var(--purple);
   border: 1px solid #7095bc50;
 }
+.deliveryHealth {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin-bottom: 24px;
+  overflow: hidden;
+}
+.deliveryHealthHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 19px 22px 16px;
+}
+.deliveryHealthKicker {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.deliveryHealthKicker svg {
+  width: 16px;
+  height: 16px;
+}
+.deliveryHealth h2 {
+  margin-top: 7px;
+  font-size: 17px;
+}
+.deliveryHealth h2 small {
+  margin-left: 8px;
+  border-radius: 6px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 12px;
+  padding: 3px 7px;
+  vertical-align: middle;
+}
+.deliveryHealthHead p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  margin-top: 5px;
+}
+.deliveryHealthLink {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  color: var(--purple);
+  font-size: 13px;
+  font-weight: 600;
+  padding-top: 4px;
+}
+.deliveryHealthLink svg {
+  width: 15px;
+  height: 15px;
+}
+.healthGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+.healthCard {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--paper);
+  padding: 15px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.healthCard:hover {
+  border-color: #9ab5d3;
+  box-shadow: 0 4px 14px #1523490e;
+}
+.healthCard.high {
+  border-color: #e8b3b8;
+}
+.healthCardMeta,
+.healthCardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.healthCardMeta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.healthLevel {
+  border-radius: 6px;
+  background: #fff4dd;
+  color: #96600b;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 4px 7px;
+  white-space: nowrap;
+}
+.healthCard.high .healthLevel {
+  background: #fdeced;
+  color: var(--danger);
+}
+.healthCard > strong {
+  color: var(--fig);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.healthCard > p {
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 0;
+}
+.healthCard > p b {
+  color: var(--fig);
+  font-weight: 650;
+}
+.healthCard .healthImpact {
+  color: var(--muted);
+}
+.healthCardFooter {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: auto;
+  padding-top: 10px;
+}
+.healthCardFooter span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--purple);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.healthCardFooter svg {
+  width: 14px;
+  height: 14px;
+}
+.healthEmpty {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-top: 1px solid var(--line);
+  color: var(--positive);
+  font-size: 13px;
+  padding: 18px 22px;
+}
+.healthEmpty svg {
+  width: 18px;
+  height: 18px;
+}
 .workColumns {
   display: grid;
   grid-template-columns: 1.48fr minmax(370px, 1fr);
@@ -698,6 +858,9 @@ progress::-webkit-progress-value {
     grid-template-columns: 1.25fr minmax(335px, 1fr);
     gap: 16px;
   }
+  .healthGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .dayMetrics button {
     padding: 18px 16px;
     gap: 12px;
@@ -759,6 +922,13 @@ progress::-webkit-progress-value {
     grid-template-columns: auto 1fr;
     gap: 0;
     padding: 0 19px;
+  }
+  .deliveryHealthHead {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .healthGrid {
+    grid-template-columns: 1fr;
   }
   .topInner .focusNav {
     order: 3;
