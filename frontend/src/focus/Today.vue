@@ -74,6 +74,7 @@ const day = computed(() =>
 );
 const all = computed<Data[]>(() => data.items);
 const today = computed(() => focusItems(all.value));
+const mineCount = computed(() => today.value.filter((x) => x.mine).length);
 const risks = computed(() => riskProjects(data.projects));
 const active = computed<Data[]>(() =>
   data.projects.filter(
@@ -267,14 +268,23 @@ function open(e: MouseEvent, name: string) {
           <h2>
             {{
               metrics.find((c) => c.key === filter)?.title ||
-              t("今日優先處理事項", "Today’s priorities")
+              t("今天要處理的事", "Today’s work")
             }}<small>{{ list.length }}</small>
           </h2>
-          <label class="row"
-            ><input type="checkbox" v-model="mine" />{{
-              t("只看我的", "Mine only")
-            }}</label
-          >
+          <div class="queueControls">
+            <button
+              class="queueMine"
+              :aria-pressed="mine"
+              @click="mine = !mine"
+            >
+              {{ t("需要我處理", "My actions") }}<b>{{ mineCount }}</b>
+            </button>
+            <label class="row queueAll"
+              ><input type="checkbox" v-model="mine" />{{
+                t("只看我的", "Mine only")
+              }}</label
+            >
+          </div>
         </header>
         <button v-if="filter" class="ghost link dayBack" @click="filter = ''">
           {{ t("返回今日待辦", "Back to priorities") }}

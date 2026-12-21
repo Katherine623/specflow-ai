@@ -559,6 +559,35 @@ a:focus-visible {
   color: var(--muted);
   font-weight: 400;
 }
+.queueControls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.queueMine {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--purple);
+  font-size: 12px;
+  padding: 6px 9px;
+}
+.queueMine[aria-pressed="true"] {
+  background: var(--tint);
+  border-color: var(--purple);
+}
+.queueMine b {
+  border-radius: 5px;
+  background: var(--soft);
+  color: var(--fig);
+  font-size: 11px;
+  padding: 1px 5px;
+}
+.queueAll {
+  white-space: nowrap;
+}
 .workList header input {
   accent-color: var(--purple);
 }
@@ -816,6 +845,39 @@ progress::-webkit-progress-value {
 }
 .enterprise .reviewTools {
   margin-bottom: 12px;
+}
+.enterprise .reviewPrimaryLinks,
+.enterprise .reviewEvidenceLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 19px;
+}
+.enterprise .reviewEvidence {
+  color: var(--purple);
+  font-size: 13px;
+  font-weight: 550;
+}
+.enterprise .reviewEvidence summary {
+  cursor: pointer;
+  list-style: none;
+}
+.enterprise .reviewEvidence summary::-webkit-details-marker {
+  display: none;
+}
+.enterprise .reviewEvidence summary::after {
+  content: "＋";
+  margin-left: 5px;
+}
+.enterprise .reviewEvidence[open] summary::after {
+  content: "−";
+}
+.enterprise .reviewEvidenceLinks {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
 }
 .enterprise .review .analysis > header {
   background: var(--paper);
@@ -1079,6 +1141,12 @@ progress::-webkit-progress-value {
   .workList footer,
   .dayProject {
     padding: 14px;
+  }
+  .queueControls {
+    gap: 8px;
+  }
+  .queueAll {
+    display: none;
   }
   .dayItem {
     grid-template-columns: 7px 1fr auto;

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useRoute } from "vue-router";
-import { act, progress } from "./brief";
+import { act, progress, readinessChecks } from "./brief";
 import { computed, ref, onMounted } from "vue";
 import { useStore, type Data } from "../store";
 import { label } from "../rc/shared";
 import Modal from "../Modal.vue";
 import Checklist from "./Checklist.vue";
 import { alertNames } from "./brief";
+import { CheckCircle2, CircleAlert } from "lucide-vue-next";
 const props = defineProps<{ project?: Data; items?: Data[] }>(),
   emit = defineEmits(["reload"]),
   s = useStore(),
@@ -85,8 +86,10 @@ const tabs = [
   ["overview", "總覽", "Overview"],
   ["tasks", "工作", "Tasks"],
   ["timeline", "時程", "Timeline"],
+  ["governance", "風險與決策", "Risks & decisions"],
   ["delivery", "交付", "Delivery"],
   ["acceptance", "驗收", "Acceptance"],
+  ["readiness", "發布準備", "Release readiness"],
 ];
 const tab = computed(
   () => tabs.find(([key]) => key === route.query.view)?.[0] || "overview",
@@ -111,6 +114,14 @@ const events = computed(() =>
       })),
   ].sort((a, b) => a.due.localeCompare(b.due)),
 );
+const readiness = computed(() => {
+  const checks = readinessChecks(props.project || {}, records.value, s.en);
+  return {
+    checks,
+    passed: checks.filter((x) => x.ready).length,
+    ready: checks.every((x) => x.ready),
+  };
+});
 </script>
 <template>
   <section class="projectWork">
@@ -224,6 +235,97 @@ const events = computed(() =>
           <time>{{ w.due }}</time><span>{{ w.kind }}</span
           ><strong>{{ w.title }}</strong>
           <span>{{ w.done ? t("已完成", "Done") : t("待完成", "Open") }}</span>
+        </div>
+      </template>
+      <template v-if="tab === 'governance'">
+        <div class="governanceGrid">
+          <section class="governanceCard">
+            <small>{{ t("目前決議", "Current decision") }}</small>
+            <p v-if="project.decision">{{ project.decision }}</p>
+            <p v-else class="muted">
+              {{ t("尚未記錄專案決議。", "No project decision recorded.") }}
+            </p>
+            <RouterLink class="link" to="/meetings">{{
+              t("查看會議紀錄", "View meeting notes")
+            }} →</RouterLink>
+          </section>
+          <section class="governanceCard">
+            <small>{{ t("最近變更", "Latest change") }}</small>
+            <p v-if="project.change">
+              {{ project.change.proposal }} {{ project.change.reason }}
+            </p>
+            <p v-else class="muted">
+              {{ t("目前沒有待處理變更。", "No open change.") }}
+            </p>
+            <RouterLink
+              v-if="project.change"
+              class="link"
+              :to="'/requirements/' + project.change.rid + '?details=1'"
+              >{{ t("查看變更影響", "Review change impact") }} →</RouterLink
+            >
+          </section>
+        </div>
+        <h3>{{ t("需要處理的風險", "Risks to address") }}</h3>
+        <p v-if="!records.some((x) => x.alerts?.length || x.risk === 'High')" class="muted">
+          {{ t("目前沒有待處理風險。", "No open risks.") }}
+        </p>
+        <RouterLink
+          v-for="x of records.filter((x) => x.alerts?.length || x.risk === 'High')"
+          :key="x.id"
+          class="governanceRisk"
+          :to="'/risks?rid=' + x.id"
+        >
+          <span>
+            <strong>{{ s.displayName(x.title) }}</strong>
+            <small>{{ x.owner || t("待指派", "Unassigned") }}</small>
+          </span>
+          <span>{{ t("查看處理方式", "Review action") }} →</span>
+        </RouterLink>
+      </template>
+      <template v-if="tab === 'readiness'">
+        <section
+          class="readinessSummary"
+          :class="{ ready: readiness.ready }"
+        >
+          <div>
+            <small>{{ t("發布準備度", "Release readiness") }}</small>
+            <h2>
+              {{
+                readiness.ready
+                  ? t("可以發布", "Ready to release")
+                  : t("目前不能發布", "Not ready to release")
+              }}
+            </h2>
+            <p>
+              {{
+                readiness.ready
+                  ? t("所有檢查都已完成。", "All checks are complete.")
+                  : t(
+                      "先處理下方未完成的項目，再決定是否發布。",
+                      "Resolve the open checks before deciding to release.",
+                    )
+              }}
+            </p>
+          </div>
+          <strong>{{ readiness.passed }}/{{ readiness.checks.length }}</strong>
+        </section>
+        <div class="readinessList">
+          <div
+            v-for="check in readiness.checks"
+            :key="check.key"
+            class="readinessItem"
+            :class="{ done: check.ready }"
+          >
+            <CheckCircle2 v-if="check.ready" />
+            <CircleAlert v-else />
+            <div>
+              <strong>{{ check.label }}</strong>
+              <small>{{ check.detail }}</small>
+            </div>
+            <span>{{
+              check.ready ? t("完成", "Done") : t("待處理", "Open")
+            }}</span>
+          </div>
         </div>
       </template>
       <template v-if="['overview', 'delivery', 'acceptance'].includes(tab)">
@@ -583,6 +685,73 @@ const events = computed(() =>
 }
 .projectWork button {
   white-space: normal;
+}
+.readinessSummary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  border: 1px solid #e8b3b8;
+  border-radius: 12px;
+  background: #fff7f7;
+  padding: 18px;
+}
+.readinessSummary.ready {
+  border-color: #9bd5c5;
+  background: #f1fbf7;
+}
+.readinessSummary small,
+.readinessSummary p,
+.readinessItem small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.readinessSummary h2 {
+  margin: 4px 0;
+  color: var(--danger);
+  font-size: 20px;
+}
+.readinessSummary.ready h2 {
+  color: var(--positive);
+}
+.readinessSummary p {
+  line-height: 1.55;
+}
+.readinessSummary > strong {
+  color: var(--fig);
+  font-size: 26px;
+  white-space: nowrap;
+}
+.readinessList {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.readinessItem {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 11px 13px;
+}
+.readinessItem > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--danger);
+}
+.readinessItem.done > svg {
+  color: var(--positive);
+}
+.readinessItem strong,
+.readinessItem small {
+  display: block;
+}
+.readinessItem span {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
 }
 .projectWork a {
   font-weight: 600;

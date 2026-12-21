@@ -5,6 +5,7 @@ import {
   progress,
   act,
   projectRiskImpact,
+  readinessChecks,
   riskImpact,
   riskItems,
   riskProjects,
@@ -62,4 +63,27 @@ it("shows projects separately from their daily work items", () => {
     "Review",
   ]);
   expect(projectRiskImpact(projects[1], false)).toContain("後續工作可能必須等待");
+});
+
+it("calculates a simple release readiness checklist", () => {
+  const checks = readinessChecks(
+    {
+      units: 2,
+      finished: 2,
+      total: 1,
+      accepted: 1,
+      owner_id: "owner",
+    },
+    [{ status: "Approved", ci: ["passed"], stage: "done" }],
+    false,
+  );
+  expect(checks.filter((x) => x.ready).map((x) => x.key)).toEqual([
+    "scope",
+    "development",
+    "ci",
+    "acceptance",
+    "owner",
+    "change",
+  ]);
+  expect(checks.find((x) => x.key === "rollback")?.ready).toBe(false);
 });

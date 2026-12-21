@@ -114,6 +114,68 @@ export function projectRiskImpact(x: Data, en: boolean) {
     return en ? "Downstream work may wait for the blocker." : "後續工作可能必須等待阻礙排除。";
   return en ? "Open the project to confirm the owner and next action." : "請進入專案確認負責人和下一步。";
 }
+export function readinessChecks(project: Data, records: Data[], en: boolean) {
+  const scope =
+    records.length > 0 &&
+    records.every(
+      (x) => !["Draft", "Pending Clarification", "Pending Review"].includes(x.status),
+    );
+  const development = project.units > 0 && project.finished >= project.units;
+  const ci =
+    records.length > 0 &&
+    records.every(
+      (x) => (Array.isArray(x.ci) && x.ci.length > 0) || x.stage === "done",
+    );
+  const acceptance = project.total > 0 && project.accepted >= project.total;
+  const owner = Boolean(project.owner_id || project.owners?.length);
+  const changeReview = records.every(
+    (x) => !Array.isArray(x.alerts) || !x.alerts.includes("changed"),
+  );
+  return [
+    {
+      key: "scope",
+      ready: scope,
+      label: en ? "Scope confirmed" : "需求範圍已確認",
+      detail: scope ? (en ? "Approved" : "需求已核准") : en ? "Review open requests" : "仍有需求待確認",
+    },
+    {
+      key: "development",
+      ready: development,
+      label: en ? "Development complete" : "開發完成",
+      detail: development ? (en ? "All planned work is done" : "已完成排程工作") : en ? "Open work remains" : "仍有工作未完成",
+    },
+    {
+      key: "ci",
+      ready: ci,
+      label: en ? "CI evidence available" : "CI 證據已確認",
+      detail: ci ? (en ? "Checks are linked" : "已連結 CI 結果") : en ? "Link a successful check" : "請確認成功的 CI 結果",
+    },
+    {
+      key: "acceptance",
+      ready: acceptance,
+      label: en ? "Acceptance complete" : "驗收完成",
+      detail: acceptance ? (en ? "All linked requests accepted" : "所有關聯需求已驗收") : en ? "UAT remains open" : "仍有 UAT 未完成",
+    },
+    {
+      key: "owner",
+      ready: owner,
+      label: en ? "Release owner assigned" : "Release 負責人已指派",
+      detail: owner ? (en ? "Owner is visible" : "已設定負責人") : en ? "Assign an owner" : "請指派負責人",
+    },
+    {
+      key: "change",
+      ready: changeReview,
+      label: en ? "Changes rechecked" : "需求變更已重驗",
+      detail: changeReview ? (en ? "No open recheck" : "沒有待重驗變更") : en ? "Recheck affected evidence" : "請重新核對受影響證據",
+    },
+    {
+      key: "rollback",
+      ready: false,
+      label: en ? "Rollback plan confirmed" : "Rollback 方案已確認",
+      detail: en ? "Confirm before release" : "發布前需要人工確認",
+    },
+  ];
+}
 export function riskImpact(x: Data, en: boolean) {
   if (x.blocked)
     return en

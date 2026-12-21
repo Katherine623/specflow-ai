@@ -43,6 +43,7 @@ it("指標只顯示符合的工作，切換個人待辦後可回到完整清單"
     global: { stubs: { RouterLink: { template: "<a><slot/></a>" } } },
   });
   expect(page.find("h1").text()).toContain("Jo");
+  expect(page.get(".queueMine").text()).toContain("需要我處理");
   expect(page.findAll(".dayItem")).toHaveLength(2);
   expect(page.text()).not.toContain("新增需求");
   await page.get("input").setValue(true);

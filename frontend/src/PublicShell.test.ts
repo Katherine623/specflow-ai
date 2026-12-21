@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { expect, it } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
 import { useStore } from "./store";
 import PublicShell from "./PublicShell.vue";
 
@@ -8,12 +9,16 @@ it("explains public preview access without exposing workspace data", () => {
   setActivePinia(createPinia());
   const s = useStore();
   s.en = false;
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/", component: PublicShell }],
+  });
   const page = mount(PublicShell, {
     global: {
+      plugins: [router],
       stubs: {
         Nav: true,
         RouterLink: { template: "<a><slot /></a>" },
-        RouterView: true,
       },
     },
   });

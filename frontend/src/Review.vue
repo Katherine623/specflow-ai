@@ -253,21 +253,34 @@ function updateLabels(item: Data, e: Event) {
         :expanded="technical || !result"
         @updated="load"
       />
-      <RouterLink
-        v-for="[slug, cn, en] in [
-          ['tasks', '分派與追蹤', 'Team tasks'],
-          ['impact', '變更影響', 'Change impact'],
-          ['github', 'GitHub', 'GitHub'],
-          ['ci', 'CI/CD', 'CI/CD'],
-          ['tests', '測試管理', 'Tests'],
-          ['trace', '追溯矩陣', 'Traceability'],
-          ['uat', '使用者驗收', 'UAT'],
-        ]"
-        v-show="technical || (!result && slug === 'tasks')"
-        :key="slug"
-        :to="'/' + slug + '?rid=' + doc.id"
-        >{{ t(cn, en) }}</RouterLink
-      >
+      <div v-if="technical || !result" class="reviewPrimaryLinks">
+        <RouterLink
+          v-for="[slug, cn, en] in [
+            ['tasks', '分派與追蹤', 'Team tasks'],
+            ['impact', '變更影響', 'Change impact'],
+            ['uat', '使用者驗收', 'UAT'],
+          ]"
+          :key="slug"
+          :to="'/' + slug + '?rid=' + doc.id"
+          >{{ t(cn, en) }}</RouterLink
+        >
+      </div>
+      <details v-if="technical" class="reviewEvidence">
+        <summary>{{ t("工程證據", "Engineering evidence") }}</summary>
+        <div class="reviewEvidenceLinks">
+          <RouterLink
+            v-for="[slug, cn, en] in [
+              ['github', 'GitHub', 'GitHub'],
+              ['ci', 'CI/CD', 'CI/CD'],
+              ['tests', '測試管理', 'Tests'],
+              ['trace', '追溯矩陣', 'Traceability'],
+            ]"
+            :key="slug"
+            :to="'/' + slug + '?rid=' + doc.id"
+            >{{ t(cn, en) }}</RouterLink
+          >
+        </div>
+      </details>
       <button
         v-if="tab === 'analysis' && result"
         class="ghost link"

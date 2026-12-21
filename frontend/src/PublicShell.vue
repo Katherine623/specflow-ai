@@ -4,6 +4,7 @@ import { Globe2, Moon, Sun, LockKeyhole } from "lucide-vue-next";
 import { useRouter } from "vue-router";
 import { useStore } from "./store";
 import Nav from "./rc/Nav.vue";
+import PublicPreview from "./PublicPreview.vue";
 
 const s = useStore();
 const router = useRouter();
@@ -74,7 +75,7 @@ watch(
             s.t("登入後查看資料", "Sign in to view data")
           }}</button>
         </section>
-        <RouterView />
+        <PublicPreview />
       </main>
     </section>
   </div>
