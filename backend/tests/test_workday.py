@@ -107,7 +107,14 @@ def test_local_workspace_records_are_non_demo(monkeypatch):
         sample = workday.create_samples(s, local=True, org=org)
 
         assert sample.id == org.id
-        assert s.scalar(select(func.count()).select_from(Requirement).where(Requirement.organization_id == org.id)) == 5
+        assert (
+            s.scalar(
+                select(func.count())
+                .select_from(Requirement)
+                .where(Requirement.organization_id == org.id)
+            )
+            == 5
+        )
         assert not s.scalar(select(Member.demo).where(Member.id == member.id))
         assert (
             s.scalar(

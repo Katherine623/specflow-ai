@@ -137,7 +137,13 @@ def password_login(body: Credentials, s: DB):
         m = Member(organization_id=org.id, user_id=user.id, role="Admin", demo=False)
         s.add(m)
         s.flush()
-        add(s, m, LocalAccount, member_id=m.id, password_hash=passwords.hash(body.password.get_secret_value()))
+        add(
+            s,
+            m,
+            LocalAccount,
+            member_id=m.id,
+            password_hash=passwords.hash(body.password.get_secret_value()),
+        )
         from .workday import create_samples
 
         create_samples(s, local=True, org=org)
