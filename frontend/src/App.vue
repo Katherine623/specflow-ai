@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   Presentation,
@@ -18,6 +18,7 @@ import {
 import { useStore, initials } from "./store";
 import Modal from "./Modal.vue";
 import OwnerLogin from "./OwnerLogin.vue";
+import PublicShell from "./PublicShell.vue";
 import { clearPrivateSession, observeOwner, lockOwner } from "./owner";
 import Access from "./rc/Access.vue";
 import Assistant from "./focus/Assistant.vue";
@@ -37,7 +38,8 @@ watch(
   { immediate: true },
 );
 const modal = ref(""),
-  token = ref("");
+  token = ref(""),
+  publicMode = computed(() => s.ownerLocked && route.path !== "/login");
 watch(
   () => s.en,
   (v) => {
@@ -127,6 +129,7 @@ async function change(id?: string, signout = false, choose = false) {
       )
     }}</small>
   </div>
+  <PublicShell v-else-if="publicMode" />
   <div v-else-if="s.me" class="shell enterprise">
     <section class="main">
       <header class="top">
@@ -290,7 +293,11 @@ async function change(id?: string, signout = false, choose = false) {
     >
   </div>
   <OwnerLogin
-    v-else-if="s.ownerLocked || s.access.owner || !Object.keys(s.access).length"
+    v-else-if="
+      route.path === '/login' ||
+      s.access.owner ||
+      !Object.keys(s.access).length
+    "
   />
   <Access v-else />
 </template>

@@ -56,6 +56,11 @@ const followUps = ref(new Map<string, Data>());
 let version = 0;
 async function refreshList() {
   const request = ++version;
+  if (s.ownerLocked) {
+    rows.value = { items: [], total: 0 };
+    followUps.value = new Map();
+    return;
+  }
   list();
   if (!simple.value) return;
   followUps.value = new Map();
@@ -127,6 +132,10 @@ async function list() {
   }
 }
 function load() {
+  if (s.ownerLocked) {
+    rows.value = { items: [], total: 0 };
+    return;
+  }
   if (dash && !s.me?.demo)
     s.api("/tasks").then((x) => (team.value = x.summary));
   if (dash) s.api("/dashboard").then((x) => (d.value = x));

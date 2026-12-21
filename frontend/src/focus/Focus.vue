@@ -28,6 +28,16 @@ const data = ref<Data>(),
 async function load() {
   loading.value = true;
   failed.value = false;
+  if (s.ownerLocked) {
+    data.value = {
+      today: new Date().toISOString().slice(0, 10),
+      items: [],
+      projects: [],
+      completed: 0,
+    };
+    loading.value = false;
+    return;
+  }
   try {
     data.value = await s.api("/briefing");
   } catch {
