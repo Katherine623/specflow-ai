@@ -346,6 +346,7 @@ def summarize(s, m):
                 "revision": p.revision if p else 0,
                 "owner_id": p.owner_id if p else None,
                 "milestones": milestones,
+                "rollback_confirmed": bool(p.rollback_confirmed) if p else False,
                 "upcoming": upcoming,
                 "start": p.start if p else None,
                 "status": p.status if p else "planned",

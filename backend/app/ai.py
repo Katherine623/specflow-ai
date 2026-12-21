@@ -222,6 +222,61 @@ class OpenAIProvider:
         return response.output_parsed, response.usage.input_tokens, response.usage.output_tokens
 
 
+class BedrockProvider:
+    def __init__(self):
+        self.model = env("BEDROCK_MODEL_ID")
+
+    def generate(self, inputs):
+        import boto3
+        from botocore.config import Config
+
+        instructions = (Path(__file__).parent / "prompts" / (PROMPT + ".txt")).read_text(
+            encoding="utf-8"
+        )
+        client = boto3.client(
+            "bedrock-runtime",
+            region_name=env("AWS_REGION", "ap-northeast-1"),
+            config=Config(
+                connect_timeout=5,
+                read_timeout=90,
+                retries={"total_max_attempts": 1},
+            ),
+        )
+        response = client.converse(
+            modelId=self.model,
+            system=[{"text": instructions}],
+            messages=[
+                {
+                    "role": "user",
+                    "content": [{"text": json.dumps(inputs, ensure_ascii=False)}],
+                }
+            ],
+            toolConfig={
+                "tools": [
+                    {
+                        "toolSpec": {
+                            "name": "emit_structured_analysis",
+                            "description": "Return the validated structured requirements analysis.",
+                            "inputSchema": {"json": Result.model_json_schema()},
+                        }
+                    }
+                ],
+                "toolChoice": {"tool": {"name": "emit_structured_analysis"}},
+            },
+            inferenceConfig={"maxTokens": 4096, "temperature": 0},
+        )
+        message = response.get("output", {}).get("message", {})
+        tool_use = next(
+            (block["toolUse"] for block in message.get("content", []) if "toolUse" in block),
+            None,
+        )
+        if not tool_use:
+            raise ValueError("Bedrock did not return structured analysis")
+        result = Result.model_validate(tool_use["input"])
+        usage = response.get("usage", {})
+        return result, usage.get("inputTokens"), usage.get("outputTokens")
+
+
 class MockProvider:
     model = "mock-rules-v2"
 
@@ -413,5 +468,17 @@ class MockProvider:
         )
 
 
+class LocalSeedProvider(MockProvider):
+    """Deterministic records used to initialize the local workspace."""
+
+    model = "local-seed-v1"
+
+
 def provider(mode) -> Provider:
-    return OpenAIProvider() if mode == "OpenAI" else MockProvider()
+    if mode == "OpenAI":
+        return OpenAIProvider()
+    if mode == "Bedrock":
+        return BedrockProvider()
+    if mode == "Mock":
+        return MockProvider()
+    raise ValueError("AI provider is disabled")

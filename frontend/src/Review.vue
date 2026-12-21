@@ -38,7 +38,7 @@ const s = useStore(),
   { t } = s,
   path = "/requirements/" + useRoute().params.id;
 const route = useRoute();
-const tabs = computed(
+const allTabs = computed(
   () =>
     [
       ["overview", t("需求總覽", "Requirement overview"), ListChecks],
@@ -48,14 +48,14 @@ const tabs = computed(
       ["timeline", t("活動時間軸", "Activity timeline"), Activity],
     ] as const,
 );
-const mainTabs = computed(() =>
-  tabs.value.filter(([key]) => ["overview", "analysis", "delivery"].includes(key)),
+const tabs = computed(() =>
+  allTabs.value.filter(([key]) => ["overview", "analysis", "delivery"].includes(key)),
 );
 const extraTabs = computed(() =>
-  tabs.value.filter(([key]) => ["versions", "timeline"].includes(key)),
+  allTabs.value.filter(([key]) => ["versions", "timeline"].includes(key)),
 );
 const tab = computed(
-  () => tabs.value.find((x) => x[0] === route.query.tab)?.[0] || "analysis",
+  () => allTabs.value.find((x) => x[0] === route.query.tab)?.[0] || "analysis",
 );
 const doc = ref<Data>(),
   result = ref<Data>(),
@@ -242,7 +242,7 @@ function updateLabels(item: Data, e: Event) {
       :aria-label="t('需求詳情', 'Requirement details')"
     >
       <RouterLink
-        v-for="[k, title, icon] in mainTabs"
+        v-for="[k, title, icon] in tabs"
         :key="k"
         role="tab"
         :aria-selected="k === tab"
@@ -250,7 +250,10 @@ function updateLabels(item: Data, e: Event) {
         replace
         ><component :is="icon" />{{ title }}</RouterLink
       >
-      <details class="reviewMoreTabs">
+      <details
+        class="reviewMoreTabs"
+        :open="['versions', 'timeline'].includes(tab)"
+      >
         <summary>{{ t("更多", "More") }}</summary>
         <div>
           <RouterLink
@@ -285,7 +288,7 @@ function updateLabels(item: Data, e: Event) {
           >{{ t(cn, en) }}</RouterLink
         >
       </div>
-      <details v-if="technical" class="reviewEvidence">
+      <details class="reviewEvidence">
         <summary>{{ t("工程證據", "Engineering evidence") }}</summary>
         <div class="reviewEvidenceLinks">
           <RouterLink

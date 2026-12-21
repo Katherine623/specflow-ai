@@ -77,6 +77,7 @@ test("Private workspace with invitation, assignment, updates and logout", async 
   );
   await button(p, "Profile").click();
   await button(p, "登出").click();
+  await button(p, "登入工作區").click();
   await p.locator("[name=email]").fill(email);
   await p.locator("[name=password]").fill(password);
   await button(p, "登入工作區").click();

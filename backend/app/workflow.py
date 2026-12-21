@@ -40,6 +40,7 @@ def analyze(rid: UUID, body: Analyze, s: DB, m: Editor, response: Response, task
             answers[q["content"]] = value
             resolved.append(q["id"])
     mode = modes(s, m)["ai"]
+    check(mode != "Disabled", "AI 尚未啟用，請設定 OpenAI 或 Amazon Bedrock。", 503)
     provider = ai.provider(mode)
     inputs = {**v.snapshot, "answers": answers}
     if mode == "Mock":

@@ -4,8 +4,8 @@ from datetime import timedelta
 
 from sqlalchemy import select
 
-from ..ai import EXAMPLES, PROMPT, MockProvider, validate
-from ..db import DEMO, Analysis, Approval, Member, Org, User, env, now
+from ..ai import EXAMPLES, PROMPT, LocalSeedProvider, MockProvider, validate
+from ..db import DEMO, Analysis, Approval, Member, Org, Requirement, User, env, now
 from ..jira_read import today
 from ..requests import Input, insert, record, snapshot
 from .common import add
@@ -106,39 +106,98 @@ CASES = [
 ]
 
 
-def create_samples(s):
-    if not (
+def create_samples(s, local=False, org=None):
+    if local:
+        if (
+            env("APP_ENV", "development") != "development"
+            or env("LOCAL_PREVIEW_DATA", "false").lower() != "true"
+        ):
+            raise RuntimeError("Local workspace records require an isolated environment")
+        if org is None:
+            org = s.scalar(select(Org).where(Org.slug == "workspace"))
+            if org:
+                return org
+            org = Org(name=env("LOCAL_ORG_NAME", "Northstar Commerce"), slug="workspace")
+            s.add(org)
+            s.flush()
+        if s.scalar(select(Requirement).where(Requirement.organization_id == org.id)):
+            return org
+    elif not (
         DEMO
         and env("APP_ENV", "development") == "development"
         and env("AI_MODE", "mock") == "mock"
         and env("JIRA_MODE", "mock") == "mock"
     ):
         raise RuntimeError("Local samples require an isolated environment")
-    prior = s.scalar(select(Org).where(Org.slug == "workday"))
-    if prior:
-        return prior
-    org = Org(name="Meridian Works", slug="workday")
-    s.add(org)
-    s.flush()
-    members = []
-    for i, (name, role) in enumerate(
-        [
-            ("Alex Chen", "PM"),
-            ("Irene Lin", "PM"),
-            ("Eric Huang", "Engineer"),
-            ("Kimi Wu", "Engineer"),
-            ("Lena Tsai", "Engineer"),
-            ("Noah Lee", "Admin"),
-            ("Eva Shen", "Viewer"),
-        ]
-    ):
-        user = User(name=name, email=f"employee{i}@meridian.example")
-        s.add(user)
+    else:
+        prior = s.scalar(select(Org).where(Org.slug == "workday"))
+        if prior:
+            return prior
+        org = Org(name="Meridian Works", slug="workday")
+        s.add(org)
         s.flush()
-        member = Member(organization_id=org.id, user_id=user.id, role=role, demo=True)
-        s.add(member)
+    members = s.scalars(
+        select(Member)
+        .where(Member.organization_id == org.id, Member.role != "Viewer")
+        .order_by(Member.created_at)
+    ).all()
+    if not members:
+        names = (
+            [
+                ("Alex Chen", "PM"),
+                ("Irene Lin", "PM"),
+                ("Eric Huang", "Engineer"),
+                ("Kimi Wu", "Engineer"),
+                ("Lena Tsai", "Engineer"),
+                ("Noah Lee", "Admin"),
+                ("Eva Shen", "Viewer"),
+            ]
+            if not local
+            else [
+                ("Mina Chen", "PM"),
+                ("Rui Lin", "PM"),
+                ("Kevin Lin", "Engineer"),
+                ("Jasmine Wu", "Engineer"),
+                ("Noah Lee", "Admin"),
+                ("Eva Shen", "Engineer"),
+            ]
+        )
+        for i, (name, role) in enumerate(names):
+            domain = "meridian.example" if not local else "northstar.internal"
+            user = User(name=name, email=f"employee{i}@{domain}")
+            s.add(user)
+            s.flush()
+            member = Member(organization_id=org.id, user_id=user.id, role=role, demo=not local)
+            s.add(member)
+            s.flush()
+        members = s.scalars(
+            select(Member)
+            .where(Member.organization_id == org.id, Member.role != "Viewer")
+            .order_by(Member.created_at)
+        ).all()
+    elif local and len(members) < 6:
+        for i, (name, role) in enumerate(
+            [
+                ("Mina Chen", "PM"),
+                ("Rui Lin", "PM"),
+                ("Kevin Lin", "Engineer"),
+                ("Jasmine Wu", "Engineer"),
+                ("Noah Lee", "Admin"),
+            ]
+        ):
+            user = User(name=name, email=f"employee{len(members) + i}@northstar.internal")
+            s.add(user)
+            s.flush()
+            s.add(Member(organization_id=org.id, user_id=user.id, role=role, demo=False))
         s.flush()
-        members.append(member)
+        members = s.scalars(
+            select(Member)
+            .where(Member.organization_id == org.id, Member.role != "Viewer")
+            .order_by(Member.created_at)
+        ).all()
+    provider = LocalSeedProvider() if local else MockProvider()
+    scenario_prefix = "workspace-" if local else "workday-"
+    issue_mode = "Local" if local else "Mock"
     day = today()
     for i, case in enumerate(CASES):
         (
@@ -173,13 +232,12 @@ def create_samples(s):
             ),
             at=now() - timedelta(days=15 + i),
         )
-        add(s, actor, Scenario, code=f"workday-{i}", requirement_id=r.id)
+        add(s, actor, Scenario, code=f"{scenario_prefix}{i}", requirement_id=r.id)
         inputs = snapshot(s, r)
         if status != "Pending Clarification":
             inputs.update(
                 answers={EXAMPLES[index][5]: EXAMPLES[index][6]}, resolved_ids=["Q-1", "Q-2", "Q-3"]
             )
-        provider = MockProvider()
         result, *_ = provider.generate(inputs)
         result.criteria[0].content = criterion
         result.risks[0].content = risk
@@ -190,7 +248,7 @@ def create_samples(s):
             actor,
             Analysis,
             requirement_id=r.id,
-            provider="Mock",
+            provider="Local" if local else "Mock",
             model=provider.model,
             prompt_version=PROMPT,
             inputs=inputs,
@@ -309,7 +367,7 @@ def create_samples(s):
             f"需求：{title}\n決議：{decision}\n待辦：{mitigation}\n風險：{risk}",
             "Meeting",
             access="private",
-            mode="Mock",
+            mode=issue_mode,
             meta={"project_id": r.project_id, "decision": decision},
         )
     s.commit()

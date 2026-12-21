@@ -3,46 +3,54 @@ import { computed } from "vue";
 import { ClipboardList, LockKeyhole } from "lucide-vue-next";
 import { useRoute } from "vue-router";
 import { useStore } from "./store";
+import { menu } from "./rc/nav";
 
 const s = useStore();
 const route = useRoute();
+const descriptions: Record<string, [string, string]> = {
+  "/": [
+    "登入後查看你的風險、待辦和進行中的專案。",
+    "Sign in to view your risks, priorities and active projects.",
+  ],
+  "/requirements": [
+    "登入後查看需求、版本、變更和驗收條件。",
+    "Sign in to view requirements, versions, changes and acceptance criteria.",
+  ],
+  "/projects": [
+    "登入後查看專案、工作、依賴和交付狀態。",
+    "Sign in to view projects, work, dependencies and delivery status.",
+  ],
+  "/new": [
+    "登入後建立需求並追蹤交付結果。",
+    "Sign in to create requests and track delivery outcomes.",
+  ],
+};
 const page = computed(() => {
-  const path = route.path;
-  if (path === "/") {
-    return {
-      title: s.t("工作總覽", "Work overview"),
-      description: s.t(
-        "登入後查看你的風險、待辦和進行中的專案。",
-        "Sign in to view your risks, priorities and active projects.",
-      ),
-    };
-  }
-  if (path.startsWith("/requirements")) {
-    return {
-      title: s.t("需求管理", "Requirements"),
-      description: s.t(
-        "登入後查看需求、版本、變更和驗收條件。",
-        "Sign in to view requirements, versions, changes and acceptance criteria.",
-      ),
-    };
-  }
-  if (path.startsWith("/projects")) {
-    return {
-      title: s.t("專案追蹤", "Project tracking"),
-      description: s.t(
-        "登入後查看專案、工作、依賴和交付狀態。",
-        "Sign in to view projects, work, dependencies and delivery status.",
-      ),
-    };
-  }
+  const entry =
+    menu.find(([path]) =>
+      path === "/" ? route.path === "/" : route.path === path || route.path.startsWith(path + "/"),
+    ) || menu[0];
+  const description = descriptions[entry[0]] || [
+    "登入後查看這個頁面的工作資料。",
+    "Sign in to view the work data for this page.",
+  ];
   return {
-    title: s.t("SpecFlow AI 工作區", "SpecFlow AI workspace"),
-    description: s.t(
-      "登入後查看這個頁面的工作資料。",
-      "Sign in to view the work data for this page.",
-    ),
+    title: s.t(entry[1], entry[2]),
+    description: s.t(description[0], description[1]),
   };
 });
+const cards = computed(() => [
+  s.t("目前資料", "Current data"),
+  s.t("需要處理", "Needs attention"),
+  s.t("負責人", "Owner"),
+  s.t("下一步", "Next action"),
+]);
+const columns = computed(() => [
+  s.t("項目", "Item"),
+  s.t("負責人", "Owner"),
+  s.t("狀態", "Status"),
+  s.t("下一步", "Next action"),
+]);
 </script>
 
 <template>
@@ -58,24 +66,28 @@ const page = computed(() => {
       <LockKeyhole />
     </header>
     <div class="publicPreviewGrid">
-      <div v-for="label in [
-        s.t('目前資料', 'Current data'),
-        s.t('需要處理', 'Needs attention'),
-        s.t('下一步', 'Next action'),
-      ]" :key="label" class="publicPreviewCard">
+      <div v-for="label in cards" :key="label" class="publicPreviewCard">
         <span>{{ label }}</span>
         <strong>—</strong>
         <small>{{ s.t("登入後顯示", "Shown after sign in") }}</small>
       </div>
     </div>
+    <div class="publicPreviewTable" aria-label="Public data preview">
+      <div class="publicPreviewRow publicPreviewLabels">
+        <span v-for="column in columns" :key="column">{{ column }}</span>
+      </div>
+      <div v-for="row in 3" :key="row" class="publicPreviewRow">
+        <span v-for="column in columns" :key="column">—</span>
+      </div>
+    </div>
     <div class="publicPreviewEmpty">
       <ClipboardList />
-      <strong>{{ s.t("目前沒有公開資料", "No public data") }}</strong>
+      <strong>{{ s.t("登入後載入工作區資料", "Sign in to load workspace data") }}</strong>
       <p>
         {{
           s.t(
-            "這個頁面可以公開查看，但工作區資料只提供給登入使用者。",
-            "This page is public, but workspace data is available only after sign in.",
+            "頁面可以公開瀏覽；登入後，這些欄位會換成你的實際需求、專案和交付資料。",
+            "Pages are public to browse; sign in to replace these placeholders with your requirements, projects and delivery data.",
           )
         }}
       </p>
@@ -140,6 +152,41 @@ const page = computed(() => {
   color: var(--fig);
   font-size: 30px;
 }
+.publicPreviewTable {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.publicPreviewRow {
+  display: grid;
+  grid-template-columns: 1.5fr repeat(3, 1fr);
+  min-height: 48px;
+  border-top: 1px solid var(--line);
+}
+.publicPreviewRow:first-child {
+  border-top: 0;
+}
+.publicPreviewRow span {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 10px 14px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.publicPreviewRow span:first-child {
+  border-left: 0;
+}
+.publicPreviewLabels {
+  background: var(--tint);
+}
+.publicPreviewLabels span {
+  color: var(--ink);
+  font-weight: 650;
+}
 .publicPreviewEmpty {
   display: grid;
   justify-items: center;
@@ -165,6 +212,12 @@ const page = computed(() => {
 @media (max-width: 720px) {
   .publicPreviewGrid {
     grid-template-columns: 1fr;
+  }
+  .publicPreviewTable {
+    overflow-x: auto;
+  }
+  .publicPreviewRow {
+    min-width: 580px;
   }
 }
 </style>

@@ -39,9 +39,10 @@ test("AC-021 022 023 024 025 • progress, UAT, webhooks, version tabs and timel
 }) => {
   const key = await create(p);
   await button(p, "查看完整規格").click();
-  await expect(p.getByRole("tab")).toHaveCount(5);
+  await expect(p.getByRole("tab")).toHaveCount(3);
   await tab(p, "需求總覽").click();
   await expect(p.locator(".overview")).toContainText("交付測試");
+  await p.locator(".reviewMoreTabs summary").click();
   await tab(p, "歷史版本").click();
   await p.locator("button.option").first().click();
   await expect(p.locator("dialog pre")).toContainText("交付測試");
@@ -69,6 +70,7 @@ test("AC-021 022 023 024 025 • progress, UAT, webhooks, version tabs and timel
   await expect(p.locator(".record").first()).toContainText("資料一致");
   await scenario(p, "rate_limit");
   await expect(p.locator(".deliveryPanel .warn")).toContainText("最早重試時間");
+  await p.locator(".reviewMoreTabs summary").click();
   await tab(p, "活動時間軸").click();
   for (const text of [
     "建立需求",

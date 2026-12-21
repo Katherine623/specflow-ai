@@ -34,6 +34,11 @@ const states: Record<string, string[]> = {
 };
 const missing = (w: Data) =>
   tasks.value.filter((x) => w.requires.includes(x.id) && x.status !== "done");
+const dependencies = computed(() =>
+  tasks.value.flatMap((task: Data) =>
+    missing(task).map((blocked: Data) => ({ task, blocked })),
+  ),
+);
 async function load() {
   try {
     work.value = await s.api("/tasks");
@@ -55,6 +60,7 @@ async function edit() {
     start: p?.start,
     due: p?.due,
     status: p?.status || "planned",
+    rollback_confirmed: Boolean(p?.rollback_confirmed),
     milestones: JSON.parse(JSON.stringify(p?.milestones || [])),
   };
 }
@@ -85,14 +91,17 @@ const route = useRoute();
 const tabs = [
   ["overview", "總覽", "Overview"],
   ["tasks", "工作", "Tasks"],
-  ["timeline", "時程", "Timeline"],
   ["governance", "風險與決策", "Risks & decisions"],
-  ["delivery", "交付", "Delivery"],
-  ["acceptance", "驗收", "Acceptance"],
   ["readiness", "發布準備", "Release readiness"],
+  ["acceptance", "驗收", "Acceptance"],
 ];
+const extraTabs = [
+  ["timeline", "時程", "Timeline"],
+  ["delivery", "交付證據", "Delivery evidence"],
+];
+const allTabs = [...tabs, ...extraTabs];
 const tab = computed(
-  () => tabs.find(([key]) => key === route.query.view)?.[0] || "overview",
+  () => allTabs.find(([key]) => key === route.query.view)?.[0] || "overview",
 );
 const records = computed(() => props.items?.filter((x) => x.number) || []);
 const selection = ref("");
@@ -122,6 +131,28 @@ const readiness = computed(() => {
     ready: checks.every((x) => x.ready),
   };
 });
+function readinessLink(key: string) {
+  if (key === "scope" || key === "change")
+    return {
+      path: "/projects",
+      query: { project: props.project?.name, view: "governance" },
+    };
+  if (key === "development" || key === "owner")
+    return {
+      path: "/projects",
+      query: { project: props.project?.name, view: "tasks" },
+    };
+  if (key === "acceptance")
+    return {
+      path: "/projects",
+      query: { project: props.project?.name, view: "acceptance" },
+    };
+  if (key === "ci") return "/github?rid=" + records.value[0]?.id;
+  return {
+    path: "/projects",
+    query: { project: props.project?.name, view: "overview" },
+  };
+}
 </script>
 <template>
   <section class="projectWork">
@@ -139,6 +170,22 @@ const readiness = computed(() => {
         :aria-selected="tab === key"
         >{{ t(zh, en) }}</RouterLink
       >
+      <details
+        class="projectMoreTabs"
+        :open="['timeline', 'delivery'].includes(tab)"
+      >
+        <summary>{{ t("更多", "More") }}</summary>
+        <div>
+          <RouterLink
+            v-for="[key, zh, en] in extraTabs"
+            :key="key"
+            role="tab"
+            :aria-selected="tab === key"
+            :to="{ query: { project: project.name, view: key } }"
+            >{{ t(zh, en) }}</RouterLink
+          >
+        </div>
+      </details>
     </div>
     <div class="row wrap">
       <strong v-if="project"
@@ -165,7 +212,7 @@ const readiness = computed(() => {
     </div>
     <p v-if="error && !plan && !task && !dep" class="warn">{{ error }}</p>
     <template v-if="project">
-      <p v-if="!project.owner_id">
+      <p v-if="!(project.owner_id || project.owners?.length)">
         {{
           t(
             "專案負責人待確認，請編輯計畫指派。",
@@ -186,6 +233,14 @@ const readiness = computed(() => {
             <small>{{ t("專案風險", "Risk") }}</small><b>{{
               label(project.risk, s.en)
             }}</b>
+          </div>
+          <div>
+            <small>{{ t("相依性", "Dependency") }}</small
+            ><RouterLink
+              v-if="dependencies.length"
+              :to="{ query: { project: project.name, view: 'tasks' } }"
+              >{{ t("有前置工作未完成", "Prerequisite open") }} →</RouterLink
+            ><b v-else>{{ t("無已知阻礙", "None known") }}</b>
           </div>
           <div>
             <small>{{ t("通過驗收", "Accepted") }}</small><b
@@ -321,6 +376,12 @@ const readiness = computed(() => {
             <div>
               <strong>{{ check.label }}</strong>
               <small>{{ check.detail }}</small>
+              <RouterLink
+                v-if="!check.ready"
+                class="link"
+                :to="readinessLink(check.key)"
+                >{{ t("處理此項", "Resolve") }} →</RouterLink
+              >
             </div>
             <span>{{
               check.ready ? t("完成", "Done") : t("待處理", "Open")
@@ -557,6 +618,12 @@ const readiness = computed(() => {
             </option>
           </select></label
         >
+        <label>
+          <span>
+            <input type="checkbox" v-model="plan.rollback_confirmed" />
+            {{ t("Rollback 方案已確認", "Rollback plan confirmed") }}
+          </span>
+        </label>
         <label
           >{{ t("開始日期", "Start date")
           }}<input type="date" v-model="plan.start" /></label
@@ -685,6 +752,34 @@ const readiness = computed(() => {
 }
 .projectWork button {
   white-space: normal;
+}
+.projectMoreTabs {
+  color: var(--purple);
+  font-size: 13px;
+  font-weight: 600;
+}
+.projectMoreTabs summary {
+  cursor: pointer;
+  list-style: none;
+}
+.projectMoreTabs summary::-webkit-details-marker {
+  display: none;
+}
+.projectMoreTabs summary::after {
+  content: "＋";
+  margin-left: 5px;
+}
+.projectMoreTabs[open] summary::after {
+  content: "−";
+}
+.projectMoreTabs > div {
+  display: flex;
+  gap: 8px 16px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
 }
 .readinessSummary {
   display: flex;

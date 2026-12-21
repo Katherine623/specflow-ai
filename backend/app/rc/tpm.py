@@ -224,6 +224,7 @@ class Schedule(Body):
     start: date | None = None
     due: date | None = None
     status: Literal["planned", "active", "paused", "closed"] = "planned"
+    rollback_confirmed: bool = False
     milestones: list[Milestone] = Field(default_factory=list, max_length=100)
     revision: int = 0
     project_id: UUID | None = None
@@ -253,6 +254,7 @@ def plan(body: Schedule, s: DB, m: Editor):
     if not p:
         p = add(s, m, ProjectPlan, project_id=project.id)
     p.start, p.due, p.owner_id, p.status = body.start, body.due, owner, body.status
+    p.rollback_confirmed = body.rollback_confirmed
     p.milestones = sorted((x.model_dump(mode="json") for x in body.milestones), key=lambda x: x["due"])
     log(s, m, "update-project", project=project.id)
     s.commit()

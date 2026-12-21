@@ -59,9 +59,10 @@ test("精簡輸入、舊網址、摘要與細節收合", async ({ page: p }) => 
   await p.goto("/owner/projects");
   await expect(p).toHaveURL(/\/projects$/);
   await p.locator(".projectName").filter({ hasText: "會員中心" }).click();
+  await p.locator(".projectMoreTabs summary").click();
   await p.getByRole("tab", { name: "時程", exact: true }).click();
   await expect(p.locator(".projectDetail")).toContainText("尚未安排工作");
-  await p.getByRole("tab", { name: "交付", exact: true }).click();
+  await p.getByRole("tab", { name: "交付證據", exact: true }).click();
   await expect(p.locator(".projectTools")).toContainText("RTM");
   await p.getByRole("tab", { name: "驗收", exact: true }).click();
   await expect(p.locator(".projectTools")).toContainText("UAT");

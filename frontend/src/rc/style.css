@@ -66,6 +66,18 @@
   font-weight: 550;
   color: var(--purple);
 }
+.secondaryViews {
+  margin-bottom: 18px;
+}
+.secondaryViews summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+}
+.secondaryViews .jump {
+  margin: 12px 0 0;
+}
 .jump a:hover,
 .rc a:hover {
   text-decoration: underline;

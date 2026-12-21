@@ -11,10 +11,14 @@ const tab = ref("sign-in"),
   password = ref(""),
   code = ref("");
 const form = reactive({ organization: "", name: "" });
+const singleUser = computed(() => s.access.single_user === true);
+const firstLogin = computed(
+  () => singleUser.value && s.access.workspace_exists !== true,
+);
 const options = computed(() => [
   ["sign-in", t("登入", "Sign in")],
   ...(s.access.signup ? [["create", t("建立工作區", "Create workspace")]] : []),
-  ["activate", t("接受邀請", "Accept invitation")],
+  ...(!singleUser.value ? [["activate", t("接受邀請", "Accept invitation")]] : []),
 ]);
 function select(k: string) {
   tab.value = k;
@@ -73,6 +77,19 @@ async function submit(demoId?: string) {
             {{ name }}
           </button>
         </div>
+        <p v-if="singleUser" class="muted accessIntro">
+          {{
+            firstLogin
+              ? t(
+                  "首次登入會建立唯一工作區，並載入目前的交付資料。",
+                  "Your first sign-in creates the workspace and loads the delivery records.",
+                )
+              : t(
+                  "這是唯一的工作區登入入口。",
+                  "This is the only workspace sign-in.",
+                )
+          }}
+        </p>
         <form @submit.prevent="submit()">
           <template v-if="tab === 'create'">
             <p class="muted">
@@ -141,14 +158,20 @@ async function submit(demoId?: string) {
                 ? t("建立並進入工作區", "Create and open")
                 : tab === "activate"
                   ? t("啟用帳號", "Activate account")
-                  : t("登入工作區", "Sign in to workspace")
+                  : firstLogin
+                    ? t("進入工作區", "Enter workspace")
+                    : t("登入工作區", "Sign in to workspace")
             }}<ArrowRight />
           </button>
         </form>
-        <button v-if="tab !== 'token'" class="ghost" @click="select('token')">
+        <button
+          v-if="tab !== 'token' && !singleUser"
+          class="ghost"
+          @click="select('token')"
+        >
           <KeyRound />{{ t("使用登入金鑰", "Use access token") }}
         </button>
-        <details v-if="s.accounts.length">
+        <details v-if="s.accounts.length && !singleUser">
           <summary>
             {{ t("使用獨立範例工作區", "Use a sample workspace") }}
           </summary>

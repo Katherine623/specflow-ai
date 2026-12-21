@@ -38,14 +38,36 @@ test("跨國企業報表權限 · 提案、重審、相依性、逐條驗收及�
     .first()
     .click();
   await expect(p.getByRole("tab")).toHaveCount(5);
+  await expect(p.locator(".projectStats")).toContainText("相依性");
+  await expect(p.locator(".projectStats")).toContainText("有前置工作未完成");
   await p.getByRole("tab", { name: "工作", exact: true }).click();
   await expect(p.locator(".projectDetail")).toContainText("等待前置工作");
+  await p.getByRole("button", { name: /前置工作/ }).first().click();
+  await button("儲存相依性").click();
+  await expect(p.getByRole("button", { name: "儲存相依性", exact: true })).toHaveCount(0);
   await button("標記完成").and(p.locator(":enabled")).first().click();
   await expect(p.locator(".projectDetail")).not.toContainText("等待前置工作");
   await button("標記完成").click();
-  await p.getByRole("tab", { name: "交付", exact: true }).click();
-  if (await button("模擬開發完成").count())
+  await p.locator(".projectMoreTabs summary").click();
+  await p.getByRole("tab", { name: "交付證據", exact: true }).click();
+  await expect(p.locator(".projectDetail")).toContainText("交付證據");
+  if (await button("模擬開發完成").count()) {
     await button("模擬開發完成").click();
+    await expect(p.locator(".projectDetail")).toContainText(/更新於|Done|完成/);
+  }
+  await p.locator(".projectMoreTabs summary").click();
+  await p.getByRole("tab", { name: "發布準備", exact: true }).click();
+  await expect(p.locator(".readinessSummary")).toContainText(/目前不能發布|可以發布/);
+  await expect(
+    p.locator(".readinessList .readinessItem").filter({ hasText: "待處理" }).first(),
+  ).toContainText("處理此項");
+  await expect(
+    p
+      .locator(".readinessList .readinessItem")
+      .filter({ hasText: "待處理" })
+      .first()
+      .getByRole("link"),
+  ).toHaveAttribute("href", /\/projects\?project=.*&view=/);
   await p.getByRole("tab", { name: "驗收", exact: true }).click();
   await p.locator(".acList>summary").first().click();
   await p.locator(".acList details summary").first().click();
@@ -64,6 +86,7 @@ test("手機可建立持久化專案及里程碑", async ({ page: p }) => {
   await p.goto("/projects");
   await p.getByRole("button", { name: "建立專案" }).click();
   await p.locator("dialog input").first().fill("亞太地區升級");
+  await p.getByRole("checkbox", { name: "Rollback 方案已確認" }).check();
   await p.getByRole("button", { name: /里程碑/ }).click();
   await p.getByLabel("Milestone", { exact: true }).fill("驗收會議");
   await p.getByLabel("Target date").fill("2027-02-01");

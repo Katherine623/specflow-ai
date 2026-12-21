@@ -353,21 +353,24 @@ const line = computed(() => {
   <div v-if="s.error" class="panel pad">
     <button @click="load">{{ t("重新載入", "Reload") }}</button>
   </div>
-  <div v-if="dash" class="jump row wrap">
-    <RouterLink to="/tasks"
-      >{{ t("任務與進度", "Tasks & progress") }} →</RouterLink
-    >
-    <RouterLink to="/reports">{{
-      t("管理報表", "Executive reports")
-    }}</RouterLink><RouterLink to="/trace">{{
-      t("追溯矩陣", "Traceability")
-    }}</RouterLink>
-    <RouterLink to="/risks">{{
-      t("風險中心", "Risk center")
-    }}</RouterLink><RouterLink to="/copilot">{{
-      t("專案助手", "AI Copilot")
-    }}</RouterLink>
-  </div>
+  <details v-if="dash" class="secondaryViews">
+    <summary>{{ t("更多工作視圖", "More workspace views") }}</summary>
+    <div class="jump row wrap">
+      <RouterLink to="/tasks"
+        >{{ t("任務與進度", "Tasks & progress") }} →</RouterLink
+      >
+      <RouterLink to="/reports">{{
+        t("管理報表", "Executive reports")
+      }}</RouterLink><RouterLink to="/trace">{{
+        t("追溯矩陣", "Traceability")
+      }}</RouterLink>
+      <RouterLink to="/risks">{{
+        t("風險中心", "Risk center")
+      }}</RouterLink><RouterLink to="/copilot">{{
+        t("專案助手", "AI Copilot")
+      }}</RouterLink>
+    </div>
+  </details>
   <section v-if="dash && team && !s.me?.demo" class="panel teamPulse">
     <div>
       <h2>{{ t("團隊工作", "Team work") }}</h2>
@@ -396,7 +399,7 @@ const line = computed(() => {
         >{{ t(cn, en) }}</RouterLink
       >
     </div>
-    <RouterLink to="/tasks" class="btn primary"
+    <RouterLink to="/tasks" class="btn"
       >{{ t("開啟任務看板", "Open board") }} →</RouterLink
     >
   </section>

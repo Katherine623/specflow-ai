@@ -251,6 +251,7 @@ class ProjectPlan(Tenant):
     due = Column(Date)
     status = field("planned")
     milestones = Column(JSON, nullable=False, default=list)
+    rollback_confirmed = Column(Boolean, nullable=False, default=False)
     revision = Column(Integer, nullable=False, default=1)
     __table_args__ = unique("project_id")
     __mapper_args__ = {"version_id_col": revision}  # noqa: RUF012

@@ -28,11 +28,22 @@ def signup_allowed():
     )
 
 
+def single_user_preview():
+    return (
+        env("APP_ENV", "development") == "development"
+        and env("LOCAL_SINGLE_USER", "false").lower() == "true"
+        and env("LOCAL_PREVIEW_DATA", "false").lower() == "true"
+    )
+
+
 @router.get("/access")
-def options():
+def options(s: DB):
+    workspace_exists = bool(s.scalar(select(Member.id).where(Member.demo.is_(False))))
     return {
-        "signup": signup_allowed(),
+        "signup": signup_allowed() and not single_user_preview(),
         "auto_demo": DEMO and env("DEMO_AUTO_LOGIN", "false").lower() == "true",
+        "single_user": single_user_preview(),
+        "workspace_exists": workspace_exists,
     }
 
 
@@ -109,6 +120,28 @@ def password_login(body: Credentials, s: DB):
         )
         .where(User.email == body.email.casefold(), Member.demo.is_(False))
     ).first()
+    if not entry and single_user_preview():
+        check(
+            not s.scalar(select(Member.id).where(Member.demo.is_(False))),
+            "Invalid sign-in",
+            401,
+        )
+        org = Org(
+            slug="workspace",
+            name=env("LOCAL_ORG_NAME", "Northstar Commerce"),
+            jira_enabled=False,
+        )
+        user = User(name=env("LOCAL_OWNER_NAME", "Program Owner"), email=body.email.casefold())
+        s.add_all([org, user])
+        s.flush()
+        m = Member(organization_id=org.id, user_id=user.id, role="Admin", demo=False)
+        s.add(m)
+        s.flush()
+        add(s, m, LocalAccount, member_id=m.id, password_hash=passwords.hash(body.password.get_secret_value()))
+        from .workday import create_samples
+
+        create_samples(s, local=True, org=org)
+        return start_session(s, m, "workspace-initialized")
     try:
         passwords.verify(entry[1].password_hash if entry else dummy, body.password.get_secret_value())
     except VerificationError:

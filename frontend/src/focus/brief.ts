@@ -131,6 +131,7 @@ export function readinessChecks(project: Data, records: Data[], en: boolean) {
   const changeReview = records.every(
     (x) => !Array.isArray(x.alerts) || !x.alerts.includes("changed"),
   );
+  const rollback = Boolean(project.rollback_confirmed);
   return [
     {
       key: "scope",
@@ -170,9 +171,15 @@ export function readinessChecks(project: Data, records: Data[], en: boolean) {
     },
     {
       key: "rollback",
-      ready: false,
+      ready: rollback,
       label: en ? "Rollback plan confirmed" : "Rollback 方案已確認",
-      detail: en ? "Confirm before release" : "發布前需要人工確認",
+      detail: rollback
+        ? en
+          ? "Plan is recorded"
+          : "已記錄方案"
+        : en
+          ? "Confirm before release"
+          : "發布前需要人工確認",
     },
   ];
 }

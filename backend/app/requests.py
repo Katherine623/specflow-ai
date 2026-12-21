@@ -55,11 +55,15 @@ class EditInput(Input, Rev):
 def modes(s, m):
     org = s.get(Org, m.organization_id)
     allowed = not m.demo and org.slug == env("LIVE_ORG", "primary") and not DEMO
-    ai = (
-        "OpenAI"
-        if allowed and env("AI_MODE") == "openai" and env("OPENAI_API_KEY") and env("OPENAI_MODEL")
-        else "Mock"
-    )
+    mode = env("AI_MODE", "mock").lower()
+    if mode == "mock":
+        ai = "Mock"
+    elif allowed and mode == "openai" and env("OPENAI_API_KEY") and env("OPENAI_MODEL"):
+        ai = "OpenAI"
+    elif allowed and mode == "bedrock" and env("BEDROCK_MODEL_ID"):
+        ai = "Bedrock"
+    else:
+        ai = "Disabled"
     jira = (
         "Live"
         if allowed

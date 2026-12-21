@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app import auth
-from app.db import Base, Member, Org, Requirement, Session, create_db_engine
+from app.db import Analysis, Base, Member, Org, Requirement, Session, User, create_db_engine
 from app.jira_read import today
 from app.rc import briefing, work, workday
 from app.rc.models import AcceptanceMark, ChangeChoice, Document, Raid, Task
@@ -88,4 +88,33 @@ def test_relative_dates_do_not_depend_on_build_date(monkeypatch):
         assert sum(x["late"] for x in data["items"]) == 1
         assert sum(x["today"] for x in data["items"]) == 1
         assert all(p["due"] > anchor for p in data["projects"])
+    engine.dispose()
+
+
+def test_local_workspace_records_are_non_demo(monkeypatch):
+    monkeypatch.setenv("LOCAL_PREVIEW_DATA", "true")
+    engine = create_db_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(bind=engine) as s:
+        org = Org(name="Northstar Commerce", slug="workspace")
+        user = User(name="Program Owner", email="owner@example.test")
+        s.add_all([org, user])
+        s.flush()
+        member = Member(organization_id=org.id, user_id=user.id, role="Admin", demo=False)
+        s.add(member)
+        s.flush()
+
+        sample = workday.create_samples(s, local=True, org=org)
+
+        assert sample.id == org.id
+        assert s.scalar(select(func.count()).select_from(Requirement).where(Requirement.organization_id == org.id)) == 5
+        assert not s.scalar(select(Member.demo).where(Member.id == member.id))
+        assert (
+            s.scalar(
+                select(Analysis.provider)
+                .where(Analysis.organization_id == org.id)
+                .order_by(Analysis.created_at)
+            )
+            == "Local"
+        )
     engine.dispose()

@@ -42,7 +42,17 @@ const modal = ref(""),
   ownerEntry = computed(
     () => route.query.owner === "1",
   ),
-  publicMode = computed(() => s.ownerLocked && !ownerEntry.value);
+  loginEntry = computed(
+    () => route.path === "/login" && !ownerEntry.value,
+  ),
+  publicMode = computed(
+    () =>
+      s.ready &&
+      !s.me &&
+      !ownerEntry.value &&
+      !loginEntry.value &&
+      !s.access.owner,
+  );
 watch(
   () => s.en,
   (v) => {
