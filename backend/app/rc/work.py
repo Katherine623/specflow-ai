@@ -38,13 +38,16 @@ def single_user_preview():
 
 @router.get("/access")
 def options(s: DB):
-    workspace_exists = bool(s.scalar(select(Member.id).where(Member.demo.is_(False))))
-    return {
+    result = {
         "signup": signup_allowed() and not single_user_preview(),
         "auto_demo": DEMO and env("DEMO_AUTO_LOGIN", "false").lower() == "true",
-        "single_user": single_user_preview(),
-        "workspace_exists": workspace_exists,
     }
+    if single_user_preview():
+        result.update(
+            single_user=True,
+            workspace_exists=bool(s.scalar(select(Member.id).where(Member.demo.is_(False)))),
+        )
+    return result
 
 
 class Credentials(BaseModel):
