@@ -274,6 +274,8 @@ def matrix(s, m, rid=None, vid=None):
                     "criterion": a.content if a else None,
                     "category": a.category if a else None,
                     "jira": jira,
+                    "jira_sample": bool(issue and issue.mode == "Mock"),
+                    "github_sample": any(repos[link.repo_id].mode == "Mock" for link in valid),
                     "issue_id": issue.id if issue else None,
                     "updated": r.updated_at,
                     "stage": d.stage if d else None,

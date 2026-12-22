@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BedrockAdvice from "../focus/BedrockAdvice.vue";
 import { computed, ref } from "vue";
 import { useStore, type Data } from "../store";
 import Modal from "../Modal.vue";
@@ -158,6 +159,13 @@ function follow() {
     :title="t('客戶追問草稿', 'Follow-up draft')"
     @close="open = ''"
   >
+    <BedrockAdvice
+      :request="{ kind: 'followup', rid: doc.id }"
+      :disabled="dirty"
+      :label="t('用 Bedrock 撰寫追問信', 'Draft with Bedrock')"
+      :apply-label="t('取代追問草稿', 'Replace follow-up')"
+      @apply="draft = $event.text"
+    />
     <textarea rows="13" v-model="draft" aria-label="Follow-up draft" /><button
       @click="
         navigator.clipboard
@@ -205,6 +213,11 @@ function follow() {
       >
         {{ t("帶入七天代理情境", "Use seven-day delegation") }}
       </button>
+      <BedrockAdvice
+        :request="{ kind: 'impact', rid: doc.id, proposal: proposal.trim() }"
+        :disabled="!proposal.trim() || dirty"
+        :label="t('用 Bedrock 分析變更影響', 'Assess changes with Bedrock')"
+      />
       <button
         class="primary"
         @click="analyze"
@@ -230,7 +243,8 @@ function follow() {
         <p class="hint">+ {{ result.proposal }}</p>
         <h3>{{ t("影響哪些工作？", "Work to review") }}</h3>
         <p>
-          {{ result.owner }} · {{ result.jira || t("尚無工單", "No ticket") }} ·
+          {{ result.owner }} ·
+          {{ s.issueLabel(result.jira) || t("尚無工單", "No ticket") }} ·
           {{ result.schedule || t("交期待確認", "Date unknown") }}
         </p>
         <RouterLink

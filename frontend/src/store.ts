@@ -83,6 +83,9 @@ export const zh: Record<string, string> = {
   "Analysis unavailable. Refresh before retrying.":
     "目前無法送出分析，請重新整理後再試。",
   "Analysis failed. Original saved.": "分析失敗，原文已保存。",
+  "Confirm Bedrock analysis": "分析設定已更新，請重新整理後再確認送出。",
+  "Bedrock input too long": "需求及答覆過長，請縮短內容後再試。",
+
   "Conflict. Please refresh.": "資料已異動，請重新整理。",
   "No match. Verify remotely.": "查無結果，請向遠端確認。",
   "Verified absent": "已確認遠端無此議題，可手動重試。",
@@ -90,6 +93,10 @@ export const zh: Record<string, string> = {
   "Live reads disabled or unconfigured": "尚未啟用 Live 讀取，請檢查後端設定。",
   "Jira disabled": "組織已停用 Jira。",
   "Circular dependency": "工作不可互相依賴，請調整前置工作。",
+  "Update the linked task": "這項待辦已連到團隊任務，請從看板更新。",
+  "Action already completed": "已完成的待辦可以連到既有任務。",
+  "Already linked": "這項待辦已有團隊任務，請重新整理。",
+  "No priority items": "目前沒有需要優先處理的工作。",
   "Unfinished prerequisites": "請先完成前置工作。",
   "Project already exists": "已有同名專案。",
   "Reopen dependent work first": "請先重開後續工作。",
@@ -127,10 +134,65 @@ export const useStore = defineStore("app", () => {
     accounts = ref<Data[]>([]);
   const canEdit = computed(() => ["Admin", "PM"].includes(me.value?.role));
   const t = (cn: string, eng: string) => (en.value ? eng : cn);
-  // 舊範例使用過固定前綴。顯示時整理名稱，表單、原文、資料鍵和網址仍保留原值。
+  // 僅調整系統產生的標籤，表單、原文、識別碼和網址保留原值。
   function displayName(value: string) {
     if (!me.value?.demo || !value) return value;
-    return value.replace(/^Demo\s*·\s*/i, "");
+    return value.replace(/^Demo\s*·\s*/i, "").replace(/^demo\//, "workspace/");
+  }
+  function connection(mode?: string) {
+    return mode === "Live"
+      ? t("已設定，待驗證", "Configured, verify access")
+      : t("未連線", "Not connected");
+  }
+  function analysisSource(mode?: string) {
+    if (mode === "Bedrock" && me.value?.owner_bedrock)
+      return t(
+        "Amazon Bedrock · Nova Lite（東京）· 按用量計費",
+        "Amazon Bedrock · Nova Lite (Tokyo) · Pay per use",
+      );
+    if (mode === "Mock")
+      return t(
+        "本機規則草稿，未連線至 AI 模型",
+        "Local rule-based drafts · No AI model connected",
+      );
+    if (mode === "OpenAI" || mode === "Bedrock")
+      return (
+        (mode === "Bedrock" ? "Amazon Bedrock" : mode) +
+        " · " +
+        connection("Live")
+      );
+    return t("未啟用", "Disabled");
+  }
+  const inferenceNotice = computed(() =>
+    t(
+      "送出需求原文及答覆至東京區 Amazon Bedrock 分析？按用量計費，無每日次數上限。請先移除敏感資訊。",
+      "Send request text and answers to Amazon Bedrock in Tokyo? Usage charges apply. No daily request cap. Remove sensitive information first.",
+    ),
+  );
+  function issueLabel(key?: string | null, mode?: string) {
+    if (!key || mode === "Live") return key || "";
+    return key.replace(
+      /^MOCK-(\d+)-(\d+)$/,
+      t("工作區工單 #$1-$2", "Local issue #$1-$2"),
+    );
+  }
+  function issueSearch(query: string) {
+    const match = query
+      .trim()
+      .match(/^(?:工作區工單|Local issue)\s*#(\d+-\d+)$/i);
+    return match ? "MOCK-" + match[1] : query;
+  }
+  function modeLabel(mode?: string) {
+    if (mode === "Mock") return t("工作區模擬", "Simulated");
+    return mode === "Live" ? t("外部服務", "External service") : mode;
+  }
+  function jiraTarget(mode?: string, key?: string) {
+    return mode === "Live"
+      ? "Jira · " + key
+      : t(
+          "僅在此工作區建立模擬工單，不會送至 Jira",
+          "Simulated issue only · Nothing will be sent to Jira",
+        );
   }
   const tr = (key: string) => (en.value ? key : zh[key] || key);
   let timer: number;
@@ -229,6 +291,13 @@ export const useStore = defineStore("app", () => {
     t,
     tr,
     displayName,
+    connection,
+    analysisSource,
+    inferenceNotice,
+    issueLabel,
+    issueSearch,
+    modeLabel,
+    jiraTarget,
     api,
     busy,
     error,

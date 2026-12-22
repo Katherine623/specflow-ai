@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import BedrockAdvice from "../focus/BedrockAdvice.vue";
+import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
+import { stamp } from "../delivery";
 import Modal from "../Modal.vue";
 import { useStore, type Data } from "../store";
 import CopilotTools from "./CopilotTools.vue";
 defineProps<{ weekly: boolean }>();
-defineEmits(["close"]);
+const emit = defineEmits(["close"]);
+const tools = ref<InstanceType<typeof CopilotTools>>();
+function close() {
+  if (tools.value?.leaveDraft() !== false) emit("close");
+}
 const s = useStore(),
   { t } = s,
   route = useRoute(),
@@ -13,37 +19,58 @@ const s = useStore(),
   project = computed(() => String(route.query.project || "")),
   q = ref(""),
   answer = ref<Data>(),
-  live = ref(false);
+  live = ref(false),
+  asking = ref(false);
+const model = ref<InstanceType<typeof BedrockAdvice>>();
+let revision = 0;
+function clearAnswer() {
+  revision++;
+  model.value?.reset();
+  answer.value = undefined;
+}
+watch([q, rid, project, () => s.en], clearAnswer);
 async function ask() {
-  if (!q.value.trim()) return;
+  if (!q.value.trim() || asking.value) return;
+  if (tools.value?.resetForQuestion() === false) return;
+  model.value?.reset();
+  const id = ++revision;
+  asking.value = true;
   answer.value = undefined;
   try {
-    answer.value = await s.api("/copilot", "POST", {
+    const useModel = live.value;
+    live.value = false;
+    const response = await s.api("/copilot", "POST", {
       question: q.value.trim(),
       rid: rid.value || null,
       project: project.value || null,
       en: s.en,
-      use_model: live.value,
+      use_model: useModel,
       tool: null,
     });
+    if (id === revision) answer.value = response;
   } catch {
+    if (id !== revision) return;
     answer.value = {
       conclusion: t(
         "無法讀取，請稍後再試。",
         "Unable to read records. Retry later.",
       ),
     };
+  } finally {
+    asking.value = false;
   }
 }
 </script>
 <template>
   <Modal
     class="aiDrawer"
-    :title="t('AI 助手', 'AI Assistant')"
-    @close="$emit('close')"
+    :title="
+      weekly ? t('專案週報', 'Weekly report') : t('AI 助手', 'AI Assistant')
+    "
+    @close="close"
   >
     <div class="col">
-      <small
+      <small v-if="!s.me?.owner_bedrock"
         >{{ project }}
         {{
           t(
@@ -52,12 +79,23 @@ async function ask() {
           )
         }}</small
       >
-      <CopilotTools :rid="rid" :project="project" :weekly="weekly" />
-      <form class="col" @submit.prevent="ask">
+      <CopilotTools
+        compact
+        ref="tools"
+        v-if="weekly"
+        :rid="rid"
+        :project="project"
+        weekly
+      />
+      <form
+        v-if="!weekly"
+        class="col"
+        @submit.prevent="s.me?.owner_bedrock ? model?.prepare() : ask()"
+      >
         <input
           v-model="q"
           maxlength="500"
-          :placeholder="t('想了解什麼？', 'Ask about your work')"
+          :placeholder="t('例如，哪些任務被卡住？', 'Which tasks are blocked?')"
           aria-label="Ask assistant"
           required
         />
@@ -69,23 +107,61 @@ async function ask() {
             )
           }}</label
         >
-        <button class="primary" :disabled="!!s.busy">
-          {{ t("提問", "Ask") }}
+        <BedrockAdvice
+          ref="model"
+          primary
+          :label="t('詢問 Bedrock', 'Ask Bedrock')"
+          :request="{
+            kind: 'assistant',
+            question: q.trim(),
+            rid: rid || null,
+            project: project || null,
+          }"
+          :disabled="!q.trim() || asking"
+          @start="answer = undefined"
+        />
+        <button
+          type="button"
+          :class="{ primary: !s.me?.owner_bedrock }"
+          @click="ask"
+          :disabled="asking"
+        >
+          {{
+            asking
+              ? t("查詢中…", "Checking…")
+              : s.me?.owner_bedrock
+                ? t("只查工作區資料", "Search workspace only")
+                : t("提問", "Ask")
+          }}
         </button>
       </form>
       <section v-if="answer" aria-live="polite">
         <h3>{{ answer.conclusion }}</h3>
         <p>{{ answer.action }}</p>
-        <p>{{ answer.missing }}</p>
+        <p v-if="answer.missing">{{ answer.missing }}</p>
         <p v-for="(x, i) of answer.sources" :key="i">
-          <a :href="x.url" target="_blank" rel="noopener">{{ x.label }} ↗</a>
+          <RouterLink
+            v-if="/^\/(tasks|uat|projects|requirements)([/?]|$)/.test(x.url)"
+            :to="x.url"
+            >{{ x.label }} →</RouterLink
+          >
+          <a v-else :href="x.url" target="_blank" rel="noopener"
+            >{{ x.label }} ↗</a
+          >
           {{ x.detail }}
         </p>
-        <small>{{ answer.updated }}</small>
+        <small v-if="answer.updated"
+          >{{ t("資料更新", "Updated") }} · {{ stamp(answer.updated) }}</small
+        >
       </section>
-      <RouterLink to="/copilot"
-        >{{ t("進階查詢", "More queries") }} →</RouterLink
-      >
+      <CopilotTools
+        compact
+        ref="tools"
+        v-if="!weekly"
+        @select="clearAnswer"
+        :rid="rid"
+        :project="project"
+      />
     </div>
   </Modal>
 </template>

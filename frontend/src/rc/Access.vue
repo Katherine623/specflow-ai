@@ -18,7 +18,9 @@ const firstLogin = computed(
 const options = computed(() => [
   ["sign-in", t("登入", "Sign in")],
   ...(s.access.signup ? [["create", t("建立工作區", "Create workspace")]] : []),
-  ...(!singleUser.value ? [["activate", t("接受邀請", "Accept invitation")]] : []),
+  ...(!singleUser.value
+    ? [["activate", t("接受邀請", "Accept invitation")]]
+    : []),
 ]);
 function select(k: string) {
   tab.value = k;
@@ -81,8 +83,8 @@ async function submit(demoId?: string) {
           {{
             firstLogin
               ? t(
-                  "首次登入會建立唯一工作區，並載入目前的交付資料。",
-                  "Your first sign-in creates the workspace and loads the delivery records.",
+                  "首次登入將建立個人工作區，並載入虛構的交付資料。",
+                  "Your first sign-in creates your workspace with fictional delivery records.",
                 )
               : t(
                   "這是唯一的工作區登入入口。",
@@ -95,7 +97,7 @@ async function submit(demoId?: string) {
             <p class="muted">
               {{
                 t(
-                  "開始時沒有範例資料。你會成為這個工作區的管理員。",
+                  "你將成為新工作區的管理員。初始工作區為空白。",
                   "Start empty as the workspace administrator.",
                 )
               }}
@@ -173,7 +175,7 @@ async function submit(demoId?: string) {
         </button>
         <details v-if="s.accounts.length && !singleUser">
           <summary>
-            {{ t("使用獨立範例工作區", "Use a sample workspace") }}
+            {{ t("開啟練習工作區", "Open practice workspace") }}
           </summary>
           <p class="muted">
             {{

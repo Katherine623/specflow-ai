@@ -140,9 +140,24 @@ Aurora 設定 0 至 2 ACU，無連線五分鐘後可休眠。首次喚醒通常�
 
 ## 既有站台的交期欄位升級
 
-本次從 `7d2b4c3a1e90` 升至 `8ea13df409ce`。只增加允許空值的預計完成日和剩餘工期。此工具限於這一版。未來若有其他遷移，需重新審核變更及舊程式相容性。GitHub Actions 保留原本的發布限制，沒有遷移權限。
+交期版從 `7d2b4c3a1e90` 升至 `8ea13df409ce`。只增加允許空值的預計完成日和剩餘工期。
+
+### 專案決策與私人 AI 工作的維護範圍
+
+升級工具接受由 `8ea13df409ce` 經 `0265dab31ff8` 到 `9c21ae7d47a6`，也可從已具備專案決策的中間版本升級。這兩次遷移只新增 `project_decisions`、`advice_jobs` 及索引，既有執行角色可查詢、新增及更新。回復程式時保留新表與紀錄。GitHub Actions 沒有遷移權限。若原同步或遷移函式的內容與 HTTP 套件不同，先分別下載、核對原始碼差異與相同的資料庫遷移內容。核准後額外指定 `--reviewed-sync` 及 `--reviewed-migrate` 的原套件 SHA-256，工具分別備份。可用 `--package` 指定核對過的本機候選套件。
 
 1. 核對目標站、還原點與排程。先用隔離 PostgreSQL 測試 Lambda ZIP 升級、重跑與失敗回復。保留已審核 ZIP 的 SHA-256。
 2. 由管理員在專案根目錄以已安裝 AWS SDK 的本機 Python 執行 `python infra/upgrade_backend.py prepare --sha256 <核准雜湊>`。備存原套件、入口和圖示，更新專用遷移函式，再唯讀檢查線上版本。這一步會更新 AWS 函式，未變更資料庫內容。
 3. 在已授權的維護作業中以相同雜湊執行 `python infra/upgrade_backend.py apply --sha256 <核准雜湊>`。核對站台、套件、近期還原點與登入版本，再於同一筆交易中鎖定版本、升級及檢查資料表。失敗回滾，不重設密碼、不初始化資料、不執行降級。驗證成功才更新後端。若呼叫中斷先查實際版本，禁止直接重送。參考 [Alembic 共用交易](https://alembic.sqlalchemy.org/en/latest/cookbook.html#sharing-a-connection-across-one-or-more-programmatic-migration-commands)。
 4. 以相同程式碼執行正常 main 部署。比較線上 HTML 中的 specflow-release、Actions 成功提交和後端套件。確認原使用者可登入、工作總覽可讀、登出後無權讀取工作區。若前端發布失敗保留舊入口。欄位均可為空，舊程式仍能使用。若需要回復，保留新增欄位中的資料，並先確認登入版本相容。
+
+## 私人站的 Amazon Bedrock
+
+在右上角登入後，從「新增需求」按「AI 分析需求」。送出前會詢問是否同意將需求原文和歷次澄清問答送到東京區。取消不送出，儲存草稿不呼叫模型。請先移除個資、密碼和機密。輸入欄本身含有的資訊也會跟著送出。既有分析仍保留原供應商。系統不會自動重跑舊資料。
+
+- 私人站的 PM 或管理員在主要工作區可使用 Amazon Nova Lite，舊連結及擁有者登入機制不變。未登入、唯讀角色、其他租戶及未明確確認的請求均無法使用此付費路徑。Jira 繼續模擬。工作區先查出可見紀錄，助手、今日優先順序、風險與延期、提案及版本影響、中英文週報、追問信與測試案例可在預覽內容後使用 Bedrock。週報一次生成兩種語言。開啟頁面、切換日期、查詢工作區資料與取消預覽都不推論。
+- 系統保留全域 `AI_MODE=mock`。只對東京區受保護的私人站啟用 `OWNER_BEDROCK_ENABLED=true` 和 `BEDROCK_MODEL_ID=amazon.nova-lite-v1:0`。Http 須具備擁有者驗證與佇列設定，Analysis 另需 `BEDROCK_BRIDGE_ARN`。前端不接觸 AWS 金鑰。一般開發環境不會觸發此路徑。
+- [東京區模型](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html)由獨立、無公開網址的 Lambda 使用 Converse 呼叫。分析工作經 [Lambda 雙堆疊端點](https://docs.aws.amazon.com/general/latest/gr/lambda-service.html)同步呼叫此函式。只有分析角色取得新增的呼叫權限。推論角色只允許指定模型，不讀網站資料庫。沒有新增常駐 NAT 或公開 API。
+- SpecFlow AI 無每日推論次數上限，使用者逐次確認，依實際使用量計費，費用無固定上限。保留來源驗證、權限檢查、輸入長度、短時間流量保護和逾時。模型不再存取 SSM 計數器，既有歷史參數保持原狀。逾時或格式不符時仍可能計費，背景工作不自動再次請求推論。
+- 本機執行 `python infra/render_bedrock.py .local/owner-bedrock.yaml` 產生含程式碼的 CloudFormation 範本，輸出必須使用新檔名。部署獨立推論堆疊時使用產出檔及目前的 AnalysisRole，避免直接套用未填入程式的來源範本。一般網站部署不會更新這個獨立堆疊，應另外核對模型與提示版本。
+- 停用時先關閉 Http 上的擁有者推論開關，再核對佇列及 Analysis。緊急情況可同時關閉兩處以取消未領取的工作。既有正在執行的請求仍可能計費。不得為回復功能而調整登入或資料庫。

@@ -8,8 +8,8 @@ from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 import deploy
-import upgrade_backend
 import owner_settings
+import upgrade_backend
 
 
 def package(version, migration=b"first"):
@@ -109,9 +109,11 @@ class ReleaseTests(TestCase):
         self.cf.create_invalidation.assert_called_once()
 
     def test_wrong_commit_stops_before_any_upload(self):
-        with patch.dict("os.environ", GITHUB_SHA="a" * 40):
-            with self.assertRaisesRegex(RuntimeError, "提交"):
-                self.site.release(self.folder)
+        with (
+            patch.dict("os.environ", GITHUB_SHA="a" * 40),
+            self.assertRaisesRegex(RuntimeError, "提交"),
+        ):
+            self.site.release(self.folder)
         self.assertFalse(self.log)
         self.fn.get_function.assert_not_called()
 
@@ -125,7 +127,7 @@ class ReleaseTests(TestCase):
             with ZipFile(buf, "w") as output:
                 for src in (root / "migrations").rglob("*.py"):
                     key = src.relative_to(root).as_posix()
-                    if key == upgrade_backend.ADDITION and not extra:
+                    if key in (upgrade_backend.ADDITION, upgrade_backend.ADVICE) and not extra:
                         continue
                     output.writestr(
                         key,

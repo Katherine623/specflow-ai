@@ -128,7 +128,8 @@ function changes(keys: string[]) {
               :key="x.issue_id"
               :value="x.issue_id"
             >
-              v{{ x.jira_version }} · {{ x.jira_key }}
+              v{{ x.jira_version }} ·
+              {{ s.issueLabel(x.jira_key, x.jira_mode) }}
             </option>
           </select>
           <button class="ghost" :disabled="working" @click="load(d.issue_id)">
@@ -152,10 +153,12 @@ function changes(keys: string[]) {
             :href="d.jira_url"
             target="_blank"
             rel="noopener noreferrer"
-            >{{ d.jira_key }} <ExternalLink
+            >{{ s.issueLabel(d.jira_key, d.jira_mode) }} <ExternalLink
           /></a>
           <RouterLink v-else class="link row" :to="d.jira_url"
-            >{{ d.jira_key }} · v{{ d.jira_version }}</RouterLink
+            >{{ s.issueLabel(d.jira_key, d.jira_mode) }} · v{{
+              d.jira_version
+            }}</RouterLink
           >
           <h2>
             {{ d.jira_summary || t("等候第一次同步", "Awaiting first sync") }}
@@ -229,7 +232,9 @@ function changes(keys: string[]) {
         <template v-if="s.canEdit && details.enabled">
           <label v-if="d.jira_mode === 'Mock'" class="scenario"
             ><span class="row"
-              ><FlaskConical />Mock · {{ t("同步情境", "Sync scenario") }}</span
+              ><FlaskConical />{{
+                t("模擬同步情境", "Simulated sync scenario")
+              }}</span
             >
             <select
               v-model="scenario"

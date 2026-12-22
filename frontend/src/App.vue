@@ -164,20 +164,7 @@ async function change(id?: string, signout = false, choose = false) {
               <Sparkles /><span>{{ t("AI 助手", "AI Assistant") }}</span>
             </button>
 
-            <button
-              class="ghost"
-              aria-label="Theme"
-              :title="t('切換明暗模式', 'Switch theme')"
-              @click="dark = !dark"
-            >
-              <Sun v-if="dark" /><Moon v-else />
-            </button>
-            <button class="ghost org" @click="modal = 'user'">
-              <span>{{ s.me.org }}</span>
-              <small v-if="s.me.demo" class="sampleLabel">{{
-                t("範例資料", "Sample data")
-              }}</small>
-            </button>
+            <span class="org"><span>{{ s.me.org }}</span></span>
             <span class="divider"></span
             ><button class="ghost" aria-label="Language" @click="s.en = !s.en">
               <Globe2 />{{ s.en ? "EN" : "繁中" }}
@@ -249,24 +236,29 @@ async function change(id?: string, signout = false, choose = false) {
       @close="modal = ''"
     >
       <p class="muted">{{ s.me.name }} · {{ s.me.org }} · {{ s.me.role }}</p>
-      <p v-if="s.me.demo" class="sampleInfo">
+      <p v-if="s.me.owner_bedrock" class="sampleInfo">
         {{
           t(
-            "範例工作區使用虛構資料，外部服務為模擬環境。",
-            "This sample workspace uses fictional data and simulated services.",
+            "工作區含虛構資料。確認後才送至東京 Amazon Bedrock，按用量計費。Jira 為模擬來源。",
+            "Fictional records. Amazon Bedrock in Tokyo runs only after confirmation and is billed per use. Jira is simulated.",
+          )
+        }}
+      </p>
+      <p v-else-if="s.me.demo || s.access.single_user" class="sampleInfo">
+        {{
+          t(
+            "這個工作區使用虛構資料，操作不會寫入外部系統。",
+            "This workspace uses fictional records. Actions stay within the workspace.",
           )
         }}
       </p>
       <div class="col accountNav">
         <RouterLink v-if="s.me.demo" to="/demo" @click="modal = ''">{{
-          t("管理範例資料", "Sample data management")
+          t("管理工作區資料", "Manage workspace data")
         }}</RouterLink>
         <button v-if="s.access.owner" @click="change(undefined, true, true)">
           <Presentation />{{ t("私人展示選單", "Presentation menu") }}
         </button>
-        <RouterLink to="/settings" @click="modal = ''">{{
-          t("工作區設定", "Workspace settings")
-        }}</RouterLink>
         <RouterLink to="/advanced" @click="modal = ''"
           ><Settings2 />{{ t("設定與進階功能", "Settings & more") }}</RouterLink
         >
@@ -276,7 +268,7 @@ async function change(id?: string, signout = false, choose = false) {
           @click="modal = ''"
           >{{ t("成員與角色", "Users and roles") }}</RouterLink
         >
-        <button class="compactTheme" @click="dark = !dark">
+        <button aria-label="Theme" @click="dark = !dark">
           <Sun v-if="dark" /><Moon v-else />{{
             t("切換明暗模式", "Switch theme")
           }}
@@ -287,7 +279,7 @@ async function change(id?: string, signout = false, choose = false) {
       </div>
       <details class="switchWorkspace" v-if="s.me.demo">
         <summary>
-          {{ t("切換範例工作區與角色", "Switch sample workspace and role") }}
+          {{ t("切換工作區與角色", "Switch workspace and role") }}
         </summary>
         <button
           v-for="a in s.accounts"

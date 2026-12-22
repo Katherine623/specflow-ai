@@ -186,3 +186,64 @@ POST /api/requirements/{rid}/analyze 仍要求 PM 或 Admin 與當前 revision�
 | `GET /trace` | 各條件提供 project_id、approved、revised、ci、gaps 及對應提交。新增過期與政策缺口 jira_stale、github_stale、ci_expired、ci_policy。 |
 | `GET /quality/{rid}` | ready 來自整個專案的 readiness，含 state、checks。每個檢查列出 key、state、reason、rid 或 task_id。state 為 blocked、pending、ready。歷史版本不開放發布。 |
 | `POST /quality/release` | PM 或管理員提供 requirement_id、version_id、name、confirm。重新檢查當前版本及其所屬專案。缺證據、版本過時或未確認回 409，成功僅記錄該版本發布。 |
+
+## 多案協調與分批試算
+
+以下路徑均在 `/api` 下。沿用工作區登入與組織範圍。找不到或跨組織回 404，角色不符回 403，資料驗證失敗回 422，重複結案或修訂不符回 409。
+
+| 介面 | 權限與資料 |
+|---|---|
+| `GET /briefing` | 成員可讀。新增 decisions 待決策、overlaps 成員週別與 tasks。需求的 source_checks 標出 Jira 或 GitHub 同步異常及資料過期。 |
+| `GET /project-decisions?project_id=…` | 同組織成員可查未結與已結案紀錄。回傳 can_resolve、can_withdraw、revision。時間使用 UTC，決策日期與工作日期採工作區設定。 |
+| `POST /project-decisions` | PM、Admin 提交 project_id、owner_id（同組織 PM 或 Admin 的會員 ID）、question、impact、due、options。文字欄每項 1 至 200 字元，方案需有 2 至 4 項且不同。已結案專案拒收。 |
+| `POST /project-decisions/{id}/outcome` | 指定決策人提供 action=resolve、零起算的 choice、reason 及 revision。提出人或管理員撤回使用 action=withdraw 且 choice 留空。兩者皆寫入稽核。 |
+| `POST /briefing/release-preview` | 成員唯讀試算。提交 project_id、requirements（1 至 200 個同案且不重複的需求 UUID）。回傳 checks、selected、excluded、shared 和 prerequisites。選擇整案仍須使用原本發布入口。 |
+| `GET /briefing/weekly` | 延續日期及專案篩選。以當前資料列出未決事項與來源核對，以區間列出已選定或撤回的決策。跨案交期僅出現在整體週報。 |
+
+## 2026-12-22 日常工作核對
+
+以下路徑延用 `/api`，會員、角色與組織限制不變。回傳欄位均沿用原資料，不需資料表異動。
+
+| 入口 | 使用方式 |
+|---|---|
+| `GET /tasks` | 各筆工作增加 `waiting_for`，只列未完成的前置任務 ID。已結束工作回空陣列。原始 `requires` 保留 |
+| `POST /copilot` | 依問題區分逾期任務、今日到期、受阻或等待前置、待驗收、今日優先和變更。可用 `project` 或 `rid` 限定範圍。個人任務按指派，個人今日重點按負責或參與。回傳總數 `total` 及最多 12 筆 `sources`。日常規則查詢不需外部模型 |
+| `GET /briefing` 及 `GET /briefing/weekly` | 需求列的 `request_owner` 是需求負責人，`owner` 可能是目前任務的負責人。週報在目前狀態列出待驗收需求，不限於優先行動前五筆 |
+| `GET /meetings` 及 `POST /meetings` | 可用選填 `project` 專案名稱篩選或記錄會議，沿用本人私有範圍。指定找不到或無權使用的專案回 404。另行確認轉草稿才建立組織需求，沿用會議專案 |
+| `GET /quality/{rid}` | 新增 `pass_blockers.SIT` 及 `pass_blockers.UAT`，按現有規則提示資料缺口。空陣列不代表已完成簽核。寫入時仍檢查角色、版本、證據、本人確認與重複簽核 |
+| `GET /reports` | 摘要將 Jira 工單與任務逾期分開，無工單時明示未關聯。頁面 Excel 以最後成功套用的條件產生，條件修改後須重新套用 |
+
+## 私人站的 AI 工作
+
+需先通過擁有者登入、工作區會員驗證及東京區推論開關。限定指定工作區的 PM 和管理員。現有需求分析及重新分析沿用原本的分析 API。
+
+| 操作 | 行為 |
+|---|---|
+| `POST /api/advice/preview` | 提供 `kind`、語言 `en` 與對應範圍。後端擷取授權內的資料，回傳 `id`、`context`。不推論。 |
+| `POST /api/advice/{id}/confirm` | 僅接受明確的 `{"confirm_bedrock":true}`。以資料列鎖將預覽轉為待執行，回傳 202。重送同一識別碼不重複入列。 |
+| `GET /api/advice/{id}` | 限同組織同會員查詢，回傳 `state`，只有 `done` 會提供 `result`。超過 15 分鐘或他人工作回傳 404。 |
+
+`assistant` 使用 `question` 及選填的 `rid`、`project`。`focus` 與 `risk` 可指定同樣的範圍，`delay` 使用專案名稱。`weekly` 可選專案與起訖日期 `start`、`end`，輸出 `zh` 和 `en`。`impact` 接受需求識別碼及提案 `proposal` 或指定版本 `vid`、`previous`。`followup` 使用需求未答問題。`tests` 使用指定需求版本的驗收條件 `criteria`，輸出標題、前置條件、步驟及預期結果。其餘文字回傳於 `text`。
+
+範圍與內容由伺服器建立，禁止傳入自訂模型、工具、提示詞或任意上下文欄位。預覽限制 48,000 位元組。常見網址、電子信箱及特定憑證格式會先遮蔽，仍須由使用者核對敏感內容。模型僅產生草稿，核准、驗收、寄送與外部寫入皆不自動執行。
+
+## 從私人會議追蹤團隊任務
+
+`POST /api/meetings/{did}/actions/{n}/task` 由會議建立者以 PM 或管理員身分呼叫。`n` 是 `GET /api/meetings` 回傳的 `summary.actions` 陣列位置，從 0 起算。原有外部文件仍須可讀。
+
+| 操作 | JSON 必填欄位 | 結果 |
+|---|---|---|
+| 建立工作 | `confirm: true`、`title`、`assignee_id`、`due` | 負責人使用本工作區成員編號，排除唯讀者。日期格式為 YYYY-MM-DD。只分享確認後的任務欄位 |
+| 連到既有工作 | `confirm: true`、`task_id` | 不得夾帶工作名稱、負責人或日期。原團隊任務維持原狀 |
+
+兩者都可傳 `project_id`。已指定專案的會議只允許同案。回傳 `{"id":"任務編號"}`。同一待辦重送時沿用第一次的連結，改指定另一筆回 409。未確認或專案不合回 422。無寫入角色回 403。其他人的私人紀錄、失效紀錄與其他組織的資料回 404。
+
+連結儲存於私人文件的 `metadata_json.tasks`。任務、建立歷程與連結一起提交。工作看板不附加逐字稿、私人會議編號或原始待辦欄位。新增時名稱會預填，送出前須移除不適合分享的內容。已完成的私人待辦只能連到現有任務。
+
+`GET /api/meetings` 的每個待辦包含 `linked`，未連結為 `null`。連結後提供任務的 `id`、`title`、`owner`、`due`、`state`，摘要狀態跟隨看板。再用 `PATCH /api/meetings/{did}/actions/{n}` 改私人狀態會回 409。請從任務更新進度。`GET /api/tasks` 回傳本組織的 `projects` 名稱對照及每項任務的 `project_id`、`project`。
+
+## 今日工作與查詢範圍
+
+- `GET /api/briefing` 按需求整理，未綁需求的未完成任務各列一項。有多個任務時，顯示的下一步、連結、負責人和日期對應同一工作。專案 `nearest` 保留最近交期。
+- `POST /api/copilot` 支援 `get_decisions` 與 `get_assigned_tasks`。前者查待決策，後者限指派給目前成員的未完成任務。選定需求時不帶入整個專案的決策。
+- `POST /api/advice/preview` 的 `focus` 按所選範圍取今日事項。預覽不執行模型，正式送出沿用逐次確認流程。

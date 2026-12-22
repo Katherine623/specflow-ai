@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BedrockAdvice from "../focus/BedrockAdvice.vue";
 import { computed, reactive, ref } from "vue";
 import { useStore, type Data, numberId } from "../store";
 import { useRc, label } from "./shared";
@@ -109,7 +110,7 @@ const cols = computed(() => ({
   severity: t("等級", "Severity"),
   mitigation: t("對策", "Mitigation"),
   evidence: t("證據", "Evidence"),
-  updated_at: "UTC",
+  updated_at: t("更新時間（本機）", "Updated (local)"),
 }));
 const detail = ref<Data>();
 </script>
@@ -167,11 +168,22 @@ const detail = ref<Data>();
             </select>
           </details>
           <button class="primary" :disabled="!!s.busy">
-            {{ t("送出問題", "Ask") }} <ArrowUpRight />
+            {{
+              s.me?.owner_bedrock
+                ? t("只查工作區資料", "Search workspace only")
+                : t("送出問題", "Ask")
+            }}
+            <ArrowUpRight />
           </button>
         </div>
       </form>
-      <small>{{
+      <BedrockAdvice
+        v-if="!tool"
+        :request="{ kind: 'assistant', rid: rid || null, question: q.trim() }"
+        :disabled="!q.trim()"
+        :label="t('詢問 Bedrock', 'Ask Bedrock')"
+      />
+      <small v-if="!s.me?.owner_bedrock">{{
         t(
           "本機規則工具 · 不把文件或程式碼傳給外部模型",
           "Local tool routing · No documents or source sent to an external model",
@@ -187,8 +199,14 @@ const detail = ref<Data>();
         ><span class="stretch">{{ x.detail }}</span
         ><small>{{ stamp(x.at) }}</small>
       </div>
-      <p class="sub">{{ t("待確認", "Unknown") }} · {{ msg.missing }}</p>
-      <small>{{ msg.tool }} · {{ stamp(msg.updated) }}</small>
+      <p v-if="msg.missing" class="sub">
+        {{ t("待確認", "Unknown") }} · {{ msg.missing }}
+      </p>
+      <small>{{ t("資料更新", "Updated") }} · {{ stamp(msg.updated) }}</small>
+      <details>
+        <summary>{{ t("查詢方式", "Query details") }}</summary>
+        <code>{{ msg.tool }}</code>
+      </details>
     </section></template
   >
   <template v-else>
@@ -222,13 +240,16 @@ const detail = ref<Data>();
           "Score = likelihood rating × impact rating. This is not a delay probability.",
         )
       }}<br />{{
-        risks
+        [...new Set(risks.map((x) => x.mitigation?.trim()).filter(Boolean))]
           .slice(0, 3)
-          .map((x) => x.mitigation)
           .join(" · ")
       }}
     </p>
-    <Grid :rows="risks" :cols="cols"
+    <BedrockAdvice
+      :request="{ kind: 'risk', rid: rid || null }"
+      :label="t('用 Bedrock 分析風險', 'Assess risks with Bedrock')"
+    />
+    <Grid :rows="risks" :cols="cols" local-date="updated_at"
       ><template #cell-score="{ row }"
         ><span class="tag" :class="row.severity === 'High' ? 'bad' : 'med'"
           >{{ row.probability }} × {{ row.impact }} = {{ row.score }}</span
@@ -245,7 +266,14 @@ const detail = ref<Data>();
       {{ detail.mitigation }}
     </p>
     <template v-if="page === 'risks'">
-      <h2>RAID Log</h2>
+      <h2>
+        {{
+          t(
+            "風險、假設、問題與相依事項",
+            "Risks, assumptions, issues and dependencies",
+          )
+        }}
+      </h2>
       <Grid
         :rows="d.raid.filter((x: Data) => !rid || x.requirement_id === rid)"
         :cols="{

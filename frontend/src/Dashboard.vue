@@ -113,7 +113,7 @@ async function list() {
   const params = new URLSearchParams({
     delivery: quick.value,
     brief: String(simple.value),
-    q: q.value,
+    q: s.issueSearch(q.value),
     status: status.value,
     priority: priority.value,
     sort: sort.value,
@@ -332,7 +332,7 @@ const line = computed(() => {
               : t("需求管理", "Requirements")
         }}
       </h1>
-      <p>
+      <p v-if="!management">
         {{
           dash
             ? t(
@@ -564,6 +564,14 @@ const line = computed(() => {
       <div class="search">
         <Search /><input
           v-model="q"
+          :aria-label="
+            dash
+              ? t('搜尋需求', 'Search requests')
+              : t(
+                  '搜尋需求、工單或負責人',
+                  'Search requests, issues or assignees',
+                )
+          "
           type="search"
           :placeholder="
             !dash

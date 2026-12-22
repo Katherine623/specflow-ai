@@ -42,6 +42,8 @@ from alembic.config import Config
 from app.aws_schema import PREVIOUS, TARGET
 os.environ.update(DB_SECRET_ARN="iam", ADMIN_SECRET_ARN="test")
 command.upgrade(Config("alembic.ini"), PREVIOUS)
+with db.engine.begin() as c:
+    c.exec_driver_sql("CREATE ROLE specflow_runtime LOGIN")
 probe={"action":"inspect-schema"}
 upgrade={"action":"upgrade-schema","from":PREVIOUS,"to":TARGET}
 assert entry.migrate(probe,None)=={"revision":PREVIOUS,"changed":False}
@@ -63,6 +65,10 @@ finally:
     command.check=check
 assert entry.migrate(probe,None)=={"revision":PREVIOUS,"changed":False}
 assert entry.migrate(upgrade,None)=={"revision":TARGET,"changed":True}
+with db.engine.connect() as c:
+    for perm in ("SELECT", "INSERT", "UPDATE"):
+        assert c.exec_driver_sql(f"SELECT has_table_privilege('specflow_runtime','project_decisions','{perm}')").scalar()
+    assert not c.exec_driver_sql("SELECT has_table_privilege('specflow_runtime','project_decisions','DELETE')").scalar()
 assert entry.migrate(upgrade,None)==entry.migrate(probe,None)=={"revision":TARGET,"changed":False}
 for _ in range(2):
     assert entry.migrate({"action":"migrate"},None)["migrated"]

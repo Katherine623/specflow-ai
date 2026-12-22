@@ -46,7 +46,9 @@ onMounted(load);
       <li v-for="(ev, n) in list" :key="n">
         <i><Layers v-if="ev.type === 'jira'" /><FileText v-else /></i>
         <div v-if="ev.type === 'jira'">
-          <b>{{ ev.key }} · {{ ev.previous || "—" }} → {{ ev.status }}</b
+          <b
+            >{{ s.issueLabel(ev.key) }} · {{ ev.previous || "—" }} →
+            {{ ev.status }}</b
           ><small
             >v{{ ev.number }} · {{ ev.name || term(ev.trigger, s.en) }} ·
             {{ t("遠端更新", "Jira updated") }}
@@ -60,7 +62,7 @@ onMounted(load);
                 ? t("建單對帳", "Issue creation reconciliation")
                 : term(ev.action, s.en)
             }}
-            {{ ev.details?.key || "" }}</b
+            {{ s.issueLabel(ev.details?.key) }}</b
           >
           <small
             >{{ ev.name }}
@@ -68,7 +70,7 @@ onMounted(load);
               >· v{{ ev.details.version }}</template
             >
             <template v-if="ev.details?.mode"
-              >· {{ ev.details.mode }}</template
+              >· {{ s.modeLabel(ev.details.mode) }}</template
             ></small
           >
         </div>

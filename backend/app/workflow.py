@@ -7,7 +7,7 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import Field
 from sqlalchemy import select
 
-from . import ai
+from . import ai, nova
 from .auth import DB, Actor, Editor, check, log
 from .db import DEMO, Analysis, AnalysisJob, Approval, Member, Requirement, Session, Usage, env, now
 from .requests import Rev, current, editable, find, info, modes, record
@@ -23,6 +23,7 @@ def examples(m: Actor):
 class Analyze(Rev):
     answers: dict[str, str] = Field(default_factory=dict)
     simulate_failure: bool = False
+    confirm_bedrock: bool = False
 
 
 @router.post("/requirements/{rid}/analyze")
@@ -41,8 +42,17 @@ def analyze(rid: UUID, body: Analyze, s: DB, m: Editor, response: Response, task
             resolved.append(q["id"])
     mode = modes(s, m)["ai"]
     check(mode != "Disabled", "AI 尚未啟用，請設定 OpenAI 或 Amazon Bedrock。", 503)
+    private_model = mode == "Bedrock" and env("APP_ENV") == "private_demo"
+    if private_model or body.confirm_bedrock:
+        check(
+            private_model and body.confirm_bedrock and not body.simulate_failure,
+            "Confirm Bedrock analysis",
+            409,
+        )
     provider = ai.provider(mode)
     inputs = {**v.snapshot, "answers": answers}
+    if private_model:
+        check(len(nova.payload(inputs)) <= 120000, "Bedrock input too long", 422)
     if mode == "Mock":
         inputs["resolved_ids"] = resolved
     a = Analysis(
@@ -50,7 +60,7 @@ def analyze(rid: UUID, body: Analyze, s: DB, m: Editor, response: Response, task
         requirement_id=r.id,
         provider=mode,
         model=provider.model,
-        prompt_version=ai.PROMPT,
+        prompt_version=nova.PROMPT if private_model else ai.PROMPT,
         inputs=inputs,
     )
     s.add(a)
@@ -126,7 +136,12 @@ def process_job(job_id, simulate=False, cancel=False):
             job.state = "obsolete"
             s.commit()
             return
-        if cancel or m.role not in {"Admin", "PM"} or modes(s, m)["ai"] != a.provider:
+        invalid_prompt = (
+            a.provider == "Bedrock"
+            and env("APP_ENV") == "private_demo"
+            and (a.model != nova.MODEL or a.prompt_version != nova.PROMPT or not nova.bridge())
+        )
+        if cancel or invalid_prompt or m.role not in {"Admin", "PM"} or modes(s, m)["ai"] != a.provider:
             job.state = "cancelled"
             a.error = "Cancelled"
             r.status = job.previous_status

@@ -6,10 +6,10 @@ const tab = (p: Page, name: string) =>
   p.getByRole("tab", { name, exact: true });
 async function create(p: Page) {
   await p.goto("/new");
-  await button(p, "載入範例").click();
+  await button(p, "套用需求範本").click();
   await p.locator("dialog .option").first().click();
   await button(p, "AI 分析需求").click();
-  await button(p, "帶入範例答覆").click();
+  await button(p, "套用建議答覆").click();
   await button(p, "依答覆重新分析").click();
   await button(p, "確認").click();
   await expect(p.locator(".review .badge")).toHaveText("待審核");
@@ -22,7 +22,7 @@ async function create(p: Page) {
   await expect(p.locator(".review .badge")).toHaveText("已核准");
   await button(p, "建立 Jira 議題").click();
   await button(p, "確認").click();
-  await expect(p.locator(".hint")).toContainText("MOCK-");
+  await expect(p.locator(".hint")).toContainText(/工作區工單 #\d+-\d+/);
   return (await p.locator(".hint b").innerText()).trim();
 }
 async function scenario(p: Page, value: string) {
@@ -126,8 +126,9 @@ test("AC-026 027 028 • list filters, direct sync, drawer, error recovery, colu
     await p.locator("dialog").evaluate((x) => x.scrollWidth <= x.clientWidth),
   ).toBeTruthy();
   await button(p, "Close").click();
-  await p.getByText(key, { exact: true }).first().click();
-  await expect(p.locator(".ticketHead")).toContainText(key);
+  const translatedKey = key.replace("工作區工單", "Local issue");
+  await p.getByText(translatedKey, { exact: true }).first().click();
+  await expect(p.locator(".ticketHead")).toContainText(translatedKey);
   await expect(tab(p, "Jira delivery")).toHaveAttribute(
     "aria-selected",
     "true",

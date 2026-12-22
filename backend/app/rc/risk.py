@@ -78,7 +78,8 @@ def save(body: Entry, s: DB, m: Editor, item: UUID | None = None):
         check(dep.id != r.id, "Invalid dependency", 422)
     data = body.model_dump()
     data.update(
-        requirement_id=r.id, dependency_id=str(body.dependency_id) if body.dependency_id else None
+        requirement_id=r.id,
+        dependency_id=str(body.dependency_id) if body.dependency_id else None,
     )
     if item:
         x = get(s, m, Raid, item, True)
@@ -134,7 +135,13 @@ def risks(s, m, rows, en=False):
                 dep = items.get(entry.dependency_id)
                 if (entry.due and entry.due < day) or (dep and dep["stage"] == "blocked"):
                     dependencies.add(entry.requirement_id)
-            out.append(dict(**record, number=items[entry.requirement_id]["number"], automatic=False))
+            out.append(
+                dict(
+                    **record,
+                    number=items[entry.requirement_id]["number"],
+                    automatic=False,
+                )
+            )
     for rid, row in items.items():
         g = flags[rid]
         checks = {
@@ -184,7 +191,12 @@ def risks(s, m, rows, en=False):
                 }
             )
     out.sort(key=lambda x: -x["score"])
-    return {"items": out, "raid": manual, "limits": t, "summary": [x["mitigation"] for x in out[:3]]}
+    return {
+        "items": out,
+        "raid": manual,
+        "limits": t,
+        "summary": list(dict.fromkeys(x["mitigation"] for x in out))[:3],
+    }
 
 
 @router.get("/risks")

@@ -11,6 +11,7 @@ export type Ctx = {
   refresh: () => Promise<void>;
   run: (path: string, body?: Data, method?: string) => Promise<any>;
   url: ComputedRef<string>;
+  appliedUrl: Ref<string>;
   query: Ref<Data>;
   fetchData: () => Promise<void>;
 };

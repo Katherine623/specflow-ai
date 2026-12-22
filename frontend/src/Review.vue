@@ -49,7 +49,9 @@ const allTabs = computed(
     ] as const,
 );
 const tabs = computed(() =>
-  allTabs.value.filter(([key]) => ["overview", "analysis", "delivery"].includes(key)),
+  allTabs.value.filter(([key]) =>
+    ["overview", "analysis", "delivery"].includes(key),
+  ),
 );
 const extraTabs = computed(() =>
   allTabs.value.filter(([key]) => ["versions", "timeline"].includes(key)),
@@ -106,8 +108,33 @@ const labels: Record<string, string[]> = {
   discard: ["捨棄修改", "Discard changes"],
 };
 function name(key: string) {
+  if (key === "absent" && doc.value?.issue?.mode === "Mock")
+    return t("確認工作區未建單", "Confirm no local issue");
   return t(labels[key][0], labels[key][1]);
 }
+const issueScenarios = [
+  ["success", "建單成功", "Issue created"],
+  ["failure", "建單失敗", "Creation failed"],
+  ["forbidden", "權限不足", "Permission denied"],
+  ["timeout", "建單逾時", "Request timed out"],
+  ["lost", "建單成功但未收到回應", "Issue created but response lost"],
+] as const;
+const errorMessage = computed(() => {
+  const key = doc.value?.error;
+  if (doc.value?.issue?.mode === "Mock") {
+    if (key === "No match. Verify remotely.")
+      return t("工作區查無此工單，請確認後再重試。", "No local issue found. Confirm before retrying.");
+    if (key === "Verified absent")
+      return t("已確認工作區未建單，可手動重試。", "No local issue exists. You can retry.");
+    if (key === "Mock · Timeout")
+      return t("建單逾時，請先對帳，避免重複建單。", "Request timed out. Reconcile before retrying.");
+    if (key === "Mock · forbidden")
+      return t("沒有建立工單的權限。", "Permission denied for issue creation.");
+    if (key === "Mock · failure")
+      return t("建立工單失敗，請重試。", "Issue creation failed. Please retry.");
+  }
+  return s.tr(key);
+});
 const dirty = computed(
   () => JSON.stringify(doc.value?.result) !== JSON.stringify(result.value),
 );
@@ -165,6 +192,8 @@ async function open(key: string) {
 }
 async function action(key: string) {
   if (s.busy || !doc.value) return;
+  const paid = s.me?.owner_bedrock === true;
+  if (key === "analyze" && paid && !confirm(s.inferenceNotice)) return;
   modal.value = "";
   if (key === "discard") {
     accept(doc.value);
@@ -193,6 +222,7 @@ async function action(key: string) {
       revision: doc.value.revision,
       answers,
       simulate_failure: key === "failure",
+      ...(paid ? { confirm_bedrock: true } : {}),
     });
   }
   if (key === "approve" || key === "reject")
@@ -330,6 +360,10 @@ function updateLabels(item: Data, e: Event) {
         )
       }}
     </p>
+    <p v-if="tab === 'analysis' && doc.ai?.provider === 'Bedrock'" class="hint">
+      Amazon Bedrock · {{ doc.ai.model }} ·
+      {{ t("分析草稿，請核對原文", "Draft for review") }}
+    </p>
     <div v-if="tab === 'analysis'" class="toolbar row wrap">
       <template v-if="s.canEdit">
         <button
@@ -404,7 +438,7 @@ function updateLabels(item: Data, e: Event) {
         )
       }}
     </p>
-    <p v-if="doc.error" class="warn">{{ s.tr(doc.error) }}</p>
+    <p v-if="doc.error" class="warn">{{ errorMessage }}</p>
     <div v-if="doc.issue && tab === 'analysis'" class="hint">
       {{
         doc.issue.mode === "Mock"
@@ -422,7 +456,9 @@ function updateLabels(item: Data, e: Event) {
         class="link"
         >{{ doc.issue.key }} ↗</a
       >
-      <b v-else>{{ doc.issue.key || doc.issue.marker }}</b>
+      <b v-else>{{
+        s.issueLabel(doc.issue.key, doc.issue.mode) || doc.issue.marker
+      }}</b>
     </div>
     <Checklist
       v-if="
@@ -502,7 +538,7 @@ function updateLabels(item: Data, e: Event) {
             <small>{{ q }}</small>
             <p>{{ a }}</p>
           </div>
-          <details v-if="s.me?.demo && s.canEdit && !locked">
+          <details v-if="s.me?.demo && s.me?.ai === 'Mock' && s.canEdit && !locked">
             <summary>{{ t("模擬分析選項", "Simulation options") }}</summary>
             <button :disabled="dirty || !!s.busy" @click="action('failure')">
               {{ t("模擬分析失敗", "Simulate AI failure") }}
@@ -553,7 +589,7 @@ function updateLabels(item: Data, e: Event) {
           <dt>{{ t("優先順序", "Priority") }}</dt>
           <dd>{{ s.tr(doc.priority) }}</dd>
           <dt>{{ t("目前版本工單", "Issue for this version") }}</dt>
-          <dd>{{ doc.issue?.key || "—" }}</dd>
+          <dd>{{ s.issueLabel(doc.issue?.key, doc.issue?.mode) || "—" }}</dd>
           <dt>{{ t("驗收條件", "Acceptance criteria") }}</dt>
           <dd>{{ doc.result?.criteria?.length || 0 }}</dd>
         </dl>
@@ -596,8 +632,12 @@ function updateLabels(item: Data, e: Event) {
                 : t("AI 草稿，請核對內容", "AI draft · Review before approval")
             }}</small>
             <small v-else
-              >{{ doc.ai.provider }} · {{ doc.ai.model }} ·
-              {{ doc.ai.prompt_version }} ·
+              >{{
+                doc.ai.provider === "Mock"
+                  ? t("本機規則草稿", "Local rule-based draft")
+                  : doc.ai.provider + " · " + doc.ai.model
+              }}
+              · {{ doc.ai.prompt_version }} ·
               {{ new Date(doc.ai.created_at + "Z").toLocaleString() }}</small
             >
           </div>
@@ -676,7 +716,7 @@ function updateLabels(item: Data, e: Event) {
               ><Badge v-else :value="x.value" />
             </div>
             <template v-if="key === 'jira'"
-              ><p>{{ s.me?.jira }} · {{ s.me?.project_key }}</p>
+              ><p>{{ s.jiraTarget(s.me?.jira, s.me?.project_key) }}</p>
               <template v-if="editing === key"
                 ><input v-model="x.summary" maxlength="255" /><input
                   v-model="x.issue_type" /><input
@@ -749,12 +789,12 @@ function updateLabels(item: Data, e: Event) {
                 rows="2"
               /><button
                 v-if="
-                  s.me?.demo && sample && x.priority === 'Blocking' && !locked
+                  s.me?.demo && s.me?.ai === 'Mock' && sample && x.priority === 'Blocking' && !locked
                 "
                 class="link ghost"
                 @click="x.answer = sample"
               >
-                {{ t("帶入範例答覆", "Use sample answer") }}
+                {{ t("套用建議答覆", "Use suggested answer") }}
               </button></template
             >
           </div>
@@ -817,7 +857,10 @@ function updateLabels(item: Data, e: Event) {
         </div>
         <p class="quote">{{ view.input.original }}</p>
         <p v-if="view.issue">
-          {{ view.issue.mode }} · {{ view.issue.key || view.issue.status }}
+          {{ s.modeLabel(view.issue.mode) }} ·
+          {{
+            s.issueLabel(view.issue.key, view.issue.mode) || view.issue.status
+          }}
         </p>
         <pre>{{ view.result || view.input }}</pre>
       </template>
@@ -826,7 +869,7 @@ function updateLabels(item: Data, e: Event) {
         <template v-if="modal === 'jira' && preview"
           ><p>
             <b
-              >{{ preview.jira }} · {{ preview.project_key }} ·
+              >{{ s.jiraTarget(preview.jira, preview.project_key) }} ·
               {{ preview.issue_type }} · {{ preview.priority }}</b
             >
           </p>
@@ -837,17 +880,11 @@ function updateLabels(item: Data, e: Event) {
             >{{ t("模擬建單情境", "Simulated issue creation")
             }}<select v-model="scenario" aria-label="Scenario">
               <option
-                v-for="x in [
-                  'success',
-                  'failure',
-                  'forbidden',
-                  'timeout',
-                  'lost',
-                ]"
+                v-for="[x, cn, en] in issueScenarios"
                 :key="x"
                 :value="x"
               >
-                {{ x }}
+                {{ t(cn, en) }}
               </option>
             </select></label
           >
@@ -871,6 +908,9 @@ function updateLabels(item: Data, e: Event) {
             }}
           </p></template
         >
+        <p v-else-if="modal === 'regenerate' && s.me?.owner_bedrock">
+          {{ s.inferenceNotice }}
+        </p>
         <p v-else-if="modal === 'regenerate'">
           {{
             t(
@@ -878,6 +918,9 @@ function updateLabels(item: Data, e: Event) {
               "Save current edits and answers, then regenerate a draft for review.",
             )
           }}
+        </p>
+        <p v-else-if="modal === 'absent' && doc.issue?.mode === 'Mock'" class="warn">
+          {{ t("確認工作區內沒有這張工單後，即可手動重試。不會送至 Jira。", "Confirm no local issue exists to allow a retry. Nothing is sent to Jira.") }}
         </p>
         <p v-else-if="modal === 'absent'" class="warn">
           {{

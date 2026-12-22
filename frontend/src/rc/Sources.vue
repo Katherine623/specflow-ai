@@ -4,9 +4,16 @@ import { useRoute } from "vue-router";
 import { useStore, type Data } from "../store";
 import { useRc, asText } from "./shared";
 import Grid from "./Grid.vue";
+import MeetingTask from "./MeetingTask.vue";
 const { data: d, page, run, query, fetchData } = useRc(),
   s = useStore(),
   { t } = s;
+const services: Record<string, string> = {
+  GITHUB: "GitHub",
+  SALESFORCE: "Salesforce",
+  CONFLUENCE: "Confluence",
+  GRAPH: "Microsoft Teams",
+};
 const admin = computed(() => s.me?.role === "Admin");
 const mode = ref(s.me?.demo ? "Mock" : "Live"),
   full = ref(false),
@@ -14,6 +21,12 @@ const mode = ref(s.me?.demo ? "Mock" : "Live"),
   consent = ref(false),
   pageId = ref(s.me?.demo ? "13" : ""),
   revised = ref(false);
+const actionStatus = computed<Record<string, string>>(() => ({
+  Open: t("待處理", "Open"),
+  "In Progress": t("進行中", "In Progress"),
+  Blocked: t("受阻", "Blocked"),
+  Done: t("已完成", "Done"),
+}));
 const meeting = reactive({
     mode: s.me?.demo ? "Mock" : "Manual",
     title: s.me?.demo ? "代理權限確認會議" : "",
@@ -31,6 +44,15 @@ const meeting = reactive({
   preview = ref(""),
   filter = ref("");
 const route = useRoute();
+const meetingProject = computed(() =>
+  page === "meetings" && typeof route.query.project === "string"
+    ? route.query.project
+    : "",
+);
+if (meetingProject.value) {
+  meeting.mode = "Manual";
+  meeting.title = "";
+}
 const kinds = [
   "Specification",
   "OpenAPI",
@@ -115,7 +137,7 @@ const meetingKeys = [
     <p class="answer">
       {{
         t(
-          "外部憑證只由後端讀取。Live 操作限已授權的組織管理員。",
+          "只有獲授權的管理員能設定外部服務。",
           "Credentials are server-side. Live setup is restricted to authorized administrators.",
         )
       }}
@@ -136,12 +158,8 @@ const meetingKeys = [
         :key="name"
       >
         <div class="row between w-full">
-          <h2>{{ name }}</h2>
-          <span class="tag">{{
-            !s.me?.demo && d.providers[name]?.mode === "Mock"
-              ? t("未連接", "Disconnected")
-              : d.providers[name]?.mode
-          }}</span>
+          <h2>{{ services[name] || name }}</h2>
+          <span class="tag">{{ s.connection(d.providers[name]?.mode) }}</span>
         </div>
         <p>
           {{
@@ -150,11 +168,15 @@ const meetingKeys = [
               : t("未設定外部憑證", "No live credentials")
           }}
         </p>
-        <p class="path">{{ settings }}</p>
-        <p v-if="name === 'GITHUB'">
-          Webhook · {{ d.github_webhook ? "On" : "Off" }} ·
-          {{ d.github_interval }} s
-        </p>
+        <details v-if="admin">
+          <summary>{{ t("技術設定", "Technical setup") }}</summary>
+          <p class="path">{{ settings }}</p>
+          <p v-if="name === 'GITHUB'">
+            Webhook ·
+            {{ d.github_webhook ? t("已啟用", "On") : t("未啟用", "Off") }} ·
+            {{ d.github_interval }} {{ t("秒", "s") }}
+          </p>
+        </details>
         <RouterLink :to="'/' + slug"
           >{{ t("來源與同步設定", "Source & sync settings") }} →</RouterLink
         >
@@ -162,19 +184,11 @@ const meetingKeys = [
       <section class="panel">
         <h2>
           Jira ·
-          {{
-            !s.me?.demo && s.me?.jira === "Mock"
-              ? t("未連接", "Disconnected")
-              : s.me?.jira
-          }}
+          {{ s.connection(s.me?.jira) }}
         </h2>
         <p>
           AI ·
-          {{
-            !s.me?.demo && s.me?.ai === "Mock"
-              ? t("本機規則草稿", "Local rule-based drafts")
-              : s.me?.ai
-          }}
+          {{ s.analysisSource(s.me?.ai) }}
         </p>
         <RouterLink to="/settings"
           >{{ t("設定及連線檢查", "Settings & connection test") }} →</RouterLink
@@ -195,10 +209,14 @@ const meetingKeys = [
       >
     </p>
     <div class="panel row" v-else-if="s.canEdit && (s.me?.demo || admin)">
-      <b>Salesforce · OAuth 2.0</b
+      <b>Salesforce {{ admin ? "" : " · " + s.modeLabel(mode) }}</b
       ><select v-if="admin" v-model="mode" aria-label="CRM mode">
-        <option v-if="s.me?.demo">Mock</option>
-        <option>Live</option></select
+        <option v-if="s.me?.demo" value="Mock">
+          {{ t("工作區模擬", "Simulated") }}
+        </option>
+        <option value="Live">
+          {{ t("外部服務", "External service") }}
+        </option></select
       ><label class="tick"
         ><input type="checkbox" v-model="full" />{{
           t("完整重新讀取", "Full refresh")
@@ -259,17 +277,40 @@ const meetingKeys = [
     </div>
   </template>
   <template v-else-if="page === 'meetings'">
+    <div v-if="meetingProject" class="panel row between wrap">
+      <RouterLink
+        class="link"
+        :to="{
+          path: '/projects',
+          query: { project: meetingProject, view: 'governance' },
+        }"
+        >← {{ meetingProject }}</RouterLink
+      >
+      <RouterLink class="link" to="/meetings">{{
+        t("我的全部會議", "All my meetings")
+      }}</RouterLink>
+    </div>
     <form
       v-if="s.canEdit"
       class="panel col"
-      @submit.prevent="run('/meetings', meeting)"
+      @submit.prevent="
+        run(
+          '/meetings',
+          meetingProject ? { ...meeting, project: meetingProject } : meeting,
+        )
+      "
     >
       <div class="row">
         <select aria-label="Meeting mode" v-model="meeting.mode">
-          <option v-if="s.me?.demo">Mock</option>
-          <option>Manual</option>
-          <option v-if="admin && (s.me?.demo || s.me?.providers?.GRAPH)">
-            Live
+          <option v-if="s.me?.demo" value="Mock">
+            {{ t("工作區模擬", "Simulated") }}
+          </option>
+          <option value="Manual">{{ t("手動輸入", "Manual") }}</option>
+          <option
+            v-if="admin && (s.me?.demo || s.me?.providers?.GRAPH)"
+            value="Live"
+          >
+            {{ t("從 Teams 匯入", "Import from Teams") }}
           </option></select
         ><input
           class="stretch"
@@ -318,12 +359,19 @@ const meetingKeys = [
       }}</small>
     </form>
     <p class="empty" v-if="!d.items.length">
-      {{ t("尚無會議", "No meetings") }}
+      {{
+        meetingProject
+          ? t(
+              "此專案尚無你的會議紀錄。",
+              "No personal notes for this project yet.",
+            )
+          : t("尚無會議", "No meetings")
+      }}
     </p>
     <article class="panel col" v-for="x in d.items" :key="x.id">
       <div class="row between">
         <h2>{{ x.title }}</h2>
-        <span class="tag">{{ x.mode }}</span>
+        <span class="tag">{{ s.modeLabel(x.mode) }}</span>
       </div>
       <p class="answer">{{ s.en ? x.summary.en : x.summary.zh }}</p>
       <div class="pair">
@@ -332,34 +380,63 @@ const meetingKeys = [
           <p>{{ x.summary[k].join("\n") || "—" }}</p>
         </div>
       </div>
-      <div class="listRow" v-for="(task, n) in x.summary.actions" :key="n">
+      <div
+        class="listRow meetingRow"
+        v-for="(task, n) in x.summary.actions"
+        :key="n"
+      >
         <div class="stretch">
-          <b>{{ task.task }}</b><small>{{ task.evidence }}</small>
+          <b>{{ task.task }}</b><small v-if="task.evidence !== task.task">{{
+            task.evidence
+          }}</small>
         </div>
-        <span
-          >{{ task.owner || t("負責人待確認", "Owner unknown") }} ·
-          {{ task.due || t("期限待確認", "Date unknown") }}</span
-        ><select
-          aria-label="Action status"
-          :disabled="!s.canEdit"
-          :value="task.status"
-          @change="
-            run(
-              '/meetings/' +
-                x.id +
-                '/actions/' +
-                n +
-                '?status=' +
-                encodeURIComponent(($event.target as HTMLSelectElement).value),
-              {},
-              'PATCH',
-            )
-          "
+        <RouterLink
+          v-if="task.linked"
+          class="link"
+          :to="{ path: '/tasks', query: { task: task.linked.id } }"
         >
-          <option>Open</option>
-          <option>In Progress</option>
-          <option>Done</option>
-        </select>
+          {{ task.linked.title }} · {{ task.linked.owner }} ·
+          {{ task.linked.due || t("未排期", "Unscheduled") }} ·
+          {{ actionStatus[task.status] }} →
+        </RouterLink>
+        <template v-else>
+          <span
+            >{{ task.owner || t("負責人待確認", "Owner unknown") }} ·
+            {{ task.due || t("期限待確認", "Date unknown") }}</span
+          ><select
+            aria-label="Action status"
+            :disabled="!s.canEdit"
+            :value="task.status"
+            @change="
+              run(
+                '/meetings/' +
+                  x.id +
+                  '/actions/' +
+                  n +
+                  '?status=' +
+                  encodeURIComponent(
+                    ($event.target as HTMLSelectElement).value,
+                  ),
+                {},
+                'PATCH',
+              )
+            "
+          >
+            <option
+              v-for="key in ['Open', 'In Progress', 'Done']"
+              :key="key"
+              :value="key"
+            >
+              {{ actionStatus[key] }}
+            </option>
+          </select>
+          <MeetingTask
+            v-if="s.canEdit"
+            :meeting="x"
+            :action="task"
+            :index="Number(n)"
+          />
+        </template>
       </div>
       <details>
         <summary>
@@ -400,7 +477,17 @@ const meetingKeys = [
               "Share requests and decisions with members",
             )
           }}</label
-        ><button
+        >
+        <div class="soft" v-if="consent && preview === x.id">
+          <strong>{{
+            t("將分享的標題與內容", "Title and text to share")
+          }}</strong>
+          <p>{{ x.title }}</p>
+          <p style="white-space: pre-wrap">
+            {{ x.summary.jira.slice(0, 30000) }}
+          </p>
+        </div>
+        <button
           :disabled="!consent || preview !== x.id"
           @click="run('/meetings/' + x.id + '/draft?confirm=true')"
         >
@@ -461,8 +548,12 @@ const meetingKeys = [
     >
       <b>Confluence</b
       ><select aria-label="Wiki mode" v-model="mode" v-if="admin">
-        <option v-if="s.me?.demo">Mock</option>
-        <option>Live</option></select
+        <option v-if="s.me?.demo" value="Mock">
+          {{ t("工作區模擬", "Simulated") }}
+        </option>
+        <option value="Live">
+          {{ t("外部服務", "External service") }}
+        </option></select
       ><input
         v-model="pageId"
         required
@@ -543,3 +634,19 @@ const meetingKeys = [
     </form>
   </template>
 </template>
+
+<style scoped>
+.meetingRow {
+  flex-wrap: wrap;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.meetingRow .stretch {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.meetingRow a {
+  max-width: 100%;
+  white-space: normal;
+}
+</style>

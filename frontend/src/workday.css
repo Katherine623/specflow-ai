@@ -173,10 +173,6 @@ a:focus-visible {
   max-width: 100%;
   font-weight: 600;
 }
-.sampleLabel {
-  color: var(--muted);
-  font-size: 11px;
-}
 .topInner .avatar {
   background: #e2edf9;
   color: #204677;
@@ -920,9 +916,6 @@ progress::-webkit-progress-value {
 .enterprise .rcEyebrow {
   display: none;
 }
-.enterprise .dark .sampleLabel {
-  color: var(--ink);
-}
 @media (max-width: 1160px) {
   .enterprise .main > main {
     padding: 28px 26px 40px;
@@ -934,15 +927,9 @@ progress::-webkit-progress-value {
   .topInner .focusNav {
     gap: 13px;
   }
-  .topInner .org span,
+  .topInner .tools .org,
   .topInner .tools .assistantToggle span,
   .topInner .divider {
-    display: none;
-  }
-  .topInner .tools .org {
-    display: flex;
-  }
-  .topInner .org:not(:has(.sampleLabel)) {
     display: none;
   }
   .workColumns {
@@ -1228,9 +1215,6 @@ progress::-webkit-progress-value {
   .topInner .tools .org {
     display: none;
   }
-  .topInner .tools .org:has(.sampleLabel) {
-    display: block;
-  }
   .enterprise .top .row.tools button[aria-label="Theme"] {
     display: none;
   }
@@ -1322,8 +1306,5 @@ progress::-webkit-progress-value {
   }
   .enterprise .top .row.tools button {
     padding-inline: 3px;
-  }
-  .sampleLabel {
-    font-size: 10px;
   }
 }

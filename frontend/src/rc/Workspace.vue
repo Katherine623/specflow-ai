@@ -57,6 +57,8 @@ const items = ref<Data[]>([]),
   rid = ref(String(route.query.rid || "")),
   data = ref<Data>({}),
   query = ref<Data>({}),
+  appliedUrl = ref(""),
+  invalidTarget = ref(false),
   busy = ref(true),
   submitting = ref(false),
   error = ref(""),
@@ -73,6 +75,8 @@ const url = computed(() => {
       ? "impact/" + rid.value
       : (endpoints[page] ?? page);
   const params = new URLSearchParams();
+  if (page === "meetings" && route.query.project !== undefined)
+    params.set("project", String(route.query.project || ""));
   if (page === "trace" && rid.value) params.set("rid", rid.value);
   if (["reports", "risks", "tasks"].includes(page))
     params.set("en", String(s.en));
@@ -81,16 +85,20 @@ const url = computed(() => {
 });
 let seq = 0;
 async function fetchData() {
+  if (invalidTarget.value) return;
   const id = ++seq;
+  const requestUrl = url.value;
   busy.value = true;
   error.value = "";
   try {
     const value =
-      url.value && (!required || r.value)
-        ? await s.api(url.value)
+      requestUrl && (!required || r.value)
+        ? await s.api(requestUrl)
         : workspace.value;
-    if (seq === id)
+    if (seq === id) {
       data.value = Array.isArray(value) ? { items: value } : value;
+      appliedUrl.value = requestUrl;
+    }
   } catch {
     if (seq === id) error.value = s.error;
   } finally {
@@ -102,6 +110,16 @@ async function refresh() {
   try {
     workspace.value = await s.api("/workspace");
     items.value = workspace.value.items;
+    const raw = route.query.rid;
+    const explicit = scoped && raw !== undefined;
+    if (explicit) rid.value = typeof raw === "string" ? raw : "";
+    invalidTarget.value = explicit && !r.value;
+    if (invalidTarget.value) {
+      ++seq;
+      busy.value = false;
+      data.value = {};
+      return;
+    }
     if (!r.value) rid.value = required ? items.value[0]?.id || "" : "";
     await fetchData();
   } catch {
@@ -131,6 +149,31 @@ function select() {
   fetchData();
 }
 watch(
+  () => route.query.project,
+  () => {
+    if (page !== "meetings" || !permitted) return;
+    data.value = {};
+    void fetchData();
+  },
+);
+watch(
+  () => route.query.rid,
+  (value) => {
+    if (
+      !permitted ||
+      !scoped ||
+      (value === rid.value && !invalidTarget.value) ||
+      (value === undefined && !rid.value && !invalidTarget.value)
+    )
+      return;
+    rid.value = typeof value === "string" ? value : "";
+    data.value = {};
+    query.value = {};
+    ++seq;
+    void refresh();
+  },
+);
+watch(
   () => s.en,
   () => {
     if (["reports", "risks", "tasks"].includes(page)) fetchData();
@@ -146,6 +189,7 @@ provide(key, {
   refresh,
   run,
   url,
+  appliedUrl,
   query,
   fetchData,
 });
@@ -161,11 +205,14 @@ onMounted(() => {
         <h1>{{ t(titles[1], titles[2]) }}</h1>
       </div>
       <div class="row wrap noPrint" v-if="permitted">
-        <RouterLink v-if="r" class="link" :to="'/requirements/' + rid"
+        <RouterLink
+          v-if="r && !invalidTarget"
+          class="link"
+          :to="'/requirements/' + rid"
           >{{ numberId(r.number) }} ↗</RouterLink
         >
         <select
-          v-if="scoped"
+          v-if="scoped && !invalidTarget"
           v-model="rid"
           @change="select"
           aria-label="Requirement"
@@ -185,6 +232,18 @@ onMounted(() => {
       </div>
     </div>
     <p v-if="!permitted" class="warn">{{ t("無權檢視", "Access denied") }}</p>
+    <section v-else-if="invalidTarget" class="panel col" role="alert">
+      <strong>{{ t("無法開啟這筆需求", "Request unavailable") }}</strong>
+      <span>{{
+        t(
+          "請確認工作區或重新選擇需求。",
+          "Check your workspace or select the request again.",
+        )
+      }}</span>
+      <RouterLink class="link" to="/requirements"
+        >{{ t("回需求清單", "Back to requests") }} →</RouterLink
+      >
+    </section>
     <p v-else-if="error" class="warn">
       {{ error }} <button @click="refresh">{{ t("重新載入", "Retry") }}</button>
     </p>
@@ -192,10 +251,23 @@ onMounted(() => {
       <LoaderCircle class="spin" />{{ t("載入中", "Loading") }}
     </div>
     <p v-else-if="required && !r" class="empty">
-      {{ t("請先新增需求", "Create a request first") }}
+      {{
+        s.canEdit
+          ? t("目前沒有可用的需求。", "No requests yet.")
+          : t(
+              "目前沒有可查看的需求，請聯絡專案負責人。",
+              "No visible requests. Contact the project owner.",
+            )
+      }}
+      <RouterLink v-if="s.canEdit" to="/new" class="link"
+        >{{ t("新增需求", "New request") }} →</RouterLink
+      >
     </p>
     <fieldset v-else :disabled="busy || submitting" :aria-busy="busy">
-      <component :is="widget" :key="rid" />
+      <component
+        :is="widget"
+        :key="rid + String(route.query.task || route.query.project || '')"
+      />
     </fieldset>
   </div>
 </template>

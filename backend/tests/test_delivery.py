@@ -41,6 +41,34 @@ def sync_case(client, pm, linked_issue, case=None, expected=200):
     return res.json()
 
 
+def test_report_distinguishes_unreliable_sync(client, pm, linked_issue):
+    sync_case(client, pm, linked_issue, "failure")
+
+    def checks():
+        items = client.get("/api/briefing", headers=pm).json()["items"]
+        return next(x["source_checks"] for x in items if x["id"] == linked_issue[1]["id"])
+
+    assert "sync_error" in checks()
+    report = client.get("/api/briefing/weekly", headers=pm).json()
+    assert "Jira · 同步異常" in report["zh"] and "Jira · Sync failed" in report["en"]
+    sync_case(client, pm, linked_issue, "testing")
+    assert not checks()
+
+
+def test_batch_counts_requests_once_without_dropping_acceptance_rows(client, pm, linked_issue):
+    rid = linked_issue[1]["id"]
+    project = client.get("/api/trace", headers=pm, params={"rid": rid}).json()["rows"]
+    assert len(project) > 1
+    pid = project[0]["project_id"]
+    scope = client.get("/api/trace", headers=pm).json()["rows"]
+    ids = {row["rid"] for row in scope if row["project_id"] == pid}
+    result = client.post(
+        "/api/briefing/release-preview", headers=pm, json={"project_id": pid, "requirements": [rid]}
+    )
+    assert result.status_code == 200
+    assert result.json()["selected"] == 1 and result.json()["excluded"] == len(ids) - 1
+
+
 def test_read_fields_rbac_and_tenant(client, pm, access, linked_issue):
     path, doc = linked_issue
     for role in ["Viewer", "Engineer"]:

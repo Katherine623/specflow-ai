@@ -53,10 +53,14 @@ class EditInput(Input, Rev):
 
 
 def modes(s, m):
+    from . import nova
+
     org = s.get(Org, m.organization_id)
     allowed = not m.demo and org.slug == env("LIVE_ORG", "primary") and not DEMO
     mode = env("AI_MODE", "mock").lower()
-    if mode == "mock":
+    if DEMO and mode == "mock" and nova.enabled(org, m):
+        ai = "Bedrock"
+    elif mode == "mock":
         ai = "Mock"
     elif allowed and mode == "openai" and env("OPENAI_API_KEY") and env("OPENAI_MODEL"):
         ai = "OpenAI"
@@ -82,6 +86,7 @@ def me(s: DB, m: Actor):
     return {
         **profile(s, m),
         **settings,
+        "owner_bedrock": settings["ai"] == "Bedrock" and env("APP_ENV") == "private_demo",
         "providers": {key: info["mode"] == "Live" for key, info in providers(s, m).items()},
         "jira_enabled": (m.demo or settings["jira"] == "Live")
         and s.get(Org, m.organization_id).jira_enabled,

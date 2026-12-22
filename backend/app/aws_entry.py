@@ -112,7 +112,13 @@ def analyze_batch(event, context):
         try:
             if record.get("eventSourceARN") != os.environ["QUEUE_ARN"]:
                 raise ValueError("Wrong source")
-            process_job(str(UUID(record["body"])))
+            body = record["body"]
+            if body.startswith("advice:"):
+                from .rc.advice import process_advice
+
+                process_advice(str(UUID(body.removeprefix("advice:"))))
+            else:
+                process_job(str(UUID(body)))
         except Exception:  # noqa: BLE001 - 交由 SQS 個別重試
             # 只回覆 SQS 識別碼，避免工作內容和憑證進入日誌。
             failures.append({"itemIdentifier": record["messageId"]})
@@ -148,6 +154,7 @@ def grant_runtime(engine, password):
             "GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO specflow_runtime"
         )
         raw.execute("REVOKE ALL ON alembic_version FROM specflow_runtime")
+        raw.execute("REVOKE DELETE ON project_decisions, advice_jobs FROM specflow_runtime")
         raw.execute("GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO specflow_runtime")
 
 

@@ -35,6 +35,25 @@ def project_gate(s, m, r, v):
     return {"ready": False, "state": "pending", "checks": []}
 
 
+def pass_blockers(rows, phase):
+    """沿用簽核檢查，讓畫面在填寫證據前就能指出未完成事項。"""
+    allowed = {
+        "sit",
+        "uat",
+        "closed_without_evidence",
+        "unlinked_jira",
+        "missing_code",
+        "jira_incomplete",
+        "sync_error",
+    }
+    if phase == "SIT":
+        allowed.add("acceptance_pending")
+    gaps = sorted({gap for row in rows for gap in row["gaps"] if gap not in allowed})
+    if phase == "UAT" and rows[0]["sit"] != "Passed":
+        gaps.append("sit")
+    return gaps
+
+
 def overview(s, m, rid, vid=None):
     r, v = version(s, m, rid, vid)
     rows = matrix(s, m, r.id, v.id)
@@ -64,6 +83,7 @@ def overview(s, m, rid, vid=None):
     return {
         "version": v.number,
         "criteria": rows,
+        "pass_blockers": {phase: pass_blockers(rows, phase) for phase in ("SIT", "UAT")},
         "plans": [public(x, "name", "suite", "environment") for x in plans],
         "cases": [
             dict(
@@ -309,20 +329,9 @@ def sign(body: Sign, s: DB, m: Editor):
     r, v = version(s, m, body.requirement_id, body.version_id, True)
     rows = matrix(s, m, r.id, v.id)
     if body.status == "Passed":
-        allowed = {
-            "sit",
-            "uat",
-            "closed_without_evidence",
-            "unlinked_jira",
-            "missing_code",
-            "jira_incomplete",
-            "sync_error",
-        }
-        if body.phase == "SIT":
-            allowed.add("acceptance_pending")
-        check(all(not set(row["gaps"]) - allowed for row in rows), "Resolve test gaps", 409)
-        if body.phase == "UAT":
-            check(rows[0]["sit"] == "Passed", "SIT sign-off required", 409)
+        blockers = pass_blockers(rows, body.phase)
+        check(not set(blockers) - {"sit"}, "Resolve test gaps", 409)
+        check("sit" not in blockers, "SIT sign-off required", 409)
     else:
         check(body.reason, "Return reason required", 422)
     last = s.scalar(

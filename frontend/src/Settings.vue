@@ -29,7 +29,14 @@ async function role(m: Data, event: Event) {
   const input = event.target as HTMLSelectElement;
   const value = input.value;
   input.value = m.role;
-  if (confirm(t("確認變更角色？", "Confirm role change?"))) {
+  if (
+    confirm(
+      t(
+        `確認將 ${m.name} 的角色從 ${m.role} 改為 ${value}？`,
+        `Change ${m.name} from ${m.role} to ${value}?`,
+      ),
+    )
+  ) {
     await s.api("/members/" + m.id, "PATCH", { role: value });
     await load();
     s.accounts = await s.api("/accounts");
@@ -47,7 +54,7 @@ async function test() {
     s.success(
       t(
         "模擬檢查完成，未連接 Jira。",
-        "Mock check completed. Jira is not connected.",
+        "Local check complete. Jira is not connected.",
       ),
     );
     return;
@@ -66,11 +73,11 @@ async function test() {
     <div class="pageHead">
       <h1>{{ t("設定", "Settings") }}</h1>
       <p>{{ s.me.org }} · {{ s.me.name }} · {{ s.me.role }}</p>
-      <p v-if="s.me.demo" class="sampleInfo">
+      <p v-if="s.me.demo || s.access.single_user" class="sampleInfo">
         {{
           t(
-            "範例工作區使用虛構資料，未連接外部服務。",
-            "Sample data only. No external services are connected.",
+            "此工作區使用虛構資料，所有工單及同步操作均在工作區內模擬。",
+            "This workspace uses fictional records. Issues and sync operations are simulated.",
           )
         }}
       </p>
@@ -78,25 +85,20 @@ async function test() {
     <section class="panel pad">
       <h2>{{ t("服務連線", "Integrations") }}</h2>
       <p>
-        AI ·
-        {{
-          !s.me.demo && s.me.ai === "Mock"
-            ? t("本機規則草稿", "Local rule-based drafts")
-            : s.me.ai
-        }}　 Jira ·
-        {{
-          !s.me.demo && s.me.jira === "Mock"
-            ? t("未連接", "Disconnected")
-            : s.me.jira === "Mock"
-              ? t("模擬，未連接", "Simulated, disconnected")
-              : s.me.jira + " / " + s.me.project_key
-        }}
+        {{ t("需求分析", "Requirement analysis") }} ·
+        {{ s.analysisSource(s.me.ai) }}
+      </p>
+      <p>
+        Jira · {{ s.connection(s.me.jira) }}
+        <template v-if="s.me.jira === 'Live'">
+          · {{ s.me.project_key }}</template
+        >
       </p>
       <p class="muted">
         {{
           t(
-            "模型、憑證與 Jira 專案由伺服器環境變數管理。Mock 模式僅使用模擬資料。",
-            "Models, credentials and Jira projects are configured on the server. Mock results are simulated.",
+            "由管理員在伺服器設定模型及 Jira 專案。設定完成後仍需驗證連線。",
+            "An administrator configures the model and Jira project on the server. Verify access after setup.",
           )
         }}
       </p>
@@ -105,7 +107,11 @@ async function test() {
         :disabled="!!s.busy"
         @click="test"
       >
-        <Cable />{{ t("測試 Jira 連線", "Test Jira connection") }}
+        <Cable />{{
+          s.me.jira === "Live"
+            ? t("測試 Jira 連線", "Test Jira connection")
+            : t("檢查工單流程", "Check local workflow")
+        }}
       </button>
     </section>
     <template v-if="s.me.role === 'Admin'">
@@ -116,7 +122,9 @@ async function test() {
           }}<input v-model="org.name" required maxlength="80" /></label
         ><label class="row" v-if="s.me.demo || s.me.jira === 'Live'"
           ><input v-model="org.jira_enabled" type="checkbox" />{{
-            t("啟用 Jira 建單", "Enable Jira creation")
+            s.me.jira === "Live"
+              ? t("啟用 Jira 建單", "Enable Jira creation")
+              : t("允許在工作區建立工單", "Allow workspace issues")
           }}</label
         ><button :disabled="!!s.busy">
           <Save />{{ t("儲存設定", "Save settings") }}
@@ -128,6 +136,7 @@ async function test() {
           {{ m.name
           }}<select
             :value="m.role"
+            :aria-label="t(m.name + ' 的角色', 'Role for ' + m.name)"
             :disabled="m.id === s.me.id || !!s.busy"
             @change="role(m, $event)"
           >
@@ -137,14 +146,19 @@ async function test() {
         <form class="row mt-4 wrap" @submit.prevent="add">
           <input
             v-model="newMember.name"
+            :aria-label="t('新成員姓名', 'New member name')"
             required
             :placeholder="t('姓名', 'Name')"
           /><input
             v-model="newMember.email"
+            :aria-label="t('新成員電子郵件', 'New member email')"
             type="email"
             placeholder="Email"
             required
-          /><select v-model="newMember.role">
+          /><select
+            v-model="newMember.role"
+            :aria-label="t('新成員角色', 'New member role')"
+          >
             <option v-for="r in roles" :key="r">{{ r }}</option></select
           ><button :disabled="!!s.busy">
             <UserPlus />{{ t("新增成員", "Add member") }}

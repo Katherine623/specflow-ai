@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BedrockAdvice from "../focus/BedrockAdvice.vue";
 import { ref, computed } from "vue";
 import { useStore, type Data, numberId } from "../store";
 import { useRc, download, pct, label } from "./shared";
@@ -104,7 +105,8 @@ const rows = computed(() =>
       <p>{{ selected.criterion }}</p>
       <p>{{ t("缺口", "Gaps") }} · {{ selected.gap.join(" · ") || "—" }}</p>
       <p>
-        {{ selected.jira || "—" }} · {{ selected.jira_status || "—" }} · CI
+        {{ s.issueLabel(selected.jira) || "—" }} ·
+        {{ selected.jira_status || "—" }} · CI
         {{ selected.ci.join(" · ") || "—" }}
       </p>
       <p>{{ selected.cases.join(" · ") }}</p>
@@ -175,6 +177,17 @@ const rows = computed(() =>
         ↗</RouterLink
       >
     </div>
+    <BedrockAdvice
+      :request="{
+        kind: 'impact',
+        rid,
+        vid: target.version_id,
+        previous: query.previous || null,
+      }"
+      :label="
+        t('用 Bedrock 分析版本差異', 'Assess version changes with Bedrock')
+      "
+    />
     <details class="panel">
       <summary>
         {{ t("版本差異", "Version changes") }} · {{ d.changes?.length }}

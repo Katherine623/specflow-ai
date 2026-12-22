@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BedrockAdvice from "../focus/BedrockAdvice.vue";
 import { useRoute } from "vue-router";
 import {
   act,
@@ -13,8 +14,32 @@ import { label } from "../rc/shared";
 import Modal from "../Modal.vue";
 import DelayImpact from "./DelayImpact.vue";
 import Checklist from "./Checklist.vue";
+import DecisionDesk from "./DecisionDesk.vue";
+import BatchPreview from "./BatchPreview.vue";
 import { alertNames } from "./brief";
 import { CheckCircle2, CircleAlert } from "lucide-vue-next";
+function resolution(check: Data) {
+  const dest = readinessLink(check, "");
+  if (typeof dest !== "string")
+    return check.reason === "no_scope"
+      ? t("新增需求", "Add request")
+      : t("查看發布計畫", "Review plan");
+  const verbs: Record<string, string> = {
+    tasks: t("查看任務", "View task"),
+    requirements:
+      check.key === "development"
+        ? t("查看開發進度", "Review progress")
+        : t("檢查需求", "Review request"),
+    github: t("查看程式變更", "Review changes"),
+    ci: t("查看建置結果", "Review build"),
+    trace: t("核對交付證據", "Review evidence"),
+    tests: t("查看測試案例", "Review tests"),
+    sit: t("查看整合測試", "Review integration tests"),
+    uat: t("查看驗收紀錄", "Review acceptance"),
+    defects: t("查看缺陷", "Review defects"),
+  };
+  return verbs[dest.split(/[/?]/)[1]] || t("查看詳情", "View details");
+}
 const props = defineProps<{ project?: Data; items?: Data[] }>(),
   emit = defineEmits(["reload"]),
   s = useStore(),
@@ -219,6 +244,25 @@ function schedule(w: Data) {
           )
         }}
       </p>
+      <DecisionDesk
+        v-if="tab === 'governance'"
+        :project="project"
+        :staff="staff"
+        :today="work?.today"
+        @reload="emit('reload')"
+      />
+      <BedrockAdvice
+        v-if="tab === 'overview'"
+        :request="{ kind: 'risk', project: project.name }"
+        :label="
+          t('用 Bedrock 分析專案風險', 'Assess project risks with Bedrock')
+        "
+      />
+      <BedrockAdvice
+        v-if="project.delay && ['overview', 'governance'].includes(tab)"
+        :request="{ kind: 'delay', project: project.name }"
+        :label="t('用 Bedrock 分析交期', 'Assess schedule with Bedrock')"
+      />
       <DelayImpact
         v-if="project.delay && ['overview', 'governance'].includes(tab)"
         :data="project.delay"
@@ -269,7 +313,9 @@ function schedule(w: Data) {
         <section class="deliveryLine" v-if="project.decision">
           <h3>{{ t("會議決議", "Meeting decision") }}</h3>
           <p>{{ project.decision }}</p>
-          <RouterLink class="link" to="/meetings"
+          <RouterLink
+            class="link"
+            :to="{ path: '/meetings', query: { project: project.name } }"
             >{{ t("查看會議紀錄", "View notes") }} →</RouterLink
           >
         </section>
@@ -307,12 +353,14 @@ function schedule(w: Data) {
       <template v-if="tab === 'governance'">
         <div class="governanceGrid">
           <section class="governanceCard">
-            <small>{{ t("目前決議", "Current decision") }}</small>
+            <small>{{ t("會議決議", "Meeting decision") }}</small>
             <p v-if="project.decision">{{ project.decision }}</p>
             <p v-else class="muted">
-              {{ t("尚未記錄專案決議。", "No project decision recorded.") }}
+              {{ t("尚未記錄會議決議。", "No meeting decision recorded.") }}
             </p>
-            <RouterLink class="link" to="/meetings"
+            <RouterLink
+              class="link"
+              :to="{ path: '/meetings', query: { project: project.name } }"
               >{{ t("查看會議紀錄", "View meeting notes") }} →</RouterLink
             >
           </section>
@@ -358,6 +406,11 @@ function schedule(w: Data) {
         </RouterLink>
       </template>
       <template v-if="tab === 'readiness'">
+        <BatchPreview
+          v-if="records.length > 1"
+          :project="project"
+          :records="records"
+        />
         <section class="readinessSummary" :class="readiness.state">
           <div>
             <small>{{ t("發布準備度", "Release readiness") }}</small>
@@ -413,7 +466,7 @@ function schedule(w: Data) {
                 "
                 class="link"
                 :to="readinessLink(check, project.name)"
-                >{{ t("處理此項", "Resolve") }} →</RouterLink
+                >{{ resolution(check) }} →</RouterLink
               >
             </div>
             <span>{{
@@ -458,7 +511,8 @@ function schedule(w: Data) {
             <p v-if="!x.jira">{{ t("尚未建立 Jira 工單", "No Jira issue") }}</p>
             <div class="row wrap" v-if="x.jira">
               <RouterLink :to="'/requirements/' + x.id + '?tab=delivery'"
-                >{{ x.jira }} · {{ x.jira_status || "—" }}</RouterLink
+                >{{ s.issueLabel(x.jira) }} ·
+                {{ x.jira_status || "—" }}</RouterLink
               >
               <span>{{
                 x.engineer || t("工程負責人待確認", "Unassigned")
@@ -529,7 +583,8 @@ function schedule(w: Data) {
                 >{{ link.repo }} ↗</a
               >
               <span v-else
-                >{{ t("模擬資料", "Sample") }} · {{ link.repo }}</span
+                >{{ t("模擬資料", "Simulated") }} ·
+                {{ s.displayName(link.repo) }}</span
               >
               <span v-if="link.pr">
                 · #{{ link.pr }} {{ link.title }} ·

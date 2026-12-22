@@ -12,19 +12,9 @@ import {
   FileText,
   Sparkles,
   CheckCircle2,
-  ShieldAlert,
 } from "lucide-vue-next";
 import { useStore, type Data } from "../store";
-import {
-  act,
-  reason,
-  focusItems,
-  progress,
-  projectLink,
-  projectRiskImpact,
-  projectRiskReason,
-  riskProjects,
-} from "./brief";
+import { act, reason, focusItems, progress, projectLink } from "./brief";
 const { data } = defineProps<{ data: Data }>();
 const s = useStore(),
   { t } = s;
@@ -74,23 +64,45 @@ const day = computed(() =>
 );
 const all = computed<Data[]>(() => data.items);
 const today = computed(() => focusItems(all.value));
-const mineCount = computed(() => today.value.filter((x) => x.mine).length);
-const risks = computed(() => riskProjects(data.projects));
+const queue = computed(() =>
+  filter.value ? all.value.filter((x) => x[filter.value]) : today.value,
+);
+const mineCount = computed(() => queue.value.filter((x) => x.mine).length);
 const active = computed<Data[]>(() =>
   data.projects.filter(
     (p: Data) =>
       p.status === "active" || (p.status === "planned" && p.units > p.finished),
   ),
 );
-const list = computed(() =>
-  (filter.value
-    ? all.value.filter((x) => x[filter.value])
-    : today.value
-  ).filter((x) => !mine.value || x.mine),
-);
+const list = computed(() => queue.value.filter((x) => !mine.value || x.mine));
+const urgentDecision = computed(() => {
+  const d = data.decisions?.[0];
+  return d && (d.due <= data.today || !today.value.length) ? d : undefined;
+});
 const lead = computed(() => today.value[0]);
 const detail = computed(() => {
+  if (!data.projects?.length && !all.value.length && !data.completed)
+    return s.canEdit
+      ? t(
+          "先新增一筆客戶需求，或建立專案安排工作。",
+          "Add a customer request or create a project to schedule work.",
+        )
+      : t(
+          "目前沒有可查看的工作。請向專案負責人確認工作區。",
+          "No work to view. Check the workspace with your project owner.",
+        );
+  const decision = urgentDecision.value;
+  if (decision)
+    return t(
+      `請${decision.mine ? "" : "和 " + decision.owner + " "}確認「${decision.question}」，期限 ${decision.due}。逾期影響 · ${decision.impact}`,
+      `${decision.mine ? "Decide" : "Check with " + decision.owner} · ${decision.question} · due ${decision.due}. Impact of delay · ${decision.impact}`,
+    );
   const x = lead.value;
+  if (!x && data.overlaps?.length)
+    return t(
+      "請和 " + data.overlaps[0].owner + " 確認跨專案工作順序。",
+      "Confirm cross-project priorities with " + data.overlaps[0].owner + ".",
+    );
   if (!x)
     return t(
       "目前沒有急件。可從進行中的專案檢查下一個里程碑。",
@@ -126,8 +138,10 @@ async function select(key: string) {
   filter.value = filter.value === key ? "" : key;
   mine.value = false;
   await nextTick();
-  if (filter.value && window.innerWidth < 760)
-    priorities.value?.scrollIntoView({ block: "start" });
+  if (!priorities.value || !filter.value) return;
+  const y = priorities.value.getBoundingClientRect().top;
+  if (y < 84 || y + 175 > window.innerHeight)
+    priorities.value.scrollIntoView({ block: "start" });
 }
 function due(x: Data) {
   if (x.late)
@@ -138,13 +152,6 @@ function due(x: Data) {
     );
   if (x.today) return t("今天到期", "Due today");
   return x.due?.slice(5).replace("-", "/") || t("待安排", "To schedule");
-}
-function riskLevel(x: Data) {
-  if (x.risk === "High" || x.blocked || x.late)
-    return t("高風險", "High risk");
-  if (x.risk === "Medium" || x.confirm || x.accept)
-    return t("需要關注", "Needs attention");
-  return t("待追蹤", "Monitor");
 }
 function open(e: MouseEvent, name: string) {
   (e.currentTarget as HTMLElement).dispatchEvent(
@@ -189,78 +196,34 @@ function open(e: MouseEvent, name: string) {
       <span class="digestIcon"><Sparkles /></span>
       <div>
         <h2>
-          {{ t("今日工作建議", "Today’s focus")
-          }}<small>{{ t("依目前工作整理", "Based on current work") }}</small>
+          {{ t("今日重點", "Today’s focus") }}
         </h2>
         <p>{{ detail }}</p>
       </div>
-      <button @click="open($event, 'ask')">
+      <RouterLink
+        class="btn nextAction"
+        v-if="urgentDecision"
+        :to="{
+          path: '/projects',
+          query: {
+            project: urgentDecision.project,
+            view: 'governance',
+            decision: urgentDecision.id,
+          },
+        }"
+      >
+        {{
+          urgentDecision.mine
+            ? t("處理決策", "Review decision")
+            : t("查看決策", "View decision")
+        }}<ArrowRight />
+      </RouterLink>
+      <RouterLink v-else-if="lead?.url" class="btn nextAction" :to="lead.url">
+        {{ act(lead.action, s.en) }}<ArrowRight />
+      </RouterLink>
+      <button v-else @click="open($event, 'ask')">
         {{ t("問助手", "Ask assistant") }}<ArrowRight />
       </button>
-    </section>
-    <section
-      class="deliveryHealth"
-      aria-labelledby="delivery-health-title"
-    >
-      <header class="deliveryHealthHead">
-        <div>
-          <div class="deliveryHealthKicker">
-            <ShieldAlert />{{ t("交付健康", "Delivery health") }}
-          </div>
-          <h2 id="delivery-health-title">
-            {{ t("今天先注意的專案", "Projects to watch today") }}
-            <small>{{ risks.length }}</small>
-          </h2>
-          <p>
-            {{
-              t(
-                "先看紅色專案，再按下一步處理；下面的清單是今天要做的工作。",
-                "Start with red projects, then follow the next action. The list below contains today’s work.",
-              )
-            }}
-          </p>
-        </div>
-        <RouterLink class="deliveryHealthLink" to="/projects">
-          {{ t("查看專案追蹤", "Open project tracking") }}<ArrowRight />
-        </RouterLink>
-      </header>
-      <div v-if="risks.length" class="healthGrid">
-        <RouterLink
-          v-for="x of risks"
-          :key="x.id"
-          class="healthCard"
-          :class="{ high: x.risk === 'High' || x.blocked || x.late }"
-          :to="projectLink(x.name)"
-        >
-          <div class="healthCardMeta">
-            <span class="healthLevel">{{
-              riskLevel(x)
-            }}</span>
-            <span>{{ x.due || t("尚未排期", "Unscheduled") }}</span>
-          </div>
-          <strong>{{ s.displayName(x.name) }}</strong>
-          <p>
-            <b>{{ t("風險原因", "Risk") }}</b>
-            {{ projectRiskReason(x, s.en) }}
-          </p>
-          <p class="healthImpact">{{ projectRiskImpact(x, s.en) }}</p>
-          <div class="healthCardFooter">
-            <span>{{
-              x.owners?.join(", ") || t("尚未指派負責人", "Owner not assigned")
-            }}</span>
-            <span>{{ act(x.action, s.en) }}<ArrowUpRight /></span>
-          </div>
-        </RouterLink>
-      </div>
-      <div v-else class="healthEmpty">
-        <CheckCircle2 />
-        <span>{{
-          t(
-            "目前沒有需要升級的交付風險。",
-            "No delivery risks need escalation right now.",
-          )
-        }}</span>
-      </div>
     </section>
     <div class="workColumns">
       <section ref="priorities" class="workList priorities">
@@ -277,23 +240,34 @@ function open(e: MouseEvent, name: string) {
               :aria-pressed="mine"
               @click="mine = !mine"
             >
-              {{ t("需要我處理", "My actions") }}<b>{{ mineCount }}</b>
+              {{ t("我負責或參與", "My work") }}<b>{{ mineCount }}</b>
             </button>
-            <label class="row queueAll"
-              ><input type="checkbox" v-model="mine" />{{
-                t("只看我的", "Mine only")
-              }}</label
-            >
           </div>
         </header>
+        <div v-if="mine" class="scopeNote">
+          <span>{{
+            t(
+              "包含我負責的需求，或有任務指派給我的項目。",
+              "Requests I own or items with tasks assigned to me.",
+            )
+          }}</span>
+          <RouterLink to="/tasks?view=mine"
+            >{{ t("只看指派給我的未完成任務", "My open tasks") }} →</RouterLink
+          >
+        </div>
         <button v-if="filter" class="ghost link dayBack" @click="filter = ''">
           {{ t("返回今日待辦", "Back to priorities") }}
         </button>
         <div v-if="!list.length" class="openSpace">
           <CheckCircle2 /><strong>{{
-            filter
-              ? t("目前沒有符合條件的項目", "No matching items")
-              : t("目前沒有待辦事項", "Nothing pending")
+            mine
+              ? t(
+                  "這份清單沒有你負責或參與的項目",
+                  "No items you own or participate in here",
+                )
+              : filter
+                ? t("目前沒有符合條件的項目", "No matching items")
+                : t("目前沒有待辦事項", "Nothing pending")
           }}</strong>
         </div>
         <RouterLink
@@ -339,10 +313,12 @@ function open(e: MouseEvent, name: string) {
         <footer class="teamPulse">
           <span>{{
             !all.length && !data.completed
-              ? t(
-                  "建立第一個任務，設定負責人和日期。",
-                  "Create your first task and set a deadline.",
-                )
+              ? !s.canEdit
+                ? t("尚無任務", "No tasks yet")
+                : t(
+                    "建立第一個任務，設定負責人和日期。",
+                    "Create your first task and set a deadline.",
+                  )
               : t("已完成任務 ", "Completed tasks ") + data.completed
           }}</span><RouterLink to="/tasks"
             >{{ t("任務看板", "Task board") }}<ArrowRight
@@ -366,11 +342,13 @@ function open(e: MouseEvent, name: string) {
           class="dayProject"
         >
           <div>
-            <strong>{{ s.displayName(p.name) }}</strong><span
-              v-if="p.risk === 'High'"
-              class="riskFlag"
-              >{{ t("高風險", "High risk") }}</span
-            >
+            <strong>{{ s.displayName(p.name) }}</strong>
+            <span v-if="p.waiting" class="pendingBadge">{{
+              t("待驗收", "Awaiting acceptance")
+            }}</span>
+            <span v-if="p.risk === 'High'" class="riskFlag">{{
+              t("高風險", "High risk")
+            }}</span>
           </div>
           <div>
             <small
@@ -380,9 +358,10 @@ function open(e: MouseEvent, name: string) {
               }}</small
             >
             <span class="miniProg" v-if="p.units"
-              ><progress :value="p.finished" :max="p.units" />{{
-                progress(p)
-              }}%</span
+              ><progress :value="p.finished" :max="p.units" /><template
+                v-if="p.waiting"
+                >{{ t("開發", "Dev ") }}</template
+              >{{ progress(p) }}%</span
             ><small v-else>{{ t("尚未排程", "Unscheduled") }}</small>
           </div>
         </RouterLink>
@@ -390,3 +369,47 @@ function open(e: MouseEvent, name: string) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.scopeNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 20px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.scopeNote a {
+  font-weight: 600;
+}
+.workColumns {
+  margin-bottom: 22px;
+}
+.priorities {
+  scroll-margin-top: 92px;
+}
+.digest .nextAction {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  margin-left: auto;
+  color: var(--purple);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+@media (max-width: 760px) {
+  .digest .nextAction {
+    margin: 0;
+  }
+}
+.pendingBadge {
+  display: inline-block;
+  color: #185890;
+  background: #e8f3ff;
+  border-radius: 5px;
+  font-size: 12px;
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+</style>

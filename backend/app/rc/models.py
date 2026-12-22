@@ -259,6 +259,23 @@ class ProjectPlan(Tenant):
     __mapper_args__ = {"version_id_col": revision}  # noqa: RUF012
 
 
+class ProjectDecision(Tenant):
+    __tablename__ = "project_decisions"
+    project_id = fk("projects")
+    requester_id = fk("organization_memberships")
+    owner_id = fk("organization_memberships")
+    question = field()
+    impact = field()
+    options = Column(JSON, nullable=False)
+    due = Column(Date, nullable=False)
+    closed_by = fk("organization_memberships", True)
+    closed_at = Column(DateTime)
+    choice = Column(Integer)
+    reason = Column(String)
+    revision = Column(Integer, nullable=False, default=1)
+    __mapper_args__ = {"version_id_col": revision}  # noqa: RUF012
+
+
 class Dependency(Tenant):
     __tablename__ = "work_dependencies"
     task_id = fk("work_tasks")
@@ -288,3 +305,11 @@ class AcceptanceMark(Tenant):
     reason = field()
     ordinal = Column(Integer, nullable=False)
     __table_args__ = unique("version_id", "code", "ordinal")
+
+
+class AdviceJob(Tenant):
+    __tablename__ = "advice_jobs"
+    member_id = fk("organization_memberships")
+    kind = field()
+    state = field("queued")
+    data = payload()

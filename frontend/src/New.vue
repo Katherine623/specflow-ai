@@ -78,6 +78,8 @@ function load(x: Data) {
 }
 async function submit(analyze: boolean) {
   if (s.busy || !valid(form.value)) return;
+  const paid = s.me?.owner_bedrock === true;
+  if (analyze && paid && !confirm(s.inferenceNotice)) return;
   const doc = await s.api("/requirements", "POST", {
     ...form.value,
     delivery: form.value.delivery || null,
@@ -86,7 +88,10 @@ async function submit(analyze: boolean) {
   const path = "/requirements/" + doc.id;
   if (analyze) {
     try {
-      await s.api(path + "/analyze", "POST", { revision: doc.revision });
+      await s.api(path + "/analyze", "POST", {
+        revision: doc.revision,
+        ...(paid ? { confirm_bedrock: true } : {}),
+      });
     } finally {
       await router.push(path);
     }
@@ -111,7 +116,7 @@ async function submit(analyze: boolean) {
         </p>
       </div>
       <button v-if="s.me?.demo" @click="modal = 'examples'">
-        <BookOpen />{{ t("載入範例", "Load example") }}
+        <BookOpen />{{ t("套用需求範本", "Use template") }}
       </button>
     </div>
     <form class="panel pad" @submit.prevent="submit(true)">
@@ -135,6 +140,12 @@ async function submit(analyze: boolean) {
         }}</RouterLink>
       </div>
       <Fields compact :projects="projects" v-model="form" />
+      <small class="formNote" v-if="s.me?.owner_bedrock">{{
+        t(
+          "Amazon Bedrock · 按用量計費。儲存草稿不會送出分析。",
+          "Amazon Bedrock · Pay per use. Saving drafts does not run analysis.",
+        )
+      }}</small>
       <small class="formNote" v-if="s.me?.ai === 'Mock'">{{
         t(
           "使用本機模擬分析，請核對結果。",
@@ -169,13 +180,13 @@ async function submit(analyze: boolean) {
     </form>
     <Modal
       v-if="modal === 'examples'"
-      :title="t('選擇範例資料', 'Choose an example')"
+      :title="t('選擇需求範本', 'Choose a template')"
       @close="modal = ''"
       ><p v-if="dirty" class="warn">
         {{
           t(
-            "選擇範例將取代目前內容。",
-            "Choosing a sample replaces current inputs.",
+            "套用後將取代目前內容。範本中的客戶與專案均為虛構。",
+            "Applying a template replaces current entries with fictional project data.",
           )
         }}
       </p>

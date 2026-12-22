@@ -5,7 +5,11 @@ AI-Powered Technical Project Management Assistant · TPM 工作區
 
 [新版操作與測試紀錄](docs/Workday_UX.md) · [改版前後畫面](docs/screenshots/workday/index.html) · [三分鐘中英文展示](docs/Three_Minute_Demo.md) · [產品設計](docs/TPM_Product_Design.md) · [取捨紀錄](docs/Product_Decision_Log.md) · [實測證據](docs/Portfolio_Evidence.md) · [AWS 私用示範站維護](docs/27_AWS_Serverless.md)
 
-本機先開啟[空白工作區](http://127.0.0.1:5188/)。尚未啟動時依[本機預覽步驟](docs/Workday_UX.md#本機預覽)執行，登入頁可建立自己的工作區。工作總覽會顯示目前工作區的風險、待辦與下一步。
+[多案協調與決策操作](docs/29_TPM_Field_Review.md) · [40 份職缺樣本](docs/29a_TPM_Sample.md) · [分批發布試算畫面](docs/screenshots/coordination/batch.png)
+
+本機先開啟[獨立預覽](http://127.0.0.1:5188/)。尚未啟動時依[本機預覽步驟](docs/Workday_UX.md#本機預覽)執行。首次登入會建立本機工作區並載入虛構的交付資料。工作總覽會顯示目前工作區的風險、待辦與下一步。
+
+使用模擬工作區時，不需要 Jira 帳號或 API 金鑰。從右上角帳號選單查看資料來源，在「設定 → 服務連線」核對實際連線狀態。以有編輯權限的角色開啟已建單需求，選取「Jira 交付 → 模擬同步情境 → 開發延期」，再按「立即同步」。變更只保存在該工作區。工單完成後仍須獨立驗收。
 
 一般開發環境使用 `docker compose up --build`，開啟 [工作總覽](http://localhost:5173/)。AWS 站台提供公開空白預覽，只有擁有者能登入私人工作區。推送到 main 且測試和版本核對通過後會[自動部署](docs/27_AWS_Serverless.md#github-自動更新私用站)。詳見[登入與現場展示](docs/27_AWS_Serverless.md#登入與現場展示)。
 
@@ -102,3 +106,7 @@ docker compose exec -T backend alembic check
 [交付清單](docs/screenshots/delivery.png) · [手機交付清單](docs/screenshots/delivery-mobile.png) · [儀表板](docs/screenshots/dashboard.png) · [平板新增需求](docs/screenshots/new-tablet.png) · [左右審查](docs/screenshots/review.png)
 
 ![SpecFlow AI Dashboard](docs/screenshots/dashboard.png)
+
+### 私人站的 AI 操作
+
+打開「AI 助手」輸入問題，可直接查工作區，或按「詢問 Bedrock」查看將送出的內容。選「確認送出這一次」後才會產生付費推論。首頁的今日優先事項、專案風險及交期、需求變更、追問信、測試案例與雙語週報也有相同操作。工作區仍可使用原有規則整理資料。詳見[部署與費用](docs/27_AWS_Serverless.md)與[API](docs/07_API_Specification.md)。

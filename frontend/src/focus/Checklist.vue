@@ -48,7 +48,8 @@ async function mark(x: Data) {
     <button v-if="failed" @click="load">{{ t("重新整理", "Refresh") }}</button>
     <div v-else-if="doc" class="col">
       <p>
-        v{{ doc.version }} → {{ doc.jira || t("尚無工單", "No issue") }} ·
+        v{{ doc.version }} →
+        {{ s.issueLabel(doc.jira) || t("尚無工單", "No issue") }} ·
         {{ s.tr(doc.stage || "—") }} → {{ doc.commits.length }} commits ·
         {{ doc.ci.join(", ") || t("無自動測試紀錄", "No CI records") }} → SIT
         {{ s.tr(doc.sit) }} · UAT {{ s.tr(doc.uat) }} →

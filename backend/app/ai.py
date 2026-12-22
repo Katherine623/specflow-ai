@@ -227,6 +227,16 @@ class BedrockProvider:
         self.model = env("BEDROCK_MODEL_ID")
 
     def generate(self, inputs):
+        if env("APP_ENV") == "private_demo":
+            from . import nova
+
+            if self.model != nova.MODEL or env("OWNER_BEDROCK_ENABLED") != "true":
+                raise ValueError("Private inference disabled")
+            response = nova.invoke(inputs)
+            result = bedrock_result(response, nova_inputs=inputs)
+            usage = response["usage"]
+            return result, usage["inputTokens"], usage["outputTokens"]
+
         import boto3
         from botocore.config import Config
 
@@ -265,16 +275,33 @@ class BedrockProvider:
             },
             inferenceConfig={"maxTokens": 4096, "temperature": 0},
         )
-        message = response.get("output", {}).get("message", {})
-        tool_use = next(
-            (block["toolUse"] for block in message.get("content", []) if "toolUse" in block),
-            None,
-        )
-        if not tool_use:
-            raise ValueError("Bedrock did not return structured analysis")
-        result = Result.model_validate(tool_use["input"])
+        result = bedrock_result(response)
         usage = response.get("usage", {})
         return result, usage.get("inputTokens"), usage.get("outputTokens")
+
+
+def bedrock_result(response, nova_inputs=None):
+    """截斷、攔截、工具不符或多次呼叫均不作為需求分析結果。"""
+    try:
+        message = response["output"]["message"]
+        blocks = message["content"]
+        if (
+            response["stopReason"] != "tool_use"
+            or message["role"] != "assistant"
+            or not isinstance(blocks, list)
+            or not all(isinstance(b, dict) and len(b) == 1 for b in blocks)
+        ):
+            raise ValueError
+        (tool,) = [b["toolUse"] for b in blocks if "toolUse" in b]
+        if tool["name"] != "emit_structured_analysis" or not isinstance(tool["input"], dict):
+            raise ValueError
+        if nova_inputs is not None:
+            from .nova import convert
+
+            return convert(tool["input"], nova_inputs)
+        return Result.model_validate(tool["input"])
+    except (TypeError, KeyError, ValueError):
+        raise ValueError("Bedrock did not return a complete structured analysis") from None
 
 
 class MockProvider:

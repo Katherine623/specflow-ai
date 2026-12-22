@@ -7,9 +7,11 @@ from sqlalchemy.orm.exc import StaleDataError
 from . import auth, delivery, jira, jira_events, requests, workflow
 from .db import engine, env
 from .rc import (
+    advice,
     briefing,
     ci,
     connectors,
+    coordination,
     copilot,
     impact,
     knowledge,
@@ -90,12 +92,14 @@ app.include_router(meetings.router, prefix="/api")
 app.include_router(risk.router, prefix="/api")
 
 app.include_router(copilot.router, prefix="/api")
+app.include_router(advice.router, prefix="/api")
 
 app.include_router(reports.router, prefix="/api")
 
 app.include_router(workspace.router, prefix="/api")
 app.include_router(work.router, prefix="/api")
 app.include_router(briefing.router, prefix="/api")
+app.include_router(coordination.router, prefix="/api")
 app.include_router(tpm.router, prefix="/api")
 
 

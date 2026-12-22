@@ -6,17 +6,24 @@ from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import inspect
 
-PREVIOUS = "7d2b4c3a1e90"
-TARGET = "8ea13df409ce"
+PREVIOUS = "8ea13df409ce"
+DECISIONS = "0265dab31ff8"
+TARGET = "9c21ae7d47a6"
 
 
 def review(engine, event):
     check_only = event == {"action": "inspect-schema"}
-    if not check_only and event != {"action": "upgrade-schema", "from": PREVIOUS, "to": TARGET}:
+    if not check_only and event not in (
+        {"action": "upgrade-schema", "from": rev, "to": TARGET} for rev in (PREVIOUS, DECISIONS)
+    ):
         raise ValueError("Unreviewed migration")
     config = Config("alembic.ini")
     scripts = ScriptDirectory.from_config(config)
-    if scripts.get_current_head() != TARGET or scripts.get_revision(TARGET).down_revision != PREVIOUS:
+    if (
+        scripts.get_current_head() != TARGET
+        or scripts.get_revision(TARGET).down_revision != DECISIONS
+        or scripts.get_revision(DECISIONS).down_revision != PREVIOUS
+    ):
         raise RuntimeError("Migration package differs from review")
     with engine.begin() as conn:
         if conn.dialect.name != "postgresql":
@@ -29,10 +36,20 @@ def review(engine, event):
             conn.exec_driver_sql("LOCK TABLE alembic_version IN EXCLUSIVE MODE")
         config.attributes["connection"] = conn
         current = MigrationContext.configure(conn).get_current_revision()
-        if current not in (PREVIOUS, TARGET):
+        if current not in (PREVIOUS, DECISIONS, TARGET):
             raise RuntimeError("Unexpected database revision")
-        if not check_only and current == PREVIOUS:
+        if not check_only and current != TARGET:
+            if current != event["from"]:
+                raise RuntimeError("Unexpected database revision")
             command.upgrade(config, TARGET)
+            if conn.exec_driver_sql("SELECT 1 FROM pg_roles WHERE rolname='specflow_runtime'").scalar():
+                if current == PREVIOUS:
+                    conn.exec_driver_sql(
+                        "GRANT SELECT, INSERT, UPDATE ON public.project_decisions TO specflow_runtime"
+                    )
+                conn.exec_driver_sql(
+                    "GRANT SELECT, INSERT, UPDATE ON public.advice_jobs TO specflow_runtime"
+                )
         revision = MigrationContext.configure(conn).get_current_revision()
         if revision == TARGET:
             command.check(config)
@@ -40,7 +57,10 @@ def review(engine, event):
             raise RuntimeError("Upgrade did not reach target")
         columns = {col["name"] for col in inspect(conn).get_columns("work_tasks")}
         forecast = {"forecast_due", "remaining_days"} & columns
-        expected = {"forecast_due", "remaining_days"} if revision == TARGET else set()
-        if forecast != expected:
+        if forecast != {"forecast_due", "remaining_days"}:
             raise RuntimeError("Task schema drift")
+        if inspect(conn).has_table("advice_jobs") != (revision == TARGET):
+            raise RuntimeError("Advice schema drift")
+        if inspect(conn).has_table("project_decisions") != (revision != PREVIOUS):
+            raise RuntimeError("Decision schema drift")
         return {"revision": revision, "changed": current != revision}

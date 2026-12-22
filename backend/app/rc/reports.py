@@ -43,7 +43,11 @@ def report(s, m, start, end, project, customer, owner, kind, en):
         for x in base
         if all(
             not val or x[k] == val
-            for k, val in (("project", project), ("customer", customer), ("owner", owner))
+            for k, val in (
+                ("project", project),
+                ("customer", customer),
+                ("owner", owner),
+            )
         )
     ]
     rows = [
@@ -197,28 +201,41 @@ def report(s, m, start, end, project, customer, owner, kind, en):
             "changed": x["rid"] in changed,
         }
         for x in current
-        if {"risk": x["rid"] in riskids, "delivery": bool(x["jira"]), "impact": x["rid"] in changed}.get(
-            kind, True
-        )
+        if {
+            "risk": x["rid"] in riskids,
+            "delivery": bool(x["jira"]),
+            "impact": x["rid"] in changed,
+        }.get(kind, True)
     ]
     title = TITLES[kind][int(en)]
     details = {
-        "risk": f"High {counts['High']} · Medium {counts['Medium']}",
+        "risk": (
+            f"High {counts['High']} · Medium {counts['Medium']}"
+            if en
+            else f"高風險 {counts['High']} · 中風險 {counts['Medium']}"
+        ),
         "delivery": f"Jira Done {len(done)}/{len(jira)}",
         "uat": f"UAT {coverage['uat']['numerator']}/{n}",
         "impact": f"{len(changed)} " + ("revised" if en else "筆已修改"),
         "weekly": str(start) + " – " + str(until),
-        "executive": health or "N/A",
-    }
-    summary = (
-        (
-            f"{title} · {n} requirements · {len(late)} overdue"
-            if en
-            else f"{title} · {n} 筆需求，{len(late)} 筆逾期"
+        "executive": (
+            health if en else {"Critical": "高風險", "Watch": "需關注", "Stable": "穩定"}.get(health)
         )
-        + " · "
-        + details[kind]
-    )
+        or "N/A",
+    }
+    if jira:
+        jira_text = (
+            f"Overdue Jira issues {len(late)}/{len(jira)}"
+            if en
+            else f"Jira 工單逾期 {len(late)}/{len(jira)}"
+        )
+    else:
+        jira_text = "No linked Jira issues" if en else "尚無關聯 Jira 工單"
+    scope = f"{n} requirements" if en else f"{n} 筆需求"
+    parts = [title, scope, jira_text]
+    if kind != "delivery" or jira:
+        parts.append(details[kind])
+    summary = " · ".join(parts)
     return {
         "title": title,
         "summary": summary,
@@ -231,7 +248,7 @@ def report(s, m, start, end, project, customer, owner, kind, en):
         "options": options,
         "generated": now(),
         "demo": (DEMO and m.demo) or any(x["demo"] for x in rows),
-        "recommendations": [x["mitigation"] for x in risk[:3]],
+        "recommendations": list(dict.fromkeys(x["mitigation"] for x in risk))[:3],
     }
 
 

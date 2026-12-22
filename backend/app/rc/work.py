@@ -218,12 +218,18 @@ def record(s, m, task, changes, comment):
         task=task.id,
         fields=list(changes),
     )
-    s.commit()
     return {"id": task.id, "revision": task.revision}
 
 
 @router.post("/tasks")
 def create_task(body: NewTask, s: DB, m: Editor):
+    result = stage_task(body, s, m)
+    s.commit()
+    return result
+
+
+def stage_task(body: NewTask, s, m):
+    """任務、歷程與來源連結由呼叫者在同一筆交易提交。"""
     s.scalar(select(Org).where(Org.id == m.organization_id).with_for_update())
     owner = check_assignee(s, m, body.assignee_id)
     rid = find(s, m, body.requirement_id).id if body.requirement_id else None
@@ -314,7 +320,9 @@ def change_task(tid: UUID, body: Update, s: DB, m: Actor):
     if "status" in changes and task.status == "blocked":
         check(body.comment, "Describe the blocker", 422)
     task.updated_at = now()
-    return record(s, m, task, changes, body.comment)
+    result = record(s, m, task, changes, body.comment)
+    s.commit()
+    return result
 
 
 @router.get("/tasks/{tid}/history")
@@ -338,6 +346,11 @@ def tasks(s: DB, m: Actor):
             .order_by(User.name)
         )
     ]
+    projects = dict(
+        s.execute(
+            select(Project.id, Project.name).where(Project.organization_id == m.organization_id)
+        ).all()
+    )
     records = s.execute(
         select(Task, Requirement.number, Requirement.title, Requirement.project_id)
         .outerjoin(
@@ -371,6 +384,7 @@ def tasks(s: DB, m: Actor):
                     "updated_at",
                 ),
                 project_id=pid or x.project_id,
+                project=projects.get(pid or x.project_id),
                 requires=deps.get(x.id, []),
                 number=n,
                 requirement=title,
@@ -378,8 +392,14 @@ def tasks(s: DB, m: Actor):
             )
         )
     active = [x for x in items if x["status"] != "done"]
+    active_ids = {x["id"] for x in active}
+    for x in items:
+        x["waiting_for"] = (
+            [key for key in x["requires"] if key in active_ids] if x["id"] in active_ids else []
+        )
     return {
         "members": members,
+        "projects": projects,
         "tasks": items,
         "today": day,
         "summary": {

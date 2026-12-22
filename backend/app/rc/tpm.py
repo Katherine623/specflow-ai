@@ -304,7 +304,9 @@ def dependencies(tid: UUID, body: Edges, s: DB, m: Editor):
     from .work import record as event
 
     task.updated_at = now()
-    return event(s, m, task, {"requires": [sorted(old), sorted(requested)]}, "")
+    result = event(s, m, task, {"requires": [sorted(old), sorted(requested)]}, "")
+    s.commit()
+    return result
 
 
 class Mark(Body):

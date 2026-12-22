@@ -11,7 +11,9 @@ import {
   ArrowLeft,
 } from "lucide-vue-next";
 import ProjectPanel from "./ProjectPanel.vue";
+import WatchList from "./WatchList.vue";
 import Today from "./Today.vue";
+import Coordination from "./Coordination.vue";
 import { useStore, type Data } from "../store";
 import { act, progress, reason, projectLink } from "./brief";
 import { label } from "../rc/shared";
@@ -82,6 +84,21 @@ const states: Record<string, string[]> = {
       {{ t("正在整理工作進度…", "Loading your work…") }}
     </div>
     <Today v-else-if="!tracking" :data="data" />
+    <section
+      v-else-if="!selected && route.query.project !== undefined"
+      class="panel col"
+      role="alert"
+    >
+      <strong>{{
+        t(
+          "無法開啟這個專案，請確認名稱和工作區。",
+          "Project unavailable. Check its name and workspace.",
+        )
+      }}</strong>
+      <RouterLink to="/projects" class="link"
+        >{{ t("所有專案", "All projects") }} →</RouterLink
+      >
+    </section>
     <template v-else-if="selected">
       <RouterLink to="/projects" class="row back"
         ><ArrowLeft />{{ t("所有專案", "All projects") }}</RouterLink
@@ -96,7 +113,12 @@ const states: Record<string, string[]> = {
         </p>
       </div>
       <section class="projectDetail panel">
-        <ProjectPanel :project="selected" :items="detail" @reload="load" />
+        <ProjectPanel
+          :key="selected.project_id"
+          :project="selected"
+          :items="detail"
+          @reload="load"
+        />
       </section>
     </template>
     <template v-else>
@@ -116,6 +138,7 @@ const states: Record<string, string[]> = {
           <ProjectPanel v-if="s.canEdit" @reload="load" />
         </div>
       </header>
+      <Coordination :data="data" />
       <section class="panel projectsPanel">
         <header>
           <h2>
@@ -152,10 +175,15 @@ const states: Record<string, string[]> = {
           <ClipboardList /><strong>{{
             projects.length
               ? t("沒有符合的專案", "No matching projects")
-              : t(
-                  "新增需求後，專案會顯示在這裡。",
-                  "Add a request to start tracking its project.",
-                )
+              : !s.canEdit
+                ? t(
+                    "尚無可查看的專案，請聯絡專案負責人。",
+                    "No projects to view. Contact the project owner.",
+                  )
+                : t(
+                    "新增需求後，專案會顯示在這裡。",
+                    "Add a request to start tracking its project.",
+                  )
           }}</strong
           ><RouterLink
             v-if="s.canEdit && !projects.length"
@@ -259,14 +287,20 @@ const states: Record<string, string[]> = {
           </template>
         </div>
       </section>
-      <p class="quiet">
-        {{
-          t(
-            "進度以已完成的 Jira 工單比例計算。未建單的需求改採已分派任務，未排程者不列入分母。",
-            "Progress counts completed Jira issues or tasks for requests without an issue. Unscheduled work is excluded.",
-          )
-        }}
-      </p>
+      <WatchList :projects="filtered" />
+      <details v-if="projects.length" class="projectFoot">
+        <summary>
+          {{ t("進度怎麼算？", "How is progress calculated?") }}
+        </summary>
+        <p class="quiet">
+          {{
+            t(
+              "進度以已完成的 Jira 工單比例計算。未建單的需求改採已分派任務，未排程者不列入分母。",
+              "Progress counts completed Jira issues or tasks for requests without an issue. Unscheduled work is excluded.",
+            )
+          }}
+        </p>
+      </details>
     </template>
   </div>
 </template>
@@ -287,5 +321,21 @@ const states: Record<string, string[]> = {
 }
 .schedule strong {
   color: var(--purple);
+}
+</style>
+
+<style>
+.projectFoot {
+  margin-top: 16px;
+}
+.projectFoot > summary {
+  color: var(--muted);
+  padding: 8px 0;
+  cursor: pointer;
+  font-size: 14px;
+}
+.projectFoot[open] > summary {
+  color: var(--ink);
+  font-weight: 600;
 }
 </style>

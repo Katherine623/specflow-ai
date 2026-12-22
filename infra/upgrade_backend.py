@@ -10,10 +10,13 @@ from pathlib import Path
 from deploy import HANDLERS, Site, digest, download, ensure, schema
 
 ROOT = Path(__file__).resolve().parents[1]
-PREVIOUS = "7d2b4c3a1e90"
-TARGET = "8ea13df409ce"
-ADDITION = "migrations/versions/8ea13df409ce_task_forecast.py"
-REVIEWED = "70ad2c1f97f5b9c0781d460c996294e95161afc8845ba6e6e2f2a9a3857f895c"
+PREVIOUS = "8ea13df409ce"
+DECISIONS = "0265dab31ff8"
+TARGET = "9c21ae7d47a6"
+ADVICE = "migrations/versions/9c21ae7d47a6_advice_jobs.py"
+ADVICE_SHA = "7ca425acb5649fe5ade412ebd5801fe9bf6e7170fd56e1b8df0e9c137e7fdcdf"
+ADDITION = "migrations/versions/0265dab31ff8_project_decisions.py"
+REVIEWED = "b3368a670a8a8278cf38e182ce8ca55221c1a55b62392926b594be08491defe9"
 
 
 def verify_change(previous, candidate):
@@ -23,7 +26,13 @@ def verify_change(previous, candidate):
         == "2c8131f630a2c2bfe2e374a1be058e397132736bb248afa6eeaf262df20e8ff4",
         "交易設定不符",
     )
-    ensure(set(new) - set(old) == {ADDITION}, "新增的遷移不在本次核准範圍")
+    ensure(
+        set(new) - set(old) in ({ADDITION, ADVICE}, {ADVICE}),
+        "新增的遷移不在本次核准範圍",
+    )
+    ensure(
+        hashlib.sha256(new[ADVICE]).hexdigest() == ADVICE_SHA, "工作佇列核准內容已變動"
+    )
     ensure(hashlib.sha256(new[ADDITION]).hexdigest() == REVIEWED, "核准內容已變動")
     for key, body in old.items():
         if key != "migrations/env.py":
@@ -47,9 +56,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["prepare", "apply"])
     parser.add_argument("--sha256", required=True)
+    parser.add_argument(
+        "--reviewed-sync", help="既有同步套件與 HTTP 版不同時，指定已核對的 SHA256"
+    )
+    parser.add_argument(
+        "--reviewed-migrate", help="既有遷移套件與 HTTP 版不同時，指定已核對的 SHA256"
+    )
+    parser.add_argument("--package", type=Path, help="本機已核對的候選部署套件")
     args = parser.parse_args()
     local = ROOT / ".local"
-    candidate = (local / "serverless/lambda.zip").read_bytes()
+    candidate = (args.package or local / "serverless/lambda.zip").read_bytes()
     ensure(hashlib.sha256(candidate).hexdigest() == args.sha256.lower(), "套件雜湊不符")
     config = json.loads((local / "owner-site.json").read_text(encoding="utf-8-sig"))
     session = boto3.Session(profile_name="default", region_name="ap-northeast-1")
@@ -121,16 +137,35 @@ def main():
     backup = site.existing(current)
     for key, (code, _) in backup.items():
         ensure(
-            code == current
+            (
+                code == current
+                or (
+                    key == "Sync"
+                    and hashlib.sha256(code).hexdigest() == args.reviewed_sync
+                )
+            )
             and site.state(key)["Environment"]["Variables"]["DB_HOST"]
             == database["Endpoint"],
             "後端版本或資料庫不一致",
         )
     if args.action == "prepare" and meta["CodeSha256"] != digest(candidate):
-        ensure(meta["CodeSha256"] == digest(current), "原遷移套件不符")
+        original = download(
+            client.get_function(FunctionName=migration)["Code"]["Location"]
+        )
+        ensure(
+            digest(original) == meta["CodeSha256"]
+            and schema(original) == schema(current)
+            and (
+                original == current
+                or hashlib.sha256(original).hexdigest() == args.reviewed_migrate
+            ),
+            "原遷移套件不符",
+        )
         folder = local / "release-backups" / datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
         folder.mkdir(parents=True, exist_ok=False)
         (folder / "previous.zip").write_bytes(current)
+        (folder / "migration.zip").write_bytes(original)
+        (folder / "sync.zip").write_bytes(backup["Sync"][0])
         for path in ("index.html", "logo.svg"):
             (folder / path).write_bytes(site.read(path)[0])
         print("已備存原版套件與網站入口", folder.name, flush=True)
@@ -141,7 +176,7 @@ def main():
     print("目前資料庫", state["revision"], flush=True)
     if args.action == "prepare":
         return
-    ensure(state["revision"] in (PREVIOUS, TARGET), "資料庫版本不符")
+    ensure(state["revision"] in (PREVIOUS, DECISIONS, TARGET), "資料庫版本不符")
     ensure(
         (datetime.now(UTC) - database["LatestRestorableTime"]).total_seconds() <= 1800,
         "需等待近期還原點",
@@ -154,11 +189,11 @@ def main():
         "尚未確認登入版本",
     )
     ensure(site.state("Migrate")["CodeSha256"] == digest(candidate), "遷移套件已變動")
-    if state["revision"] == PREVIOUS:
+    if state["revision"] in (PREVIOUS, DECISIONS):
         invoke(
             client,
             migration,
-            {"action": "upgrade-schema", "from": PREVIOUS, "to": TARGET},
+            {"action": "upgrade-schema", "from": state["revision"], "to": TARGET},
         )
     ensure(
         invoke(client, migration, read) == {"revision": TARGET, "changed": False},
@@ -175,7 +210,7 @@ def main():
         for key in reversed(touched):
             info = site.state(key)
             if info["CodeSha256"] == digest(candidate):
-                site.update(key, current, info["RevisionId"])
+                site.update(key, backup[key][0], info["RevisionId"])
         raise
     print("後端已更新，請以相同版本完成正常 CI 及前端發布。")
 

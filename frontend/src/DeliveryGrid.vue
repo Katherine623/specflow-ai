@@ -46,10 +46,14 @@ async function sync(row: Data) {
       issue_id: row.issue_id,
     });
     if (info.current.sync_state === "ok")
-      s.success(t("同步成功", "Synced") + " · " + row.jira_key);
+      s.success(
+        t("同步成功", "Synced") +
+          " · " +
+          s.issueLabel(row.jira_key, row.jira_mode),
+      );
     else
       message.value =
-        row.jira_key +
+        s.issueLabel(row.jira_key, row.jira_mode) +
         " · " +
         t(
           "未能同步，請開啟詳情檢查重試時間。",
@@ -118,10 +122,10 @@ defineExpose({ customize });
                 target="_blank"
                 rel="noopener noreferrer"
                 @click.stop
-                >{{ row.jira_key }}<ExternalLink
+                >{{ s.issueLabel(row.jira_key, row.jira_mode) }}<ExternalLink
               /></a>
               <RouterLink v-else class="link" :to="row.jira_url" @click.stop>{{
-                row.jira_key
+                s.issueLabel(row.jira_key, row.jira_mode)
               }}</RouterLink>
               <small v-if="row.jira_version !== row.version"
                 >{{ t("舊版本", "Earlier") }} v{{ row.jira_version }}</small
@@ -199,7 +203,9 @@ defineExpose({ customize });
                 "
                 class="ghost"
                 :title="t('同步工單', 'Sync issue')"
-                :aria-label="'Sync ' + row.jira_key"
+                :aria-label="
+                  'Sync ' + s.issueLabel(row.jira_key, row.jira_mode)
+                "
                 :disabled="!!working"
                 @click.stop="sync(row)"
               >

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BedrockAdvice from "../focus/BedrockAdvice.vue";
 import { ref, computed, reactive } from "vue";
 import { useStore, type Data } from "../store";
 import { useRc, label, pct } from "./shared";
@@ -35,7 +36,51 @@ const checked = ref<string[]>([]),
 const tr = (k: string) => label(k, s.en);
 const cases = computed<Data[]>(() => d.value.cases || []),
   item = computed(() => cases.value.find((x) => x.id === selected.value));
+const nextCheck = computed(() => {
+  if (!["SIT", "UAT"].includes(phase) || decision.value !== "Passed") return;
+  const missing: string[] = d.value.pass_blockers?.[phase] ?? [];
+  if (!missing.length) return;
+  const request = "/requirements/" + rid.value;
+  const link = (name: string) => "/" + name + "?rid=" + rid.value;
+  if (missing.includes("missing_criteria"))
+    return [t("先補齊驗收條件", "Add acceptance criteria first"), request];
+  if (missing.includes("defect"))
+    return [t("先處理未結缺陷", "Resolve open defects first"), link("defects")];
+  if (missing.some((k) => k.startsWith("ci_") || k === "report_failed"))
+    return [
+      t("先確認建置和測試結果", "Check the build and test results first"),
+      link("ci"),
+    ];
+  if (missing.some((k) => k.startsWith("github_")))
+    return [
+      t("先核對 GitHub 同步狀態", "Check GitHub sync first"),
+      link("github"),
+    ];
+  if (missing.includes("jira_stale"))
+    return [t("先更新 Jira 進度", "Refresh Jira progress first"), request];
+  if (
+    missing.some((k) =>
+      ["missing_case", "failed", "stale", "incomplete"].includes(k),
+    )
+  )
+    return [
+      t("先補齊測試案例與執行結果", "Complete the test cases and runs first"),
+      link("tests"),
+    ];
+  if (missing.includes("sit"))
+    return [
+      t("先完成整合測試簽核", "Complete SIT sign-off first"),
+      link("sit"),
+    ];
+  if (missing.includes("acceptance_pending"))
+    return [
+      t("先逐項確認驗收條件", "Check each acceptance criterion first"),
+      request,
+    ];
+  return [t("查看尚未完成的驗證", "Review remaining checks"), link("trace")];
+});
 const sign = async () => {
+  if (nextCheck.value) return;
   const x = await run("/quality/sign", {
     ...target.value,
     phase,
@@ -99,6 +144,12 @@ const readiness = computed(() =>
       >{{ t(cn, en) }}</RouterLink
     >
   </div>
+  <div v-if="s.canEdit && nextCheck" role="status" class="answer nextCheck">
+    {{ t("暫時無法簽核通過。", "Sign-off is pending.") }}
+    <RouterLink class="link" :to="nextCheck[1]"
+      >{{ nextCheck[0] }} →</RouterLink
+    >
+  </div>
   <div class="metrics" v-if="d.criteria">
     <div>
       {{ t("驗收條件覆蓋", "AC coverage")
@@ -160,6 +211,23 @@ const readiness = computed(() =>
           )
         }}</label
       >
+      <BedrockAdvice
+        :request="{
+          kind: 'tests',
+          rid,
+          vid: target.version_id,
+          criteria: draft.criteria,
+        }"
+        :disabled="!draft.criteria.length || draft.criteria.length > 20"
+        :label="
+          t(
+            '選取 1 至 20 項條件，用 Bedrock 撰寫案例',
+            'Select 1–20 criteria to draft a case with Bedrock',
+          )
+        "
+        :apply-label="t('帶入測試草稿', 'Use test draft')"
+        @apply="Object.assign(draft, $event, { generate: false })"
+      />
       <template v-if="!draft.generate"
         ><label
           >{{ t("標題", "Title")
@@ -311,7 +379,7 @@ const readiness = computed(() =>
     <p class="answer">
       {{
         t(
-          "驗收獨立於 Jira 和 CI。僅 PM 或 Admin 能以目前帳號簽核。退回必須填寫原因。",
+          "工單完成後仍需 PM 或管理員簽核。退回時請說明原因。",
           "Jira and CI do not sign off. Only PM or Admin may sign. Rejection requires a reason.",
         )
       }}
@@ -351,8 +419,9 @@ const readiness = computed(() =>
         <h2>{{ phase }} · {{ s.me?.name }} · v{{ d.version }}</h2>
         <select v-model="decision" aria-label="Decision">
           <option value="Passed">{{ t("通過", "Passed") }}</option>
-          <option value="Rejected">{{ t("退回", "Rejected") }}</option></select
-        ><label
+          <option value="Rejected">{{ t("退回", "Rejected") }}</option>
+        </select>
+        <label
           >{{ t("意見", "Comment")
           }}<textarea v-model="actual" required /></label
         ><label v-if="decision === 'Rejected'"
@@ -368,13 +437,14 @@ const readiness = computed(() =>
               "I reviewed this version and evidence",
             )
           }}</label
-        ><button class="primary" :disabled="!accept">
+        ><button class="primary" :disabled="!accept || !!nextCheck">
           {{ t("簽核", "Sign off") }} {{ phase }}
         </button>
       </form>
     </div>
     <Grid
       :rows="d.decisions || []"
+      local-date="created_at"
       :cols="{
         phase: t('階段', 'Phase'),
         signer: t('驗收人', 'Signer'),
@@ -382,7 +452,7 @@ const readiness = computed(() =>
         comment: t('意見', 'Comment'),
         reason: t('原因', 'Reason'),
         evidence: t('證據', 'Evidence'),
-        created_at: 'UTC',
+        created_at: t('本機時間', 'Local time'),
       }"
   /></template>
 </template>

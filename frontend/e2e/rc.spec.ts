@@ -43,7 +43,7 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
   }
   const project = await delayFlow(p, rid);
   await go("github");
-  await submit(p, "載入示範 PR", "/repository");
+  await submit(p, "載入模擬 PR", "/repository");
   await submit(p, "確認關聯", "/links/");
   await go("ci");
   await expect(p.locator("tbody").first()).toContainText("failure");
@@ -83,8 +83,16 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
   await go("uat");
   await expect(p.locator(".metrics")).toContainText("等待確認");
   await expect(btn(p, "確認記錄發版")).toHaveCount(0);
+  await expect(p.locator(".nextCheck a")).toHaveAttribute(
+    "href",
+    /\/sit\?rid=/,
+  );
+  await p.getByLabel("Decision", { exact: true }).selectOption("Rejected");
+  await expect(p.locator(".nextCheck")).toHaveCount(0);
+  await expect(p.getByLabel("退回原因")).toBeVisible();
   for (const phase of ["sit", "uat"]) {
     await go(phase);
+    await expect(p.locator(".nextCheck")).toHaveCount(0);
     await p.getByLabel("意見", { exact: true }).fill("Demo sign-off");
     await p.getByLabel("證據", { exact: true }).fill("Demo · acceptance");
     await p.getByRole("checkbox").check();
@@ -95,22 +103,29 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
   await expect(btn(p, "確認記錄發版")).toHaveCount(0);
   await p.goto(project + "&view=readiness");
   await expect(p.locator(".readinessItem.pending")).toHaveCount(1);
-  if (process.env.SF_CAPTURE) await p.screenshot({path: "../docs/screenshots/delivery/pending.png",fullPage:true});
+  if (process.env.SF_CAPTURE)
+    await p.screenshot({
+      path: "../docs/screenshots/delivery/pending.png",
+      fullPage: true,
+    });
   await p.locator(".readinessItem.pending").getByRole("button").click();
   await p.getByLabel("Rollback 方案已確認").check();
-  await btn(p,"儲存計畫").click();
+  await btn(p, "儲存計畫").click();
   await expect(p.locator(".readinessSummary.ready")).toContainText("可以發布");
   if (process.env.SF_CAPTURE) {
     await expect(p.locator(".toast")).toHaveCount(0);
-    await p.screenshot({path: "../docs/screenshots/delivery/ready.png",fullPage:true});
+    await p.screenshot({
+      path: "../docs/screenshots/delivery/ready.png",
+      fullPage: true,
+    });
   }
   await go("uat");
   await expect(p.locator(".metrics")).toContainText("可以發布");
   await p.getByLabel("Release", { exact: true }).fill("Demo-v1");
   await submit(p, "確認記錄發版", "/quality/release");
   await p.goto(project);
-  await btn(p,"AI 助手").click();
-  await btn(p,"產生中英文週報").click();
+  await btn(p, "AI 助手").click();
+  await btn(p, "產生中英文週報").click();
   await expect(p.locator(".weekPane pre")).toContainText("下週優先行動");
   await go("trace");
   await p.getByLabel("RTM version").selectOption({ index: 1 });
@@ -170,8 +185,16 @@ test("S17–20 • risks and tools, dark mode, responsive navigation, viewer", a
   await expect(p.locator("main")).toContainText("上游延遲");
   await p.goto("/copilot");
   await btn(p, "今天最該處理哪些風險？").click();
-  await expect(p.locator("main")).toContainText("get_open_risks");
+  await expect(
+    p.locator("main code").filter({ hasText: "get_open_risks" }),
+  ).toBeHidden();
+  await p.getByText("查詢方式", { exact: true }).click();
+  await expect(
+    p.locator("main code").filter({ hasText: "get_open_risks" }),
+  ).toBeVisible();
+  await btn(p, "Profile").click();
   await btn(p, "Theme").click();
+  await p.keyboard.press("Escape");
   await btn(p, "Language").click();
   await expect(p.locator("html")).toHaveClass(/dark/);
   await btn(p, "Profile").click();
@@ -223,7 +246,13 @@ test("S11 S19 • report filters, PDF, RTM exports and no data", async ({
     .locator(".rc form select")
     .first()
     .selectOption({ label: "財務匯出服務" });
+  await expect(btn(p, "Excel")).toBeDisabled();
+  await expect(btn(p, "列印 / PDF")).toBeDisabled();
   await apply();
+  await expect(btn(p, "Excel")).toBeEnabled();
+  await expect(p.locator(".metrics > div:visible")).toHaveCount(4);
+  await btn(p, "查看交付、測試及 AI 用量").click();
+  await expect(p.locator(".metrics > div:visible")).toHaveCount(16);
   await expect(p.locator(".rcGrid tbody tr")).toHaveCount(1);
   await expect(p.locator(".rcGrid tbody")).toContainText("CI 測試失敗");
   await p.emulateMedia({ media: "print" });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import {
   ArrowUpDown,
   ChevronLeft,
@@ -7,22 +7,52 @@ import {
   Search,
 } from "lucide-vue-next";
 import { useStore, type Data } from "../store";
+import { stamp } from "../delivery";
 import { asc, asText } from "./shared";
 const props = defineProps<{
   rows: Data[];
   cols: Record<string, string>;
   size?: number;
   hint?: string;
+  localDate?: string;
 }>();
-const { t } = useStore(),
+const s = useStore(),
+  { t } = s,
   q = ref(""),
   key = ref(""),
   descending = ref(false),
   page = ref(1);
+const scrollBox = ref<HTMLDivElement>();
+const canScroll = ref(false);
+let observer: ResizeObserver | undefined;
+function measure() {
+  const el = scrollBox.value;
+  canScroll.value = !!el && el.scrollWidth > el.clientWidth + 2;
+}
+onMounted(() => {
+  if (!scrollBox.value || typeof ResizeObserver === "undefined") return;
+  observer = new ResizeObserver(measure);
+  observer.observe(scrollBox.value);
+  const table = scrollBox.value.querySelector("table");
+  if (table) observer.observe(table);
+});
+onBeforeUnmount(() => observer?.disconnect());
+function cell(row: Data, k: string) {
+  const text = asText(row[k]);
+  if (props.localDate === k) return stamp(row[k]);
+  if (["mode", "provider"].includes(k)) return s.modeLabel(text) || text;
+  if (["jira", "jira_key", "issue_key"].includes(k))
+    return s.issueLabel(text, row.jira_mode);
+  if (["repo", "repository", "source_id"].includes(k))
+    return s.displayName(text);
+  return text;
+}
 const filtered = computed(() => {
   let a = props.rows.filter((x) =>
     Object.keys(props.cols).some((k) =>
-      asText(x[k]).toLowerCase().includes(q.value.trim().toLowerCase()),
+      [asText(x[k]), cell(x, k)].some((v) =>
+        v.toLowerCase().includes(q.value.trim().toLowerCase()),
+      ),
     ),
   );
   if (key.value)
@@ -54,7 +84,18 @@ function sort(k: string) {
         >{{ filtered.length }} {{ t("筆", "records") }}</small
       >
     </header>
-    <div class="rcScroll" tabindex="0">
+    <small v-if="canScroll && filtered.length" class="noPrint scrollHint"
+      >{{
+        t("左右滑動查看其餘欄位", "Scroll sideways for more columns")
+      }}
+      ↔</small
+    >
+    <div
+      ref="scrollBox"
+      class="rcScroll"
+      tabindex="0"
+      :aria-label="t('資料表', 'Data table')"
+    >
       <table>
         <thead>
           <tr>
@@ -79,7 +120,14 @@ function sort(k: string) {
           >
             <td v-for="(_, k) in cols" :key="k">
               <slot :name="'cell-' + k" :row="row"
-                ><span :title="asText(row[k])">{{ asText(row[k]) }}</span></slot
+                ><span
+                  :title="
+                    localDate === k && row[k]
+                      ? row[k] + ' UTC'
+                      : cell(row, String(k))
+                  "
+                  >{{ cell(row, String(k)) }}</span
+                ></slot
               >
             </td>
             <td v-if="$slots.default">

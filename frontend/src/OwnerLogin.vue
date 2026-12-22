@@ -112,8 +112,8 @@ async function act(mode: "login" | "present" | "logout") {
                 ><strong>{{ t("開始展示", "Start presentation") }}</strong
                 ><small>{{
                   t(
-                    "只看隔離範例，自動登出私人工作區。",
-                    "Read-only examples. Signs out of the private workspace.",
+                    "檢視獨立的虛構資料，並登出私人工作區。",
+                    "Read-only fictional records. Signs out of the private workspace.",
                   )
                 }}</small></span
               ><ArrowRight />

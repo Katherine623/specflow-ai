@@ -711,7 +711,7 @@
   margin: 0;
 }
 .changePane a,
-.aiDrawer a:not(.btn) {
+.aiDrawer a:not(.btn):not(.insights > a) {
   color: var(--purple);
   display: block;
   line-height: 1.6;

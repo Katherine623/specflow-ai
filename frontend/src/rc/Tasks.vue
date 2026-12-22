@@ -14,10 +14,28 @@ const selected = ref<Data>(),
   filter = ref(String(useRoute().query.view || "all")),
   q = ref(""),
   owner = ref("");
+const waitingOn = computed(() =>
+  (d.value.tasks || []).filter((v: Data) =>
+    selected.value?.waiting_for?.includes(v.id),
+  ),
+);
+const waitingForMe = computed(() =>
+  (d.value.tasks || []).filter((v: Data) =>
+    v.waiting_for?.includes(selected.value?.id),
+  ),
+);
 const taskId = useRoute().query.task;
+const unavailable = computed(
+  () =>
+    taskId !== undefined &&
+    !(d.value.tasks || []).some(
+      (x: Data) =>
+        x.id === taskId && (!rid.value || rid.value === x.requirement_id),
+    ),
+);
 onMounted(() => {
   const target = d.value.tasks?.find((x: Data) => x.id === taskId);
-  if (target) open(target);
+  if (target && !unavailable.value) open(target);
 });
 const states = computed<Record<string, string>>(() => ({
   todo: t("待處理", "To do"),
@@ -61,6 +79,7 @@ const scoped = computed<Data[]>(() =>
         x.title,
         x.detail,
         x.requirement,
+        x.project,
         name(x.assignee_id),
         x.number && numberId(x.number),
       ]
@@ -73,7 +92,7 @@ const filters = computed(() => [
   { key: "all", title: t("全部", "All"), list: scoped.value },
   {
     key: "mine",
-    title: t("我待辦的", "Assigned to me"),
+    title: t("指派給我", "Assigned to me"),
     list: scoped.value.filter(
       (x) => x.assignee_id === s.me?.id && x.status !== "done",
     ),
@@ -97,8 +116,10 @@ const filters = computed(() => [
   },
   {
     key: "blocked",
-    title: states.value.blocked,
-    list: scoped.value.filter((x) => x.status === "blocked"),
+    title: t("受阻或等待前置", "Blocked or waiting"),
+    list: scoped.value.filter(
+      (x) => x.status === "blocked" || x.waiting_for?.length,
+    ),
   },
 ]);
 const visible = computed(
@@ -131,12 +152,18 @@ function start() {
   history.value = [];
   comment.value = "";
 }
+const historyError = ref(false);
 async function open(x: Data) {
+  historyError.value = false;
   selected.value = { ...x };
   comment.value = "";
   history.value = [];
-  const entries = await s.api("/tasks/" + x.id + "/history");
-  if (selected.value?.id === x.id) history.value = entries;
+  try {
+    const entries = await s.api("/tasks/" + x.id + "/history");
+    if (selected.value?.id === x.id) history.value = entries;
+  } catch {
+    if (selected.value?.id === x.id) historyError.value = true;
+  }
 }
 async function save() {
   const x = selected.value!;
@@ -167,231 +194,285 @@ async function save() {
 }
 </script>
 <template>
-  <section class="panel col">
-    <div class="row between">
-      <div class="row">
-        <label class="navSearch"
-          ><input
-            type="search"
-            :placeholder="t('搜尋任務、負責人、需求', 'Search team tasks')"
-            v-model="q"
-        /></label>
-        <select v-model="owner" aria-label="Filter assignee">
-          <option value="">{{ t("全部負責人", "All assignees") }}</option>
-          <option v-for="m in d.members" :key="m.id" :value="m.id">
-            {{ m.name }}
-          </option>
-        </select>
-      </div>
-      <button v-if="s.canEdit" class="primary" @click="start">
-        <Plus />{{ t("新增任務", "New task") }}
-      </button>
-    </div>
-    <div class="row">
-      <button
-        v-for="x in filters"
-        :key="x.key"
-        :class="{ chosen: filter === x.key }"
-        @click="filter = x.key"
-      >
-        {{ x.title }} · {{ x.list.length }}
-      </button>
-    </div>
+  <section v-if="unavailable" class="panel col" role="alert">
+    <strong>{{
+      t(
+        "無法開啟這項任務，請確認連結和工作區。",
+        "Task unavailable. Check your link and workspace.",
+      )
+    }}</strong>
+    <RouterLink to="/tasks" class="link"
+      >{{ t("回任務看板", "Back to tasks") }} →</RouterLink
+    >
   </section>
-  <form v-if="selected" class="panel col taskForm" @submit.prevent="save">
-    <div class="row between">
-      <h2>
-        {{
-          selected.id
-            ? t("任務詳情", "Task details")
-            : t("新增任務", "New task")
-        }}
-      </h2>
-      <button type="button" @click="selected = undefined">
-        {{ t("關閉", "Close") }}
-      </button>
-    </div>
-    <label
-      >{{ t("任務名稱", "Task title")
-      }}<input
-        v-model.trim="selected.title"
-        required
-        maxlength="200"
-        :readonly="!s.canEdit"
-        name="taskTitle"
-    /></label>
-    <label
-      >{{ labels.detail
-      }}<textarea
-        v-model="selected.detail"
-        rows="2"
-        maxlength="5000"
-        :readonly="!s.canEdit"
-      />
-    </label>
-    <div class="formGrid">
-      <label
-        >{{ labels.assignee_id
-        }}<select
-          v-model="selected.assignee_id"
-          :disabled="!s.canEdit"
-          aria-label="Task assignee"
+  <template v-else>
+    <section class="panel col">
+      <div class="row between">
+        <div class="row">
+          <label class="navSearch"
+            ><input
+              type="search"
+              :placeholder="
+                t('搜尋任務、專案、負責人或需求', 'Search team tasks')
+              "
+              v-model="q"
+          /></label>
+          <select v-model="owner" aria-label="Filter assignee">
+            <option value="">{{ t("全部負責人", "All assignees") }}</option>
+            <option v-for="m in d.members" :key="m.id" :value="m.id">
+              {{ m.name }}
+            </option>
+          </select>
+        </div>
+        <button v-if="s.canEdit" class="primary" @click="start">
+          <Plus />{{ t("新增任務", "New task") }}
+        </button>
+      </div>
+      <div class="row">
+        <button
+          v-for="x in filters"
+          :key="x.key"
+          :class="{ chosen: filter === x.key }"
+          :aria-pressed="filter === x.key"
+          @click="filter = x.key"
         >
-          <option
-            v-for="m in d.members.filter(
-              (v: Data) =>
-                v.role !== 'Viewer' || v.id === selected?.assignee_id,
-            )"
-            :key="m.id"
-            :value="m.id"
-          >
-            {{ m.name }} · {{ m.role }}
-          </option>
-        </select></label
+          {{ x.title }} · {{ x.list.length }}
+        </button>
+      </div>
+      <small v-if="filter === 'mine'">{{
+        t("只列出指派給我的未完成任務。", "Only open tasks assigned to me.")
+      }}</small>
+    </section>
+    <form v-if="selected" class="panel col taskForm" @submit.prevent="save">
+      <div class="row between">
+        <h2>
+          {{
+            selected.id
+              ? t("任務詳情", "Task details")
+              : t("新增任務", "New task")
+          }}
+        </h2>
+        <button type="button" @click="selected = undefined">
+          {{ t("關閉", "Close") }}
+        </button>
+      </div>
+      <RouterLink
+        v-if="selected.project"
+        :to="{
+          path: '/projects',
+          query: { project: selected.project, view: 'tasks' },
+        }"
+        >{{ selected.project }} →</RouterLink
       >
+      <div v-if="waitingOn.length || waitingForMe.length" class="handoffs">
+        <div v-for="item in waitingOn" :key="'before' + item.id">
+          <strong>{{ t("需先完成", "Waiting for") }}</strong>
+          {{ item.title }} · {{ name(item.assignee_id) }} ·
+          {{ item.due || t("未排期", "Unscheduled") }}
+        </div>
+        <div v-for="item in waitingForMe" :key="'after' + item.id">
+          <strong>{{ t("完成後可繼續", "Unblocks") }}</strong>
+          {{ item.title }} · {{ name(item.assignee_id) }} ·
+          {{ item.due || t("未排期", "Unscheduled") }}
+        </div>
+      </div>
       <label
-        >{{ labels.due
+        >{{ t("任務名稱", "Task title")
         }}<input
-          v-model="selected.due"
-          type="date"
-          name="due"
-          :disabled="!s.canEdit"
+          v-model.trim="selected.title"
+          required
+          maxlength="200"
+          :readonly="!s.canEdit"
+          name="taskTitle"
       /></label>
       <label
-        >{{ labels.priority
-        }}<select v-model="selected.priority" :disabled="!s.canEdit">
-          <option v-for="(title, key) in priorities" :key="key" :value="key">
-            {{ title }}
-          </option>
-        </select></label
-      >
-      <label v-if="!selected.id"
-        >{{ t("關聯需求", "Request")
-        }}<select v-model="selected.requirement_id" :disabled="!!rid">
-          <option value="">{{ t("獨立任務", "Standalone task") }}</option>
-          <option v-for="x in items" :key="x.id" :value="x.id">
-            {{ numberId(x.number) }} · {{ x.title }}
-          </option>
-        </select></label
-      >
-      <label v-else
-        >{{ labels.status
-        }}<select
-          v-model="selected.status"
-          :disabled="!canUpdate"
-          aria-label="Task status"
+        >{{ labels.detail
+        }}<textarea
+          v-model="selected.detail"
+          rows="2"
+          maxlength="5000"
+          :readonly="!s.canEdit"
+        />
+      </label>
+      <div class="formGrid">
+        <label
+          >{{ labels.assignee_id
+          }}<select
+            v-model="selected.assignee_id"
+            :disabled="!s.canEdit"
+            aria-label="Task assignee"
+          >
+            <option
+              v-for="m in d.members.filter(
+                (v: Data) =>
+                  v.role !== 'Viewer' || v.id === selected?.assignee_id,
+              )"
+              :key="m.id"
+              :value="m.id"
+            >
+              {{ m.name }} · {{ m.role }}
+            </option>
+          </select></label
         >
-          <option v-for="(title, key) in states" :key="key" :value="key">
-            {{ title }}
-          </option>
-        </select></label
-      >
-    </div>
-    <RouterLink
-      v-if="selected.id && selected.requirement_id"
-      :to="'/requirements/' + selected.requirement_id"
-      >{{ numberId(selected.number) }} · {{ selected.requirement }}
-      <ArrowUpRight
-    /></RouterLink>
-    <label v-if="selected.id && canUpdate"
-      >{{ t("進度留言", "Progress update")
-      }}<textarea
-        name="comment"
-        v-model="comment"
-        rows="2"
-        maxlength="3000"
-        :placeholder="
-          t('記錄進度、受阻原因或下一步', 'Progress, blocker or next action')
-        "
-      />
-    </label>
-    <div class="row">
-      <button v-if="canUpdate" class="primary">
-        {{
-          selected.id
-            ? t("儲存進度", "Save update")
-            : t("建立任務", "Create task")
-        }}
-      </button>
-    </div>
-    <template v-if="history.length">
-      <h3><Clock3 /> {{ t("工作紀錄", "Activity") }}</h3>
-      <article v-for="h in history" :key="h.id" class="event">
-        <strong>{{ name(h.author_id) }}</strong> · {{ stamp(h.created_at) }}
-        <p v-if="h.comment">{{ h.comment }}</p>
-        <p v-for="(v, k) in h.changes" :key="k" class="muted">
-          {{ labels[String(k)] }} · {{ display(String(k), v[0]) }} →
-          {{ display(String(k), v[1]) }}
-        </p>
-      </article></template
-    >
-  </form>
-  <p v-else-if="!visible.length" class="answer">
-    {{
-      d.tasks.length
-        ? t(
-            "找不到符合的任務，請調整篩選。",
-            "No matching tasks. Adjust the filters.",
-          )
-        : t(
-            "還沒有工作紀錄。可以先建立獨立任務，或從需求頁分派工作。",
-            "Start with a standalone task or assign work from a request.",
-          )
-    }}
-  </p>
-  <div class="workBoard">
-    <section v-for="(title, k) in states" :key="k" class="lane" :data-stage="k">
-      <h3>
-        <i />{{ title }} <span>{{ lane(String(k)).length }}</span>
-      </h3>
-      <button
-        v-for="task in lane(String(k))"
-        class="workCard"
-        :key="task.id"
-        @click="open(task)"
-      >
-        <span class="row between"
-          ><small>{{
-            task.number ? numberId(task.number) : t("獨立任務", "Standalone")
-          }}</small
-          ><span
-            class="tag"
-            :class="{
-              bad: task.priority === 'urgent',
-              med: task.priority === 'high',
-            }"
-            >{{ priorities[task.priority] }}</span
-          ></span
+        <label
+          >{{ labels.due
+          }}<input
+            v-model="selected.due"
+            type="date"
+            name="due"
+            :disabled="!s.canEdit"
+        /></label>
+        <label
+          >{{ labels.priority
+          }}<select v-model="selected.priority" :disabled="!s.canEdit">
+            <option v-for="(title, key) in priorities" :key="key" :value="key">
+              {{ title }}
+            </option>
+          </select></label
         >
-        <strong>{{ task.title }}</strong><span class="memberName">{{
-          name(task.assignee_id)
-        }}</span>
-        <span v-if="task.due" class="row" :class="{ deadline: task.overdue }"
-          ><CalendarDays />{{ task.due }}
+        <label v-if="!selected.id"
+          >{{ t("關聯需求", "Request")
+          }}<select v-model="selected.requirement_id" :disabled="!!rid">
+            <option value="">{{ t("獨立任務", "Standalone task") }}</option>
+            <option v-for="x in items" :key="x.id" :value="x.id">
+              {{ numberId(x.number) }} · {{ x.title }}
+            </option>
+          </select></label
+        >
+        <label v-else
+          >{{ labels.status
+          }}<select
+            v-model="selected.status"
+            :disabled="!canUpdate"
+            aria-label="Task status"
+          >
+            <option v-for="(title, key) in states" :key="key" :value="key">
+              {{ title }}
+            </option>
+          </select></label
+        >
+      </div>
+      <RouterLink
+        v-if="selected.id && selected.requirement_id"
+        :to="'/requirements/' + selected.requirement_id"
+        >{{ numberId(selected.number) }} · {{ selected.requirement }}
+        <ArrowUpRight
+      /></RouterLink>
+      <label v-if="selected.id && canUpdate"
+        >{{ t("進度留言", "Progress update")
+        }}<textarea
+          name="comment"
+          v-model="comment"
+          rows="2"
+          maxlength="3000"
+          :placeholder="
+            t('記錄進度、受阻原因或下一步', 'Progress, blocker or next action')
+          "
+        />
+      </label>
+      <div class="row">
+        <button v-if="canUpdate" class="primary">
           {{
-            task.overdue
-              ? t(
-                  "逾期 " + task.overdue + " 天",
-                  task.overdue + " days overdue",
-                )
-              : ""
-          }}</span
-        >
-      </button>
-    </section>
-  </div>
-  <details class="panel">
-    <summary>{{ t("我負責的需求與風險", "My requests and risks") }}</summary>
-    <p v-for="i in items.filter((x) => x.mine)" :key="i.id">
-      <RouterLink :to="'/requirements/' + i.id"
-        >{{ numberId(i.number) }} · {{ i.title }}</RouterLink
+            selected.id
+              ? t("儲存進度", "Save update")
+              : t("建立任務", "Create task")
+          }}
+        </button>
+      </div>
+      <small v-if="selected.id && historyError" role="alert">{{
+        t(
+          "工作紀錄讀取失敗，請重新開啟任務。",
+          "Could not load history. Reopen this task.",
+        )
+      }}</small>
+      <template v-if="history.length">
+        <h3><Clock3 /> {{ t("工作紀錄", "Activity") }}</h3>
+        <article v-for="h in history" :key="h.id" class="event">
+          <strong>{{ name(h.author_id) }}</strong> · {{ stamp(h.created_at) }}
+          <p v-if="h.comment">{{ h.comment }}</p>
+          <p v-for="(v, k) in h.changes" :key="k" class="muted">
+            {{ labels[String(k)] }} · {{ display(String(k), v[0]) }} →
+            {{ display(String(k), v[1]) }}
+          </p>
+        </article></template
       >
-      · {{ s.tr(i.status) }} ·
-      <RouterLink :to="'/risks?rid=' + i.id"
-        >{{ t("檢視風險", "Risks") }} →</RouterLink
-      >
+    </form>
+    <p v-else-if="!visible.length" class="answer">
+      {{
+        d.tasks.length
+          ? t(
+              "找不到符合的任務，請調整篩選。",
+              "No matching tasks. Adjust the filters.",
+            )
+          : t(
+              "還沒有工作紀錄。可以先建立獨立任務，或從需求頁分派工作。",
+              "Start with a standalone task or assign work from a request.",
+            )
+      }}
     </p>
-  </details>
+    <div class="workBoard">
+      <section
+        v-for="(title, k) in states"
+        :key="k"
+        class="lane"
+        :data-stage="k"
+      >
+        <h3>
+          <i />{{ title }} <span>{{ lane(String(k)).length }}</span>
+        </h3>
+        <button
+          v-for="task in lane(String(k))"
+          class="workCard"
+          :key="task.id"
+          @click="open(task)"
+        >
+          <span class="row between"
+            ><small>{{
+              [task.project, task.number && numberId(task.number)]
+                .filter(Boolean)
+                .join(" · ") || t("獨立任務", "Standalone")
+            }}</small
+            ><span
+              class="tag"
+              :class="{
+                bad: task.priority === 'urgent',
+                med: task.priority === 'high',
+              }"
+              >{{ priorities[task.priority] }}</span
+            ></span
+          >
+          <strong>{{ task.title }}</strong>
+          <small v-if="task.waiting_for?.length" class="deadline">{{
+            t("等待前置工作", "Waiting for a prerequisite")
+          }}</small>
+          <span class="memberName">{{ name(task.assignee_id) }}</span>
+          <span v-if="task.due" class="row" :class="{ deadline: task.overdue }"
+            ><CalendarDays />{{ task.due }}
+            {{
+              task.overdue
+                ? t(
+                    "逾期 " + task.overdue + " 天",
+                    task.overdue + " days overdue",
+                  )
+                : ""
+            }}</span
+          >
+        </button>
+      </section>
+    </div>
+    <details class="panel">
+      <summary>{{ t("我負責的需求與風險", "My requests and risks") }}</summary>
+      <p v-for="i in items.filter((x) => x.mine)" :key="i.id">
+        <RouterLink :to="'/requirements/' + i.id"
+          >{{ numberId(i.number) }} · {{ i.title }}</RouterLink
+        >
+        · {{ s.tr(i.status) }} ·
+        <RouterLink :to="'/risks?rid=' + i.id"
+          >{{ t("檢視風險", "Risks") }} →</RouterLink
+        >
+      </p>
+    </details>
+  </template>
 </template>
 <style scoped>
 .workBoard {
@@ -483,5 +564,17 @@ async function save() {
   .lane {
     min-height: 54px;
   }
+}
+.handoffs {
+  padding: 12px 14px;
+  background: #f3f6fb;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  font-size: 14px;
+}
+.handoffs strong {
+  margin-right: 6px;
+  color: #273e7a;
 }
 </style>

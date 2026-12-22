@@ -10,7 +10,7 @@ import Chart from "../Chart.vue";
 const { page, r, rid, data: d, run, target, query, fetchData } = useRc(),
   s = useStore(),
   { t } = s;
-const name = ref(s.me?.demo ? "demo/reports" : ""),
+const name = ref(s.me?.demo ? "meridian/reports" : ""),
   mode = ref(s.me?.demo ? "Mock" : "Live"),
   selected = ref(""),
   scenario = ref("normal"),
@@ -152,7 +152,7 @@ const trend = computed(() => ({
           class="primary"
           @click="setup"
         >
-          {{ t("載入示範 PR", "Load demo PR") }}
+          {{ t("載入模擬 PR", "Load simulated PR") }}
         </button>
       </header>
       <form class="row" @submit.prevent="connect">
@@ -167,8 +167,12 @@ const trend = computed(() => ({
           v-model="mode"
           aria-label="Provider"
         >
-          <option v-if="s.me?.demo">Mock</option>
-          <option>Live</option></select
+          <option v-if="s.me?.demo" value="Mock">
+            {{ t("工作區模擬", "Simulated") }}
+          </option>
+          <option value="Live">
+            {{ t("外部服務", "External service") }}
+          </option></select
         ><select v-model="scope" aria-label="Scope">
           <option value="managed">{{ t("受管理專案", "Managed") }}</option>
           <option value="internal">SpecFlow CI</option></select
@@ -197,7 +201,7 @@ const trend = computed(() => ({
             "
           >
             <option v-for="x in repos" :key="x.id" :value="x.id">
-              {{ x.name }} · {{ x.mode }}
+              {{ s.displayName(x.name) }} · {{ s.modeLabel(x.mode) }}
             </option>
           </select>
           <span class="tag">{{ repo.scope }}</span><small class="stretch">{{
@@ -451,7 +455,7 @@ const trend = computed(() => ({
         <label
           >Commit SHA<select required v-model="sha">
             <option v-for="x in runs" :key="x.id" :value="x.sha">
-              {{ x.repo }} · {{ x.sha }}
+              {{ s.displayName(x.repo) }} · {{ x.sha }}
             </option>
           </select></label
         ><label

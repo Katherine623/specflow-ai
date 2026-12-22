@@ -136,3 +136,22 @@ erDiagram
 遷移 `8ea13df409ce` 接續 `7d2b4c3a1e90`。在 `work_tasks` 加入可空的 `forecast_due DATE` 與 `remaining_days INTEGER`，原有資料預設為空。原始截止日仍用 `work_tasks.due`，專案承諾日用 `project_plans.due`。預估變更沿用工作修訂號和 `work_task_events`。
 
 沿用同專案的 `work_dependencies`、里程碑、會員和工作資料。專案發布準備度依核准、Jira 快照、儲存庫、確認關聯、測試、缺陷、簽核及計畫動態計算，沒有另存一份容易過期的可發布旗標。
+
+## 專案決策
+
+Alembic `0265dab31ff8` 接續 `8ea13df409ce`，只新增 `project_decisions` 和索引。組織、專案、提出人與決策人為必要外鍵，結案人可空。每筆保留 2 至 4 個方案、逾期影響、期限、選定索引、理由與結案時間。結案時間空白代表待處理，已結案但選定索引空白代表撤回。以修訂號避免重複決策。應用層沒有刪除或覆蓋決策的入口。
+
+```mermaid
+erDiagram
+  organizations ||--o{ project_decisions : owns
+  projects ||--o{ project_decisions : contains
+  organization_memberships ||--o{ project_decisions : requests
+  organization_memberships ||--o{ project_decisions : decides
+  organization_memberships o|--o{ project_decisions : closes
+```
+
+交期重疊與分批試算由目前的工作與證據即時計算，沒有另存發布權限。
+
+## 私人工作區 AI 草稿
+
+`organizations`、`organization_memberships` 各自與 `advice_jobs` 呈一對多。每筆工作有 UUID、組織、會員、類型、狀態、JSON 內容與時間。預覽及待處理階段暫存選定摘要。領取時清空輸入，完成後寫入草稿，失敗時不存模型內容。建立後 15 分鐘停止存取，下次同會員建立預覽才清空過期資料並標為 expired，未再使用前可能仍保存在資料庫中。稽核僅保留類型及用量等資訊。

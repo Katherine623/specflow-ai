@@ -12,7 +12,7 @@ from pydantic import Field
 from ..auth import DB, Actor, check, log
 from ..db import Requirement, env, now
 from ..requests import find, modes, scoped
-from .briefing import ACTIONS, summarize
+from .briefing import ACTIONS, daily_items, summarize
 from .common import Body
 from .connectors import summary
 from .delay import ADVICE
@@ -28,7 +28,7 @@ TOOLS = {
     "get_change_impact": "變更|影響|impact|api|修改",
     "get_uat_status": "驗收|uat",
     "get_test_coverage": "測試|覆蓋|test|coverage",
-    "get_overdue_tasks": "逾期|延期|overdue|late|delay",
+    "get_overdue_tasks": r"逾期|延期|overdue|\blate\b|delay",
     "get_open_risks": "風險|相依|依賴|今天|risk|today|depend",
     "get_github_activity": "github|commit|pull request|開發成果|\\bpr\\b",
     "get_jira_progress": "jira|工單",
@@ -38,9 +38,35 @@ TOOLS = {
 }
 
 
+# 日期、受阻與驗收問題直接查本機，維持外部模型既有工具清單。
+WORKDAY_QUERIES = {
+    "get_decisions": r"待決策|需要決策|哪些決策|待拍板|等我決定|待我決定|待決定|pending decisions?|decisions? (?:needed|pending|to make)",
+    "get_delay_impact": "交期|可能延期|延期影響|延遲|might slip|delay impact|delivery date|schedule slip",
+    "get_change_impact": "變更|影響|impact|api|修改|changed requests",
+    "get_uat_status": "驗收|uat|awaiting acceptance|pending acceptance",
+    "get_waiting_tasks": "卡住|卡關|受阻|等待前置|blocked|stuck|waiting on",
+    "get_due_today": r"今天.*到期|今日.*到期|\bdue today",
+    "get_today_focus": (
+        r"今[天日](?:我)?(?:要做|該做|先|優先|重點|該先|要先|要處理|該處理|待辦|最重要|最優先|有什麼要做)"
+        r"|what should i (?:do|work on) today|today.s priorities|my tasks today|what.s (?:my )?priority today"
+    ),
+    "get_assigned_tasks": r"指派給我|我(?:的|負責的)(?:未完成)?任務|assigned to me|\bmy (?:open )?tasks\b",
+}
+
+
 def choose(q):
+    if (
+        re.search(WORKDAY_QUERIES["get_assigned_tasks"], q, re.IGNORECASE)
+        and re.search(TOOLS["get_overdue_tasks"], q, re.IGNORECASE)
+        and not re.search(WORKDAY_QUERIES["get_delay_impact"], q, re.IGNORECASE)
+    ):
+        return "get_overdue_tasks"
     return next(
-        (name for name, pattern in TOOLS.items() if re.search(pattern, q, re.IGNORECASE)),
+        (
+            name
+            for name, pattern in (*WORKDAY_QUERIES.items(), *TOOLS.items())
+            if re.search(pattern, q, re.IGNORECASE)
+        ),
         "get_project_status",
     )
 
@@ -115,8 +141,11 @@ def dispatch(s, m, body):
             "Model routing disabled",
             403,
         )
-    tool = select_tool(q) if body.use_model else body.tool or choose(q)
-    check(tool in TOOLS, "Unknown tool", 422)
+    tool = body.tool or choose(q)
+    route_by_model = body.use_model and tool not in WORKDAY_QUERIES
+    if route_by_model:
+        tool = select_tool(q)
+    check(tool in TOOLS or tool in WORKDAY_QUERIES, "Unknown tool", 422)
     rid = body.rid
     key = re.search(r"\bREQ-(\d{1,9})\b", q, re.IGNORECASE)
     if key:
@@ -150,12 +179,133 @@ def dispatch(s, m, body):
         }
 
     docs = []
-    if tool == "get_delay_impact":
+    mine = bool(
+        re.search(
+            r"我的|我今天|今天我|我負責|指派給我|我該|\bmy\b|assigned to me|should i", q, re.IGNORECASE
+        )
+    )
+    if tool in ("get_waiting_tasks", "get_overdue_tasks", "get_due_today", "get_assigned_tasks"):
+        mine = mine or tool == "get_assigned_tasks"
+        from ..db import Project
+        from .work import tasks
+
+        board = tasks(s, m)
+        members = {x["id"]: x["name"] for x in board["members"]}
+        by_id = {x["id"]: x for x in board["tasks"]}
+        project_id = None
+        if body.project:
+            project_id = s.scalar(
+                scoped(Project, m).with_only_columns(Project.id).where(Project.name == body.project)
+            )
+        for task in sorted(by_id.values(), key=lambda x: str(x["due"] or "9999")):
+            if task["status"] == "done" or (mine and task["assignee_id"] != m.id):
+                continue
+            if body.project and (not project_id or task["project_id"] != project_id):
+                continue
+            if rid and task["requirement_id"] != str(rid):
+                continue
+            if tool == "get_overdue_tasks" and not task["overdue"]:
+                continue
+            if tool == "get_due_today" and task["due"] != board["today"]:
+                continue
+            waiting = [by_id[k] for k in task["waiting_for"]]
+            if tool == "get_waiting_tasks" and not waiting and task["status"] != "blocked":
+                continue
+            parts = [members.get(task["assignee_id"], "—"), str(task["due"] or "—")]
+            if task.get("project"):
+                parts.insert(0, task["project"])
+            if waiting:
+                parts.append(
+                    t("需先完成 ", "Waiting for ")
+                    + ", ".join(
+                        x["title"] + " (" + members.get(x["assignee_id"], "—") + ")" for x in waiting
+                    )
+                )
+            if task["status"] == "blocked":
+                parts.append(t("已標記受阻", "Marked blocked"))
+            docs.append(
+                {
+                    "label": task["title"],
+                    "url": "/tasks?task=" + task["id"],
+                    "detail": " · ".join(parts),
+                    "at": task["updated_at"],
+                }
+            )
+        title = {
+            "get_waiting_tasks": t("受阻或等待前置的任務", "Blocked or waiting"),
+            "get_overdue_tasks": t("逾期任務", "Overdue tasks"),
+            "get_due_today": t("今天到期的任務", "Tasks due today"),
+            "get_assigned_tasks": t("未完成任務", "Open tasks"),
+        }[tool]
+        summary_text = (t("我負責 · ", "Assigned to me · ") if mine else "") + title + f" · {len(docs)}"
+        missing = ""
+        action = (
+            t("開啟任務，確認負責人和交期。", "Open a task to check the owner and due date.")
+            if docs
+            else t("目前沒有這類待辦。", "No tasks need attention here.")
+        )
+    elif (
+        (tool == "get_uat_status" and not re.search("jira", q, re.IGNORECASE))
+        or tool in ("get_today_focus", "get_decisions")
+        or (tool == "get_open_risks" and re.search("今天我最應該處理什麼", q))
+    ):
+        uat = tool == "get_uat_status"
+        brief = summarize(s, m)
+        decisions_only = tool == "get_decisions"
+        rows = brief["items"] if uat else daily_items(brief, rid, body.project, mine, decisions_only)
+        for item in rows:
+            if uat and (not item["accept"] or item["id"] not in mapping or (mine and not item["mine"])):
+                continue
+            docs.append(
+                {
+                    "label": item["title"] if uat else item.get("next_task") or item["title"],
+                    "url": "/uat?rid=" + item["id"] if uat else item["url"],
+                    "detail": " · ".join(
+                        filter(
+                            None,
+                            [
+                                item["project"],
+                                item["owner"],
+                                str(item["due"] or "—"),
+                                t("查看驗收紀錄", "Review acceptance")
+                                if uat
+                                else ACTIONS[item["action"]][int(en)],
+                            ],
+                        )
+                    ),
+                    "at": now(),
+                }
+            )
+        summary_text = (
+            (
+                t("待驗收需求", "Awaiting acceptance")
+                if uat
+                else t("待決策", "Decisions needed")
+                if decisions_only
+                else t("今日優先事項", "Today's priorities")
+            )
+            + (t("（我負責或參與）", " (my work)") if mine else "")
+            + f" · {len(docs)}"
+        )
+        action = (
+            (
+                t("開啟需求，確認驗收條件與結果。", "Review the criteria and results.")
+                if uat
+                else docs[0]["detail"]
+            )
+            if docs
+            else t("目前沒有待處理項目。", "Nothing pending.")
+        )
+        missing = ""
+    elif tool == "get_delay_impact":
         suggestions = []
+        uncertain = 0
+        outlook = re.search("可能延期|可能延遲|might slip", q, re.IGNORECASE)
         for p in summarize(s, m)["projects"]:
             delay = p["delay"]
             if (
                 not delay
+                or (outlook and delay["days"] == 0)
                 or (body.project and body.project != p["name"])
                 or (rid and not any(x["project_id"] == p["project_id"] for x in requests))
             ):
@@ -163,6 +313,7 @@ def dispatch(s, m, body):
             if not suggestions:
                 suggestions = delay["advice"]
             days = delay["days"]
+            uncertain += int(days is None)
             detail = (
                 t("待確認交期", "Date unconfirmed")
                 if days is None
@@ -183,6 +334,12 @@ def dispatch(s, m, body):
             )
         if docs:
             summary_text = docs[0]["label"] + " · " + docs[0]["detail"]
+            if outlook:
+                count = len(docs) - uncertain
+                summary_text = t(
+                    f"預估延期 {count} 案 · 交期待確認 {uncertain} 案",
+                    f"Forecast late {count} · Date unconfirmed {uncertain}",
+                )
             action = (
                 t("規則建議", "Rule-based advice")
                 + " · "
@@ -209,8 +366,42 @@ def dispatch(s, m, body):
                 )
     elif tool == "get_change_impact":
         if not rid:
-            missing = t("請選擇需求或指定 REQ 編號。", "Select a request or include a REQ number.")
+            from ..db import Version
+            from .models import ChangeChoice
+
+            revisions = scoped(Version, m).where(Version.requirement_id.in_(mapping.keys()))
+            edited = set(
+                s.scalars(
+                    revisions.with_only_columns(Version.requirement_id).where(
+                        Version.action.in_(("revise", "edit"))
+                    )
+                )
+            )
+            proposed = set(
+                s.scalars(
+                    revisions.with_only_columns(Version.requirement_id)
+                    .join(ChangeChoice, ChangeChoice.version_id == Version.id)
+                    .where(ChangeChoice.organization_id == m.organization_id)
+                )
+            )
+            for x in requests:
+                if x["rid"] not in proposed | edited:
+                    continue
+                doc = evidence(x)
+                doc["detail"] = (
+                    t("有修訂紀錄", "Revision recorded")
+                    if x["rid"] in edited
+                    else t("有變更提案，未計入修訂", "Proposal only")
+                )
+                docs.append(doc)
+            summary_text = t(
+                f"已修訂 {len(edited)} 筆 · 僅有提案 {len(proposed - edited)} 筆",
+                f"Revised {len(edited)} · Proposals only {len(proposed - edited)}",
+            )
+            action = t("指定 REQ 編號可查變更影響。", "Include a REQ number for impact analysis.")
+            missing = ""
         else:
+            check(str(rid) in mapping, "Not found", 404)
             result = analyze(s, m, rid)
             for dim in result["dimensions"]:
                 for x in dim["components"][:3]:
@@ -225,10 +416,8 @@ def dispatch(s, m, body):
             missing = (
                 ", ".join(x["dimension"] for x in result["dimensions"] if not x["components"]) or missing
             )
-    elif tool in ("get_open_risks", "get_overdue_tasks"):
+    elif tool == "get_open_risks":
         out = risks(s, m, rows, en)["items"]
-        if tool == "get_overdue_tasks":
-            out = [x for x in out if x["severity"] == "High" or x["title"] == "overdue"]
         if re.search("相依|依賴|depend", q, re.IGNORECASE):
             out = [x for x in out if x["category"] == "Dependency" or x["title"] == "dependency_delay"]
         for x in out:
@@ -242,8 +431,6 @@ def dispatch(s, m, body):
 
         for item in summarize(s, m)["items"]:
             if rid and item["id"] != str(rid) or body.project and item["project"] != body.project:
-                continue
-            if tool == "get_overdue_tasks" and not item["late"]:
                 continue
             if re.search("相依|依賴|depend", q, re.IGNORECASE) and "dependency" not in item["alerts"]:
                 continue
@@ -291,10 +478,22 @@ def dispatch(s, m, body):
                     if tool == "generate_weekly_report"
                     else t("需求總數", "Requests")
                 )
-                + f" {len(requests)} · Jira Done {sum(x['stage'] == 'done' for x in requests)} · UAT {sum(x['uat'] == 'Passed' for x in requests)}"
+                + f" {len(requests)} · "
+                + (
+                    f"Jira Done {sum(x['stage'] == 'done' for x in requests)}"
+                    if any(x["jira"] for x in requests)
+                    else t("未關聯 Jira", "No linked Jira issues")
+                )
+                + t(" · 驗收通過 ", " · UAT passed ")
+                + str(sum(x["uat"] == "Passed" for x in requests))
+            )
+        if tool == "generate_weekly_report":
+            action = t(
+                "到週報選擇日期並產生中英文內容。",
+                "Choose dates in Reports to draft a bilingual report.",
             )
         docs = [evidence(x) for x in requests]
-    log(s, m, "copilot", tool=tool, count=len(docs), model=body.use_model)
+    log(s, m, "copilot", tool=tool, count=len(docs), model=route_by_model)
     s.commit()
     return {
         "tool": tool,

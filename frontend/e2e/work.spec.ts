@@ -28,7 +28,7 @@ test("Private workspace with invitation, assignment, updates and logout", async 
   await button(p, "新增成員").click();
   const invitation = await p.getByTestId("invite").innerText();
   await p.goto("/new");
-  await expect(button(p, "載入範例")).toHaveCount(0);
+  await expect(button(p, "套用需求範本")).toHaveCount(0);
   await p.locator(".extraFields summary").click();
   for (const [k, v] of Object.entries({
     customer: "設計部",

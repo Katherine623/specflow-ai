@@ -2,15 +2,19 @@
 
 from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter
+from pydantic import Field
 from sqlalchemy import select
 
 from ..auth import DB, Actor, check
 from ..db import Approval, Member, Project, User, Version, env, now
 from ..jira_read import today
 from ..requests import scoped
+from .common import Body, get
+from .coordination import decision_rows, overlaps
 from .delay import impact
 from .models import ChangeChoice, Dependency, Document, ProjectPlan, Task, TaskEvent
 from .readiness import evaluate
@@ -20,6 +24,7 @@ from .trace import matrix
 router = APIRouter()
 
 ACTIONS = {
+    "decision": ("確認決策", "Review decision"),
     "blocked": ("排除阻礙", "Resolve blocker"),
     "late": ("確認新交期", "Review deadline"),
     "clarify": ("確認客戶需求", "Clarify request"),
@@ -34,6 +39,54 @@ ACTIONS = {
     "plan": ("安排開發", "Plan work"),
     "complete": ("查看驗收紀錄", "View acceptance"),
 }
+
+
+def daily_items(brief, rid=None, project=None, mine=False, decisions_only=False):
+    """待決策與需求審核分開計數。今日優先事項先列出已到期的決策。"""
+    from urllib.parse import urlencode
+
+    def visible(row):
+        return (not project or row["project"] == project) and (not mine or row["mine"])
+
+    work = [
+        x
+        for x in brief["items"]
+        if not decisions_only
+        and visible(x)
+        and (not rid or x["id"] == str(rid))
+        and x["action"] != "complete"
+        and (
+            x["late"]
+            or x["today"]
+            or x["blocked"]
+            or x["risk"] == "High"
+            or x["confirm"]
+            or x["accept"]
+            or (x["mine"] and x["action"] == "task" and not x["due"])
+        )
+    ]
+    if rid:
+        return work
+    decisions = []
+    for row in brief["decisions"]:
+        if not visible(row):
+            continue
+        if not decisions_only and row["due"] > brief["today"] and (decisions or work):
+            continue
+        query = urlencode({"project": row["project"], "view": "governance", "decision": row["id"]})
+        decisions.append(
+            {
+                "id": row["id"],
+                "project": row["project"],
+                "title": row["question"],
+                "owner": row["owner"],
+                "due": row["due"],
+                "late": row["late"],
+                "action": "decision",
+                "url": "/projects?" + query,
+            }
+        )
+    return decisions + work
 
 
 def task_rows(s, m):
@@ -122,6 +175,7 @@ def summarize(s, m):
             pid = reqs[task.requirement_id]["project_id"] if task.requirement_id else task.project_id
             project_tasks[pid].append(task)
     items = []
+    earliest = {}
     for rid, x in reqs.items():
         linked = tasks[rid]
         active = [t for t in linked if t.status != "done"]
@@ -181,15 +235,23 @@ def summarize(s, m):
         if alerts and risk == "Low":
             risk = "Medium"
         base = "/requirements/" + rid
-        task = next((t for t in active if t.status == "blocked"), None)
-        if not task:
-            task = next((t for t in active if t.due and t.due == due), None)
-        if not task and blocked:
-            task = next((t for t in active if t.id in waiting), None)
+        earliest[rid] = due
+        impeded = [t for t in active if t.status == "blocked" or t.id in waiting]
+        # 今天或已到期的工作優先。同日有多件工作時先處理受阻的那一件。
+        due_task = next((t for t in impeded + active if t.due and t.due == due), None)
+        if late or due == day:
+            task = due_task
+        else:
+            task = impeded[0] if impeded else due_task
+        task_blocked = task in impeded if task else ticket == "blocked"
         delivery = base + "?tab=delivery" if x["jira"] else base
         target = "/tasks?task=" + task.id if task else delivery
-        if blocked or late:
-            action, url = ("blocked" if blocked else "late"), target
+        if task_blocked or late:
+            action, url = ("blocked" if task_blocked else "late"), target
+        elif blocked and task:
+            action, url = "task", target
+        elif blocked:
+            action, url = "blocked", delivery
         elif verify:
             action, url = (
                 {"Pending Clarification": "clarify", "Pending Review": "review", "Jira Unknown": "sync"}[
@@ -205,14 +267,17 @@ def summarize(s, m):
             action, url = ("accept" if x["uat"] == "Pending" else "retest"), "/uat?rid=" + rid
         elif passed and not active:
             action, url = "complete", "/uat?rid=" + rid
-        elif active:
-            action, url = "task", "/tasks?task=" + active[0].id
+        elif active and (not due or due_task):
+            task = task or active[0]
+            action, url = "task", "/tasks?task=" + task.id
         elif x["jira"]:
             action, url = "develop", delivery
         elif x["status"] == "Approved":
             action, url = "plan", "/tasks?rid=" + rid
         else:
             action, url = "scope", base
+        if not url.startswith("/tasks?task="):
+            task = None
         items.append(
             {
                 "id": rid,
@@ -220,6 +285,7 @@ def summarize(s, m):
                 "title": x["title"],
                 "project": x["project"],
                 "owner": task.owner if task else x["owner"],
+                "request_owner": x["owner"],
                 "engineer": x["assignee"],
                 "next_task": task.title if task else None,
                 "alerts": alerts,
@@ -227,6 +293,8 @@ def summarize(s, m):
                     k: x[k]
                     for k in (
                         "jira",
+                        "jira_sample",
+                        "github_sample",
                         "issue_id",
                         "stage",
                         "jira_status",
@@ -241,9 +309,15 @@ def summarize(s, m):
                     if k in x
                 },
                 "sync_failed": "sync_error" in x["gaps"],
+                "source_checks": [
+                    key
+                    for key in ("sync_error", "github_sync_error", "github_stale", "jira_stale")
+                    if key in x["gaps"]
+                    or (key == "jira_stale" and "outdated" in alerts and "sync_error" not in x["gaps"])
+                ],
                 "status": x["status"],
                 "mine": m.user_id == x["owner_id"] or any(t.assignee_id == m.id for t in active),
-                "due": due,
+                "due": task.due if task else due,
                 "today": due == day,
                 "late": late,
                 "blocked": blocked,
@@ -383,7 +457,10 @@ def summarize(s, m):
                 "status": p.status if p else "planned",
                 "due": p.due if p else None,
                 "late": late,
-                "nearest": min((x["due"] for x in entries if x["due"]), default=None),
+                "nearest": min(
+                    (d for x in entries if (d := earliest.get(x["id"], x["due"]))),
+                    default=None,
+                ),
                 "finished": closed[name] + sum(x["finished"] for x in entries),
                 "units": closed[name] + sum(x["units"] for x in entries),
                 "risk": level,
@@ -397,6 +474,8 @@ def summarize(s, m):
         )
     return {
         "generated": now().isoformat() + "Z",
+        "decisions": decision_rows(s, m, day),
+        "overlaps": overlaps(project_tasks, portfolio, plans, day, m.id),
         "today": day,
         "items": items,
         "projects": groups,
@@ -410,8 +489,72 @@ def briefing(s: DB, m: Actor):
     return summarize(s, m)
 
 
+class Batch(Body):
+    project_id: UUID
+    requirements: list[UUID] = Field(min_length=1, max_length=200)
+
+
+@router.post("/briefing/release-preview")
+def preview_batch(body: Batch, s: DB, m: Actor):
+    """唯讀試算。不提供發布憑證，正式發布仍由 quality.project_gate 核對整案。"""
+    project = get(s, m, Project, body.project_id)
+    selected = {str(x) for x in body.requirements}
+    check(len(selected) == len(body.requirements), "Duplicate request", 422)
+    rows = [x for x in matrix(s, m) if x["project_id"] == project.id]
+    scope = [x for x in rows if x["rid"] in selected]
+    # 每項驗收條件各有一列。只在計算需求筆數時去重，保留每列的檢查。
+    check({x["rid"] for x in scope} == selected, "Not found", 404)
+    plan = s.scalar(scoped(ProjectPlan, m).where(ProjectPlan.project_id == project.id))
+    owner = plan and s.scalar(
+        select(User.name)
+        .join(Member, Member.user_id == User.id)
+        .where(
+            Member.organization_id == m.organization_id,
+            Member.id == plan.owner_id,
+            Member.role != "Viewer",
+        )
+    )
+    project_rids = {x["rid"] for x in rows}
+    work = {
+        x.id: x
+        for x in task_rows(s, m)
+        if (x.requirement_id in project_rids if x.requirement_id else x.project_id == project.id)
+    }
+    shared = {i for i, t in work.items() if not t.requirement_id}
+    included = shared | {i for i, t in work.items() if t.requirement_id in selected}
+    required = defaultdict(set)
+    for edge in s.scalars(scoped(Dependency, m)):
+        if edge.task_id in work:
+            required[edge.task_id].add(edge.required_id)
+    pending = list(included)
+    visited = set()
+    while pending:
+        tid = pending.pop()
+        if tid in visited:
+            continue
+        check(tid in work, "Check task dependencies", 409)
+        visited.add(tid)
+        pending.extend(required[tid])
+    gate = evaluate(scope, [t for i, t in work.items() if i in visited], plan, owner)
+    return {
+        "checks": gate["checks"],
+        "selected": len(selected),
+        "excluded": len(project_rids - selected),
+        "shared": len(shared),
+        "prerequisites": [
+            {"id": i, "title": t.title, "done": t.status == "done"}
+            for i, t in work.items()
+            if i in visited and i not in included
+        ],
+    }
+
+
 @router.get("/briefing/weekly")
 def weekly(s: DB, m: Actor, project: str = "", start: date | None = None, end: date | None = None):
+    return report(s, m, project, start, end)
+
+
+def report(s, m, project, start, end, *, facts=False):
     data = summarize(s, m)
     check(not project or any(p["name"] == project for p in data["projects"]), "Not found", 404)
     day = end or data["today"]
@@ -425,6 +568,12 @@ def weekly(s: DB, m: Actor, project: str = "", start: date | None = None, end: d
     )
     projects = [p for p in data["projects"] if not project or project == p["name"]]
     items = [x for x in data["items"] if not project or x["project"] == project]
+    pending = [d for d in data["decisions"] if not project or d["project"] == project]
+    outcomes = [
+        d
+        for d in decision_rows(s, m, data["today"], period=(since, until))
+        if not project or d["project"] == project
+    ]
     ids = {x["id"] for x in items if x["number"]}
     versions = s.execute(
         scoped(Version, m)
@@ -480,7 +629,29 @@ def weekly(s: DB, m: Actor, project: str = "", start: date | None = None, end: d
         for k in p["milestones"]
         if not k["done"]
     ]
+    pending_acceptance = [x for x in items if x["accept"]]
     actions = [x for x in items if x["action"] != "complete"][:5]
+
+    if facts:
+        check(items or completed or projects, "No report data", 422)
+        return {
+            "project": project or "All",
+            "from": start,
+            "to": day,
+            "new": new,
+            "revised": changed,
+            "approved": approvals,
+            "completed_tasks": completed,
+            "completed_examples": sorted(completed_work.values())[:8],
+            "currently_overdue": overdue,
+            "awaiting_acceptance": waiting,
+            "high_risk": high[:8],
+            "milestones": milestones[:5],
+            "pending_decisions": len(pending),
+            "closed_decisions": len(outcomes),
+            "sources_to_verify": sum(bool(x.get("source_checks")) for x in items),
+            "next": [{"title": x["title"], "action": x["action"], "due": x["due"]} for x in actions],
+        }
 
     def render(en):
         title = project or ("All projects" if en else "全部專案")
@@ -509,15 +680,67 @@ def weekly(s: DB, m: Actor, project: str = "", start: date | None = None, end: d
             "",
             ("Current snapshot · " if en else "目前狀態 · ") + str(data["today"]),
             status,
+            *[
+                ("- Awaiting acceptance · " if en else "- 待驗收 · ")
+                + f"{item['project']} · REQ-{item['number']:04} {item['title']} · "
+                + ("Request owner " if en else "需求負責人 ")
+                + (item["request_owner"] or ("Unassigned" if en else "待指派"))
+                for item in pending_acceptance
+            ],
             ("In progress · " if en else "開發中 · ")
             + (", ".join(x["title"] for x in items if x["progress"]) or "—"),
             ("Upcoming milestones · " if en else "接下來的里程碑 · ") + (", ".join(milestones) or "—"),
             risk,
-            ("Decisions required · " if en else "待決策 · ")
+            ("Needs follow-up · " if en else "待追蹤 · ")
             + (", ".join(x["title"] for x in items if x["confirm"] or x["blocked"]) or "—"),
-            "",
-            "Next week's priorities" if en else "下週優先行動",
+            ("Decisions required · " if en else "待決策 · ") + str(len(pending)),
         ]
+        for d in pending:
+            late = ("Overdue · " if en else "已逾期 · ") if d["late"] else ""
+            lines.append(
+                f"- {late}{d['project']} · {d['question']} · {d['owner']} · {d['due']}\n"
+                + ("  Options · " if en else "  方案 · ")
+                + " / ".join(d["options"])
+                + ("\n  If delayed · " if en else "\n  逾期影響 · ")
+                + d["impact"]
+            )
+        if not project and data["overlaps"]:
+            lines.append("Cross-project dates to check" if en else "需協調的跨案交期")
+            for group in data["overlaps"]:
+                work = " / ".join(
+                    f"{x['project']} · {x['title']} ({x['target']})" for x in group["tasks"]
+                )
+                lines.append(f"- {group['owner']} · {work}")
+        uncertain = [x for x in items if x.get("source_checks")]
+        if uncertain:
+            lines.append("Verify before reporting" if en else "回報前請核對來源")
+            for x in uncertain:
+                sources = []
+                for key in x["source_checks"]:
+                    source = "GitHub" if key.startswith("github") else "Jira"
+                    if x.get("github_sample" if source == "GitHub" else "jira_sample"):
+                        source = ("Simulated " if en else "模擬 ") + source
+                    state = (
+                        ("Sync failed" if en else "同步異常")
+                        if "error" in key
+                        else ("Needs refresh" if en else "資料待更新")
+                    )
+                    sources.append(source + " · " + state)
+                lines.append(f"- {x['project']} · {x['title']} · " + " / ".join(sources))
+        if outcomes:
+            lines.append("Decisions closed in this period" if en else "期間決策結果")
+            for d in outcomes:
+                result = d["selected"] or ("Withdrawn" if en else "已撤回")
+                closed = datetime.fromisoformat(d["closed_at"]).astimezone(zone).date()
+                lines.append(
+                    f"- {closed} · {d['project']} · {d['question']} · {result} · {d['closed_by']} · {d['reason']}"
+                )
+        lines.extend(["", "Next week's priorities" if en else "下週優先行動"])
+        for d in pending[:5]:
+            lines.append(
+                ("- Decide · " if en else "- 確認方案 · ")
+                + f"{d['question']} · {d['owner']} · {d['due']}"
+            )
         for item in actions:
             label = ACTIONS[item["action"]][int(en)]
             number = f"REQ-{item['number']:04} " if item["number"] else ""
@@ -525,13 +748,13 @@ def weekly(s: DB, m: Actor, project: str = "", start: date | None = None, end: d
                 f"- {label} · {number}{item['title']} · {item['owner']}"
                 + (f" · {item['due']}" if item["due"] else "")
             )
-        if not actions:
+        if not actions and not pending:
             lines.append("No outstanding items." if en else "目前無待處理項目。")
         lines.append(
             (
-                "Sources · Request versions, approvals, project milestones and task history"
+                "Sources · Request versions, approvals, project decisions, milestones and task history"
                 if en
-                else "來源 · 需求版本、核准紀錄、專案里程碑及任務歷程"
+                else "來源 · 需求版本、核准紀錄、專案決策、里程碑及任務歷程"
             )
             + " · "
             + data["generated"]

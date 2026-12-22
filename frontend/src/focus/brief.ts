@@ -1,6 +1,7 @@
 import type { Data } from "../store";
 import { label } from "../rc/shared";
 export const actions: Record<string, [string, string]> = {
+  decision: ["確認決策", "Review decision"],
   blocked: ["排除阻礙", "Resolve blocker"],
   late: ["確認新交期", "Review deadline"],
   clarify: ["確認客戶需求", "Clarify request"],
@@ -17,7 +18,18 @@ export const actions: Record<string, [string, string]> = {
 };
 export const act = (k: string, en: boolean) => actions[k]?.[Number(en)] || k;
 export function reason(x: Data, en: boolean) {
-  if (x.blocked) return en ? "Work is blocked" : "開發受阻";
+  if (x.action === "decision")
+    return x.late
+      ? en
+        ? "Decision overdue"
+        : "決策已逾期"
+      : en
+        ? "Decision needed"
+        : "等待決定";
+  if (x.blocked && x.action === "task")
+    return en ? "Another item is blocked" : "同一需求另有工作受阻";
+  if (x.blocked && x.action !== "late")
+    return en ? "Work is blocked" : "開發受阻";
   if (x.late) return en ? "Past due" : "已超過截止日";
   if (x.risk === "High" && x.reason) return label(x.reason, en);
   if (x.today) return en ? "Due today" : "今天到期";
@@ -206,6 +218,8 @@ export function readinessChecks(gate: Data | undefined, en: boolean) {
   return ((gate?.checks || []) as Data[]).map((x) => ({
     ...x,
     key: String(x.key),
+    rid: x.rid as string | undefined,
+    task_id: x.task_id as string | undefined,
     state: String(x.state),
     reason: x.reason,
     ready: x.state === "ready",

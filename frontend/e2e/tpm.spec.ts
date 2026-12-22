@@ -5,7 +5,7 @@ test("跨國企業報表權限 · 提案、重審、相依性、逐條驗收及�
   const button = (name: string) => p.getByRole("button", { name, exact: true });
   await p.goto("/");
   await p.locator(".profile").click();
-  await p.getByRole("link", { name: "管理範例資料" }).click();
+  await p.getByRole("link", { name: "管理工作區資料" }).click();
   await button("開啟報表權限案例").click();
   await expect(p.locator(".review .badge")).toHaveText("待釐清");
   await button("產生客戶追問").click();
@@ -60,7 +60,7 @@ test("跨國企業報表權限 · 提案、重審、相依性、逐條驗收及�
   await expect(p.locator(".readinessSummary")).toContainText(/目前不可發布|等待確認|可以發布/);
   await expect(
     p.locator(".readinessList .readinessItem").filter({ hasText: "待處理" }).first(),
-  ).toContainText("處理此項");
+  ).toContainText(/查看程式變更|檢查需求|查看建置結果|查看測試案例|查看整合測試|查看驗收紀錄|查看缺陷|核對交付證據|查看開發進度/);
   await expect(
     p
       .locator(".readinessList .readinessItem")

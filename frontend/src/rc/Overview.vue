@@ -8,8 +8,16 @@ import Chart from "../Chart.vue";
 import { ArrowUpRight, PlayCircle } from "lucide-vue-next";
 const s = useStore(),
   { t } = s,
-  { data: d, run, page, items, query, url, fetchData } = useRc();
+  { data: d, run, page, items, query, url, appliedUrl, fetchData } = useRc();
 const router = useRouter();
+const showMore = ref(false);
+const headline = ["requirements", "high", "defects", "uat"];
+const healthText: Record<string, string> = {
+  Critical: "高風險",
+  Watch: "需關注",
+  Stable: "穩定",
+};
+const pendingFilters = computed(() => url.value !== appliedUrl.value);
 async function showcase(copy = false) {
   const r = await run(
     "/showcase" + (copy ? "?copy_id=" + crypto.randomUUID() : ""),
@@ -50,17 +58,19 @@ async function load(code: string, copy = false) {
   }
 }
 const format = (k: string, v: any) =>
-  [
-    "delivery",
-    "overdue",
-    "build",
-    "coverage",
-    "uat",
-    "scopeChanges",
-    "aiAdoption",
-  ].includes(k)
-    ? pct(v)
-    : (v ?? "N/A");
+  k === "health" && !s.en && v
+    ? healthText[v] || v
+    : [
+          "delivery",
+          "overdue",
+          "build",
+          "coverage",
+          "uat",
+          "scopeChanges",
+          "aiAdoption",
+        ].includes(k)
+      ? pct(v)
+      : (v ?? "N/A");
 const trend = computed(() => ({
   tooltip: { trigger: "axis" as const },
   grid: { left: 40, right: 20, top: 42, bottom: 28 },
@@ -123,16 +133,17 @@ const journey = [
       <p>
         {{
           t(
-            "虛構資料僅供練習，開啟既有範例會保留進度。",
+            "此工作區使用虛構資料，重新開啟會保留進度。",
             "Fictional records for practice. Existing progress is preserved.",
           )
         }}
       </p>
       <div class="row wrap">
         <button class="primary" @click="showcase()">
-          {{ t("開啟報表權限案例", "Open permissions case") }}</button
-        ><button @click="showcase(true)">
-          {{ t("建立範例副本", "Create a copy") }}
+          {{ t("開啟報表權限案例", "Open permissions case") }}</button><button
+          @click="showcase(true)"
+        >
+          {{ t("建立工作區副本", "Create a copy") }}
         </button>
       </div>
     </section>
@@ -141,8 +152,8 @@ const journey = [
       <p>
         {{
           t(
-            "從一則客戶需求開始，檢查歷史規格衝突，追蹤工程修正、複測與人工驗收。示範資料獨立標記，重複載入會保留進度。",
-            "Follow one request from scope conflict to a code fix, retest and manual sign-off. Reloading a demo preserves your progress.",
+            "從一則客戶需求開始，檢查歷史規格衝突，追蹤工程修正、複測與人工驗收。重新載入會保留進度。",
+            "Follow one request from scope conflict to a code fix, retest and manual sign-off. Progress is saved.",
           )
         }}
       </p>
@@ -176,8 +187,8 @@ const journey = [
       <p>
         {{
           t(
-            "先分析需求並回答七天期限及跨部門限制。核准並建立 Mock Jira 後，在 GitHub 動態按「載入示範 PR」。確認關聯，記錄測試失敗，再同步「工程修正」並確認新的 SHA，回到缺陷頁要求複測。",
-            "Analyze the request, clarify the seven-day scope, then approve and create a mock Jira issue. Load the demo PR, confirm it, record a failed test, sync the fixed commit and confirm the new SHA. Request a retest on Defects.",
+            "先分析需求並回答七天期限及跨部門限制。核准並建立模擬工單後，在 GitHub 動態按「載入模擬 PR」。確認關聯，記錄測試失敗，再同步「工程修正」並確認新的 SHA，回到缺陷頁要求複測。",
+            "Analyze the request, clarify the seven-day scope, then approve and create a simulated issue. Load the simulated PR, confirm it, record a failed test, sync the fixed commit and confirm the new SHA. Request a retest on Defects.",
           )
         }}
       </p>
@@ -235,27 +246,72 @@ const journey = [
         >
         <button class="primary">{{ t("套用", "Apply") }}</button>
       </div>
+      <small v-if="pendingFilters" role="status" class="warn">{{
+        t(
+          "篩選尚未套用。請先按「套用」更新報表，再匯出或列印。",
+          "Apply your filters to update the report before exporting or printing.",
+        )
+      }}</small>
     </form>
     <section class="panel row between">
       <div>
         <h2>{{ d.summary }}</h2>
+        <small
+          >{{
+            t(
+              "此處統計 Jira 工單。追蹤任務截止日請看",
+              "For overdue tasks, open the",
+            )
+          }}
+          <RouterLink class="link" to="/tasks"
+            >{{ t("任務看板", "Task board") }} →</RouterLink
+          >
+        </small>
         <p class="sub">{{ d.recommendations.join(" · ") }}</p>
       </div>
       <div class="row noPrint">
-        <button @click="download(url + '&fmt=xlsx', 'SpecFlow.xlsx')">
+        <button
+          :disabled="pendingFilters"
+          @click="download(appliedUrl + '&fmt=xlsx', 'SpecFlow.xlsx')"
+        >
           Excel</button
-        ><button @click="print">{{ t("列印 / PDF", "Print / PDF") }}</button>
+        ><button :disabled="pendingFilters" @click="print">
+          {{ t("列印 / PDF", "Print / PDF") }}
+        </button>
       </div>
     </section>
     <div class="metrics">
-      <div v-for="(x, k) in d.indicators" :key="k">
+      <div
+        v-for="(x, k) in d.indicators"
+        :key="k"
+        :class="{ secondaryMetric: !showMore && !headline.includes(String(k)) }"
+      >
         {{
-          k === "requirements"
-            ? t("需求總數", "Requirements")
-            : label(String(k), s.en)
+          k === "high"
+            ? t("高風險項目", "High-risk items")
+            : k === "uat"
+              ? t("驗收通過率", "Acceptance pass rate")
+              : k === "overdue"
+                ? t("Jira 工單逾期率", "Overdue Jira issues (%)")
+                : k === "delivery"
+                  ? t("Jira 工單完成率", "Jira issues completed (%)")
+                  : k === "requirements"
+                    ? t("需求總數", "Requirements")
+                    : label(String(k), s.en)
         }}<b>{{ format(String(k), x) }}</b>
       </div>
     </div>
+    <button
+      class="ghost link noPrint"
+      :aria-expanded="showMore"
+      @click="showMore = !showMore"
+    >
+      {{
+        showMore
+          ? t("只看重點", "Show key metrics")
+          : t("查看交付、測試及 AI 用量", "Show delivery, test and AI metrics")
+      }}
+    </button>
     <div class="pair">
       <section class="panel">
         <h2>{{ t("版本與缺陷趨勢", "Changes and defects") }}</h2>
@@ -292,22 +348,23 @@ const journey = [
       }"
       ><template #default="{ row }"
         ><RouterLink :to="'/trace?rid=' + row.id"
-          >{{ t("下鑽", "Explore") }} ↗</RouterLink
+          >{{ t("查看明細", "View details") }} ↗</RouterLink
         ></template
       ></Grid
     >
     <div class="printOnly">
       <p v-for="x in d.items" :key="x.id">
         {{ numberId(x.number) }} · {{ x.title }} · {{ x.status }} ·
-        {{ x.jira }} · UAT {{ x.uat }} · {{ x.gaps.join(" · ") }}
+        {{ s.issueLabel(x.jira) }} · UAT {{ x.uat }} · {{ x.gaps.join(" · ") }}
       </p>
     </div>
   </template>
   <template v-else-if="page === 'audit'"
     ><Grid
       :rows="d.items"
+      local-date="created_at"
       :cols="{
-        created_at: 'UTC',
+        created_at: t('本機時間', 'Local time'),
         user: t('操作人', 'Actor'),
         action: t('操作', 'Action'),
         requirement_id: t('需求', 'Request'),
@@ -331,3 +388,11 @@ const journey = [
     <p>{{ asText(d.groups) }}</p></template
   >
 </template>
+
+<style scoped>
+@media screen {
+  .metrics .secondaryMetric {
+    display: none;
+  }
+}
+</style>

@@ -42,7 +42,7 @@ export const menu = [
   ["/analytics", "趨勢與統計", "Trends & metrics", ChartNoAxesCombined, 0],
   ["/tasks", "任務與進度", "Team tasks", ListTodo, 0],
   ["/reports", "管理報表", "Executive reports", FileChartColumn, 0],
-  ["/demo", "範例工作區", "Sample workspace", PlayCircle, 0],
+  ["/demo", "工作區資料", "Workspace data", PlayCircle, 0],
   ["/requirements", "需求管理", "Requirements", Files, 1],
   ["/new", "新增需求", "New request", Sparkles, 1],
   ["/impact", "變更影響", "Change impact", GitCompareArrows, 1],

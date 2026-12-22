@@ -106,3 +106,23 @@ R7、R8 對應 [PRD](01_Product_Requirements_Document.md)。故事及驗收分�
 | TPM-17 既有站台升級、結構核對、失敗回復及版本一致性 | aws_schema、aws_entry、upgrade_backend、deploy、vite.config | test_serverless.py、test_deploy.py、[維護及線上核對](27_AWS_Serverless.md) |
 | TPM-18 保留舊登入及自訂密碼切換 | owner_password、owner_gate、owner_settings、open-owner、OwnerLogin | test_owner_gate、test_deploy、owner.spec、兩個本機唯讀檢查 |
 | TPM-19 私人站限指定信箱、切換時撤銷舊登入、重設保留身分 | owner_password、owner_gate、owner_settings、open-owner、App、OwnerLogin | test_owner_gate、owner.spec 的桌機和手機流程、[私人站說明](27_AWS_Serverless.md) |
+| TPM-20 跨案交期重疊、指派決策與中英文週報 | coordination、briefing、Coordination、DecisionDesk | test_coordination、Coordination.test、coordination.spec |
+| TPM-21 來源異常提示與分批發布試算 | trace、briefing、readiness、BatchPreview | test_coordination、test_delivery、coordination.spec |
+| TPM-22 Bedrock 異常工具回應拒收 | ai.bedrock_result | test_coordination 的截斷、工具名稱與多次呼叫案例 |
+| TPM-23 專案決策資料升級與執行權限 | 0265dab31ff8、aws_schema、aws_entry、upgrade_backend | test_deploy、infra/test_serverless、[研究與功能邊界](29_TPM_Field_Review.md) |
+| TPM-24 工作介面精簡、工作區資料說明、工單編號與模擬對帳 | App、Settings、store、Dashboard、Review、DeliveryGrid、DeliveryPanel | serviceLabels.test、focus.spec、flow.spec、delivery.spec、owner.spec，涵蓋雙語、失敗後重試及權限隔離 |
+| TPM-25 擁有者明確確認、東京區 Nova 需求分析與重新分析（無每日上限） | requests、workflow、nova、ai、bedrock_bridge、New、Review | test_owner_nova、test_bedrock_bridge、owner-bedrock.spec、[部署與停用](27_AWS_Serverless.md) |
+| UX-01 首頁優先工作、按權限搜尋與週報核對 | 獨立本機提案，尚未套用於產品 | [逐頁檢查與原版比較](30_TPM_Usability_Review.md)，47 項檢查 × 4 種畫面配置 × 2 版 |
+| UX-02 工作優先序、前置任務、交期與獨立驗收 | 本機提案，保留既有權限與外部工具清單 | [逐頁複查與測試](31_TPM_Workflow_Review.md)，15 個查詢、跨組織比對、三種尺寸的工作來源與驗收連結 |
+| UX-03 需求連結、報表範圍、週報保護、專案會議及角色提示 | 獨立本機檢查版，未套用正式程式 | [28 個入口及操作證據](32_TPM_End_to_End_Review.md)，兩版各 224 次載入、12 條操作情境、36 組查詢，另驗證單案匯出與失敗復原 |
+| UX-04 日常介面精簡，低頻工具依權限展開 | App、Today、Focus、WatchList、Coordination、Dashboard、BriefGrid、Assistant、CopilotTools、Advanced | Today.test、Coordination.test、focus.spec、coordination.spec、rc.spec。產品 Vitest 27 項與 Playwright 28 項通過。[畫面比較與操作位置](Workday_UX.md) |
+
+## TPM 每日工作複查
+
+| 需求 | 變更範圍 | 測試 |
+|---|---|---|
+| UX-05 跨頁核對、範圍一致與私人會議 | Workspace、Tasks、Overview、Sources、ProjectPanel、meetings、work、briefing、risk、reports、copilot | test_meeting_scope、test_tpm_consistency、focus.spec、rc.spec，另有 [28 個入口與驗證紀錄](33_TPM_Daily_Workflow_Audit.md) |
+| UX-06 驗收前提示、角色標籤及時間 | quality、Quality、Grid、Intelligence、Settings、Dashboard | test_signoff_guidance、rc.spec、flow.spec，手機驗收、角色變更取消和本機時間核對 |
+| AI-01 私人工作區逐次預覽與送出，無每日上限 | advice、nova、aws_entry、bedrock_bridge、BedrockAdvice、Assistant、Highlights、ProjectPanel、Trace、ChangeReview、Quality、CopilotTools | test_advice、test_bedrock_bridge、BedrockAdvice.test、owner-bedrock.spec |
+| UX-07 今日優先事項與任務來源一致 | briefing、copilot、advice、Today、Highlights、Assistant、CopilotTools、Tasks | test_tpm_followup、Today.test、tpm-handoff.spec。驗證逾期、同日受阻、待決策、個人篩選與切換問題 |
+| UX-08 私人會議待辦與團隊工作分離 | meetings、work、tpm、Sources、MeetingTask、Tasks | test_tpm_followup、tpm-handoff.spec。確認後新增或連結、避免重送、驗證跨組織與角色限制，見[逐頁複查](34_TPM_Workflow_Check.md) |

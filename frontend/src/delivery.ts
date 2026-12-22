@@ -56,7 +56,7 @@ const terms: Record<string, string[]> = {
   manual: ["手動同步", "Manual sync"],
   scheduled: ["定期同步", "Scheduled sync"],
   created: ["建單", "Issue created"],
-  seed: ["示範資料", "Seed data"],
+  seed: ["初始資料", "Initial data"],
   reconcile: ["進度對帳", "Reconciliation"],
   retry: ["失敗重試", "Retry"],
   webhook: ["Webhook", "Webhook"],
