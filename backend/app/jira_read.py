@@ -106,7 +106,7 @@ def live_settings(org):
         or env("JIRA_READ_ENABLED", "false").lower() != "true"
     ):
         raise ReadFailure("live_disabled")
-    if not all(env(k) for k in ("JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN", "JIRA_PROJECT_KEY")):
+    if not jira.configured():
         raise ReadFailure("config_missing")
     settings = {"jira": "Live", "project_key": env("JIRA_PROJECT_KEY")}
     try:

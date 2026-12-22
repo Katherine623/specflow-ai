@@ -262,9 +262,26 @@ def run_due(limit=25):
     return completed
 
 
+def refresh_oauth():
+    from .jira_oauth import AuthProblem, token
+
+    try:
+        token()
+    except (AuthProblem, OSError, KeyError, TypeError, ValueError):
+        # 不記錄權杖或回應內容，讀取工單時由同步紀錄呈現失敗。
+        return
+
+
 async def worker(stop):
+    from .jira_client import oauth_enabled
+
+    next_refresh = 0.0
     while not stop.is_set():
         try:
+            clock = asyncio.get_running_loop().time()
+            if not DEMO and env("JIRA_MODE") == "live" and oauth_enabled() and clock >= next_refresh:
+                next_refresh = clock + 30
+                await asyncio.to_thread(refresh_oauth)
             await asyncio.to_thread(run_due)
             if env("GITHUB_WORKER_ENABLED", "true").lower() == "true":
                 from .rc.connectors import due

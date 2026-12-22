@@ -209,3 +209,9 @@
 - 本機 SQLite 與隔離 PostgreSQL 16 各通過 116 項 pytest，基礎設施模擬測試 10 項，Vitest 30 項，Playwright 32 項。TypeScript、正式建置、ESLint、Ruff check、Docker Compose 設定通過。Starlette 與 Mangum 各有一則棄用警告。
 - 本輪 7 個 Python 檔案符合 Ruff 格式。全庫額外執行格式檢查時，既有的 `backend/app/nova.py`、`backend/app/rc/risk.py`、`infra/deploy.py`、`infra/portfolio_snapshot.py`、`infra/test_deploy.py` 仍有排版差異，保留原狀。
 - 本次在 [127.0.0.1:5945](http://127.0.0.1:5945/) 啟動獨立預覽，使用虛構資料。本機預覽服務結束後此網址會停用。既有工作區、GitHub、AWS、真實第三方服務均未異動。待真人五秒理解度與實際裝置驗證。
+
+## Jira Cloud 本機 OAuth 2.0 與同步修正
+
+- 新增 Windows 本機授權程式、DPAPI 密鑰檔與到期前自動換發，保留既有 Mock 和 API Token。程式驗證綁定的組織、站台、帳號及專案，禁止跨專案讀寫，建單不因 401 自動重送。另修正 Jira 多語系工單類型和 GitHub 儲存庫網址末尾斜線。
+- 隔離工作區已用虛構資料實測兩次 Jira 換發、背景讀取及對帳。此分支將固定的環境改成可設定值，另以測試替身驗證回呼及換發，未對正式站台建單。Windows 本機後端 pytest 135 項通過，另有兩則相依套件棄用警告。Ruff 檢查與格式檢查通過。
+- [設定及限制](docs/35_Jira_OAuth.md)。未啟用 AWS OAuth，也未將隔離工作區密鑰隨程式發行。

@@ -82,7 +82,9 @@ def test_github_live(monkeypatch):
 
     def response(r):
         assert r.method == "GET"
-        part = r.url.path.removeprefix("/repos/demo/app/")
+        assert r.url.host == "api.github.com"
+        assert r.url.path != "/repos/demo/app/"
+        part = "" if r.url.path == "/repos/demo/app" else r.url.path.removeprefix("/repos/demo/app/")
         values = {
             "": {"full_name": "demo/app", "private": True, "default_branch": "dev"},
             "actions/runs": {"workflow_runs": []},

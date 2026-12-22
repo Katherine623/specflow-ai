@@ -49,7 +49,11 @@ def validate(c, key, kind, priority):
     check(all(result["permissions"][x]["havePermission"] for x in perms), "Jira permission denied", 403)
     path = "issue/createmeta/" + key + "/issuetypes"
     types = metadata(c, path, "issueTypes")
-    tid = next((t["id"] for t in types if not t.get("subtask") and t["name"] == kind), None)
+    # Jira Cloud may localize a standard issue type. Resolve exactly one project-scoped ID.
+    options = {
+        t["id"] for t in types if not t.get("subtask") and kind in (t["name"], t.get("untranslatedName"))
+    }
+    tid = next(iter(options)) if len(options) == 1 else None
     check(tid, "Issue type unavailable", 422)
     fields = metadata(c, path + "/" + tid, "fields")
     names = {"project", "issuetype", "summary", "description", "labels", "priority"}

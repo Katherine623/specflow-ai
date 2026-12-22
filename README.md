@@ -54,7 +54,7 @@ docker compose up --build
 在授權後才啟用外部服務，真實 AI 會傳送需求資料並可能計費，Live Jira 確認會寫入指定專案。對機密建議使用非同步目錄下的獨立部署或受管密鑰。本工作區位於 OneDrive，.gitignore 不能阻止同步。不要將金鑰寫入程式碼、Git 或前端。
 1. 用獨立部署目錄和新資料庫，避免混用示範帳號。複製 .env.example 為 .env。設定 APP_ENV=production、DEMO_LOGIN=false、ORG_NAME 和 ADMIN_TOKEN。ADMIN_TOKEN 需至少 32 字元的隨機值，請由密碼管理器產生及保管。正式模式停用 Demo 帳號，首次會建立 primary 組織與 Admin。以 Access token 登入，再由 Admin 建立成員。
 2. OpenAI 使用 AI_MODE=openai、OPENAI_API_KEY、OPENAI_MODEL。請選帳號可使用且支援 Responses 和 Structured Outputs 的模型，不預設模型。切回時設 AI_MODE=mock。
-3. Jira 使用 JIRA_MODE=live，設定 JIRA_BASE_URL（https 開頭的站點根網址，限 *.atlassian.net）、JIRA_EMAIL、JIRA_API_TOKEN、JIRA_PROJECT_KEY。預設使用 Task、Medium 進行測試。建單前會驗證所選類型、權限、必要欄位與 priority。自訂必填欄位無法映射時會擋下。切回時設 JIRA_MODE=mock。
+3. Jira 可選用 [Windows 本機 OAuth 自動換發](docs/35_Jira_OAuth.md)。沿用 API Token 時，使用 JIRA_MODE=live，設定 JIRA_BASE_URL（https 開頭的站點根網址，限 *.atlassian.net）、JIRA_EMAIL、JIRA_API_TOKEN、JIRA_PROJECT_KEY。預設使用 Task、Medium 進行測試。建單前會驗證所選類型、權限、必要欄位與 priority。自訂必填欄位無法映射時會擋下。切回時設 JIRA_MODE=mock。
 4. 再執行 `docker compose up --build -d --wait` 並重新登入。在設定檢查兩種實際模式與 Jira 連線。兩種服務獨立切換，僅 primary 組織的非 Demo 會員可走 Live。缺少任一服務的必要憑證時該服務會顯示 Mock。已選 Live 但請求失敗不捏造成功結果。恢復完整 Demo 可使用初始環境或移開 .env 後重啟。
 5. API 由 [OpenAI Structured Outputs 文件](https://developers.openai.com/api/docs/guides/structured-outputs) 與 [Atlassian Jira Cloud v3](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/) 設計。[API 規格](docs/07_API_Specification.md) 含連線與對帳依據。正式 SaaS 試點前仍須強化企業認證、憑證輪替、租戶級配置、TLS、資料保留與監控。
 ## Sprint 7–8 交付追蹤

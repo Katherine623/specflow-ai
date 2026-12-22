@@ -53,7 +53,7 @@ class EditInput(Input, Rev):
 
 
 def modes(s, m):
-    from . import nova
+    from . import jira_client, nova
 
     org = s.get(Org, m.organization_id)
     allowed = not m.demo and org.slug == env("LIVE_ORG", "primary") and not DEMO
@@ -68,13 +68,7 @@ def modes(s, m):
         ai = "Bedrock"
     else:
         ai = "Disabled"
-    jira = (
-        "Live"
-        if allowed
-        and env("JIRA_MODE") == "live"
-        and all(env(x) for x in ("JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN", "JIRA_PROJECT_KEY"))
-        else "Mock"
-    )
+    jira = "Live" if allowed and env("JIRA_MODE") == "live" and jira_client.configured() else "Mock"
     return {"ai": ai, "jira": jira, "project_key": env("JIRA_PROJECT_KEY") if jira == "Live" else "DEMO"}
 
 

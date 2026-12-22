@@ -110,7 +110,8 @@ def github_live(name):
         "https://api.github.com/repos/" + name + "/", credential("GITHUB_INSTALLATION_TOKEN")
     ) as c:
         c.headers["Accept"] = "application/vnd.github+json"
-        repo = read(c, "")
+        # GitHub rejects a trailing slash on the repository metadata endpoint.
+        repo = read(c, str(c.base_url).rstrip("/"))
         if repo["full_name"].lower() != name:
             raise Upstream("repository_mismatch")
         branches = [
