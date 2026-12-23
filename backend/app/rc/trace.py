@@ -17,6 +17,7 @@ from ..db import (
     Delivery,
     Functional,
     Issue,
+    Org,
     Project,
     User,
     Version,
@@ -93,6 +94,7 @@ def matrix(s, m, rid=None, vid=None):
     vids = [x[1].id for x in records]
     if not vids:
         return []
+    jira_on = s.get(Org, oid).jira_enabled
 
     def all_of(model, key="version_id", values=vids):
         return list(s.scalars(scoped(model, m).where(getattr(model, key).in_(values))))
@@ -210,14 +212,16 @@ def matrix(s, m, rid=None, vid=None):
                 results[k] = "Stale" if stale else run.status if run else "Not Started"
             gaps = []
             jira = issue.key if issue else None
-            if not jira:
-                gaps.append("unlinked_jira")
-            elif not d or d.sync_state != "ok":
-                gaps.append("sync_error")
-            elif d.stage != "done":
-                gaps.append("jira_incomplete")
-            elif not d.last_synced_at or d.last_synced_at < fresh:
-                gaps.append("jira_stale")
+            # 停用 Jira 的工作區以任務、程式、測試與簽核判斷交付，不要求工單證據。
+            if jira_on:
+                if not jira:
+                    gaps.append("unlinked_jira")
+                elif not d or d.sync_state != "ok":
+                    gaps.append("sync_error")
+                elif d.stage != "done":
+                    gaps.append("jira_incomplete")
+                elif not d.last_synced_at or d.last_synced_at < fresh:
+                    gaps.append("jira_stale")
             if not valid or confirmed != matched:
                 gaps.append("missing_code")
             if "failure" in ci:

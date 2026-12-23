@@ -12,6 +12,9 @@ from app.db import env
 CASES = json.loads(Path(__file__).with_name("cases.json").read_text(encoding="utf8"))
 
 
+METRICS = ("precision", "recall", "missing_detection", "ac_coverage", "unsupported_claim_rate")
+
+
 def ratio(n, d):
     return round(n / d, 5) if d else None
 
@@ -52,8 +55,8 @@ def evaluate(mode, out, source=None):
             raise ValueError("No human reviews")
         for review in reviews:
             case = next(x for x in CASES if x["id"] == review["id"])
-            raw = ai.Result.model_validate(review["raw"])
-            edited = ai.Result.model_validate(review["edited"])
+            raw = ai.Result.model_validate(review["raw"], context={"stored": True})
+            edited = ai.Result.model_validate(review["edited"], context={"stored": True})
             before = {x.id: x.model_dump(exclude={"review_status"}) for _, x in ai.items(raw)}
             after = {x.id: x.model_dump(exclude={"review_status"}) for _, x in ai.items(edited)}
             ids = set(before) | set(after)
@@ -76,6 +79,7 @@ def evaluate(mode, out, source=None):
                     output_tokens=None,
                     token_usage=None,
                     estimated_usd=None,
+                    error=None,
                 )
             )
         (out / "human-results.json").write_text(
@@ -91,16 +95,25 @@ def evaluate(mode, out, source=None):
         for case in CASES:
             inputs = {"title": case["id"], "original": case["original"], "answers": {}}
             start = time.perf_counter()
-            result, tin, tout = provider.generate(inputs)
+            provider.trace = {}
+            # 單筆失敗記為結果的一部分，不中止整批；失敗率本身就是要觀察的指標。
+            try:
+                result, *_ = provider.generate(inputs)
+                ai.validate(result, inputs)
+                error = None
+            except Exception as exc:  # noqa: BLE001 - 評估需保留各種供應商失敗
+                result, error = None, ai.error_code(exc)
             elapsed = round((time.perf_counter() - start) * 1000, 3)
-            ai.validate(result, inputs)
+            trace = getattr(provider, "trace", None) or {}
+            tin, tout = trace.get("input_tokens"), trace.get("output_tokens")
             raw.append(
                 {
                     "id": case["id"],
-                    "model": provider.model,
+                    "model": trace.get("model") or provider.model,
                     "mode": mode,
                     "prompt": ai.PROMPT,
-                    "raw": result.model_dump(),
+                    "raw": trace.get("raw") if result is None else result.model_dump(),
+                    "error": error,
                 }
             )
             rows.append(
@@ -109,13 +122,14 @@ def evaluate(mode, out, source=None):
                     category=case["category"],
                     mode=mode,
                     model=provider.model,
-                    **metrics(case, result),
+                    **(metrics(case, result) if result else dict.fromkeys(METRICS)),
                     human_edit_rate=None,
                     latency_ms=elapsed,
                     input_tokens=tin,
                     output_tokens=tout,
-                    token_usage=tin + tout if tin is not None else None,
+                    token_usage=tin + tout if tin is not None and tout is not None else None,
                     estimated_usd=cost(tin, tout),
+                    error=error,
                 )
             )
         (out / (mode + "-raw.json")).write_text(

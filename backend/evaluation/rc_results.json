@@ -2,13 +2,13 @@
   "mode": "Mock",
   "metrics": {
     "Samples": 100,
-    "Precision": 0.9375,
-    "Recall": 0.9375,
-    "F1": 0.9375,
+    "Precision": 1.0,
+    "Recall": 1.0,
+    "F1": 1.0,
     "UnsupportedClaimRate": 0.0,
     "CitationAccuracy": 1.0,
     "Coverage": 1.0,
-    "LatencyMs": 0.131,
+    "LatencyMs": 0.208,
     "TokenUsage": null,
     "CostPerRequest": null,
     "HumanEditRate": null
@@ -23,9 +23,27 @@
   "per_group_exact": {
     "analysis": 20,
     "conflict": 20,
-    "missing": 10,
+    "missing": 20,
     "impact": 20,
     "cases": 20
+  },
+  "baselines": {
+    "analysis": {
+      "name": "echo_sentences",
+      "exact": 20
+    },
+    "missing": {
+      "name": "always_blocking",
+      "exact": 10
+    },
+    "conflict": {
+      "name": "text_differs",
+      "exact": 20
+    },
+    "cases": {
+      "name": "echo_input",
+      "exact": 20
+    }
   },
   "samples": [
     {
@@ -84,9 +102,9 @@
     {
       "id": "missing-2",
       "prediction": [
-        "blocking"
+        "sufficient"
       ],
-      "exact": false
+      "exact": true
     },
     {
       "id": "impact-2",
@@ -160,9 +178,9 @@
     {
       "id": "missing-4",
       "prediction": [
-        "blocking"
+        "sufficient"
       ],
-      "exact": false
+      "exact": true
     },
     {
       "id": "impact-4",
@@ -236,9 +254,9 @@
     {
       "id": "missing-6",
       "prediction": [
-        "blocking"
+        "sufficient"
       ],
-      "exact": false
+      "exact": true
     },
     {
       "id": "impact-6",
@@ -312,9 +330,9 @@
     {
       "id": "missing-8",
       "prediction": [
-        "blocking"
+        "sufficient"
       ],
-      "exact": false
+      "exact": true
     },
     {
       "id": "impact-8",
@@ -388,9 +406,9 @@
     {
       "id": "missing-10",
       "prediction": [
-        "blocking"
+        "sufficient"
       ],
-      "exact": false
+      "exact": true
     },
     {
       "id": "impact-10",
@@ -464,9 +482,9 @@
     {
       "id": "missing-12",
       "prediction": [
-        "blocking"
+        "sufficient"
       ],
-      "exact": false
+      "exact": true
     },
     {
       "id": "impact-12",
@@ -540,9 +558,9 @@
     {
       "id": "missing-14",
       "prediction": [
-        "blocking"
+        "sufficient"
       ],
-      "exact": false
+      "exact": true
     },
     {
       "id": "impact-14",
@@ -616,9 +634,9 @@
     {
       "id": "missing-16",
       "prediction": [
-        "blocking"
+        "sufficient"
       ],
-      "exact": false
+      "exact": true
     },
     {
       "id": "impact-16",
@@ -692,9 +710,9 @@
     {
       "id": "missing-18",
       "prediction": [
-        "blocking"
+        "sufficient"
       ],
-      "exact": false
+      "exact": true
     },
     {
       "id": "impact-18",
@@ -768,9 +786,9 @@
     {
       "id": "missing-20",
       "prediction": [
-        "blocking"
+        "sufficient"
       ],
-      "exact": false
+      "exact": true
     },
     {
       "id": "impact-20",

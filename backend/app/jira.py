@@ -5,6 +5,7 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, HTTPException
 
+from .ai import reserved
 from .auth import DB, Editor, check, log
 from .db import Integration, Issue, Org, now
 from .jira_client import PRIORITY, client, target
@@ -95,7 +96,8 @@ def preview(v, settings):
     return dict(
         summary=j["summary"],
         description="\n".join(lines),
-        labels=[*j["labels"], marker],
+        # sf- 前綴保留給對帳標記；既有版本若含有相同前綴的標籤，建單前一律移除。
+        labels=[*(x for x in j["labels"] if not reserved(x)), marker],
         marker=marker,
         priority=PRIORITY[data["priority"]["value"]],
         issue_type=j["issue_type"],
@@ -159,7 +161,15 @@ def finish(s, m, r, i, key=None, error=None, unknown=False):
 
 
 def mock_key(r):
-    return f"MOCK-{r.number:04}-{r.version}"
+    """工作區內建立的議題代號，格式與 Jira 相同。既有資料保留原本的代號。
+
+    版本 1–99 為 number*100+version，末兩位不會是 00。版本 100 以上改為「需求編號＋版本＋版本位數」
+    再接 00，可唯一還原需求與版本，因此兩種範圍與彼此之間都不會重複。
+    """
+    if r.version < 100:
+        return f"SPEC-{r.number * 100 + r.version}"
+    version = str(r.version)
+    return f"SPEC-{r.number}{version}{len(version)}00"
 
 
 @router.post("/requirements/{rid}/jira")
@@ -193,9 +203,11 @@ def create(rid: UUID, body: Create, s: DB, m: Editor):
     s.commit()
     if i.mode == "Mock":
         if body.scenario in ("timeout", "lost"):
-            return finish(s, m, r, i, error="Mock · Timeout", unknown=True)
+            return finish(s, m, r, i, error="Jira response uncertain", unknown=True)
+        if body.scenario == "forbidden":
+            return finish(s, m, r, i, error="Jira permission denied")
         if body.scenario != "success":
-            return finish(s, m, r, i, error="Mock · " + body.scenario)
+            return finish(s, m, r, i, error="Jira request failed")
         return finish(s, m, r, i, key=mock_key(r))
     sent = False
     key = None

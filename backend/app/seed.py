@@ -114,7 +114,7 @@ def seed(s, org):
             v = record(s, m, r, "analysis", result.model_dump(), a.id, at + timedelta(minutes=2))
             if state in ("Approved", "Jira Created"):
                 if index % 6 == 1:
-                    result.summary.content += "（示範修訂）"
+                    result.summary.content += "（依客戶回饋修訂）"
                     result.summary.review_status = "edited"
                     v = record(s, m, r, "edit", result.model_dump(), a.id, at + timedelta(minutes=3))
                 when = min(

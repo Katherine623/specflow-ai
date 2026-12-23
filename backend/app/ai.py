@@ -1,14 +1,17 @@
 import json
 import re
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Annotated, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError, ValidationInfo
 
 from .db import env
-from .scenarios import SCENARIOS
+from .scenarios import MAX_TEXT, SCENARIOS, clip
+from .scenarios import analyze as rule_analysis
 
 PROMPT = "v1"
+RESERVED_LABEL = "sf-"
+LABEL_LIMIT, LABELS_LIMIT = 100, 20
 EXAMPLES = [
     (
         "部門報表下載權限",
@@ -92,22 +95,55 @@ def examples():
     ]
 
 
+class AnalysisError(ValueError):
+    """分析失敗。code 為固定代號，供保存與統計；訊息維持審核者可讀的簡短說明。"""
+
+    def __init__(self, code, message=None):
+        super().__init__(message or code)
+        self.code = code
+
+
+def _limit(size):
+    """長度上限於驗證時檢查，不寫入 JSON Schema，避免結構化輸出供應商拒收。
+
+    讀取既有版本時以 context={"stored": True} 略過，舊資料仍可開啟與比對。
+    """
+
+    def check(value, info: ValidationInfo):
+        if (
+            isinstance(value, str | list | tuple)
+            and len(value) > size
+            and not (info.context or {}).get("stored")
+        ):
+            unit = "characters" if isinstance(value, str) else "items"
+            raise ValueError(f"at most {size} {unit}")
+        return value
+
+    check.limit = size
+    return BeforeValidator(check)
+
+
+Code = Annotated[str, _limit(40)]
+Text = Annotated[str, _limit(MAX_TEXT)]
+Label = Annotated[str, _limit(LABEL_LIMIT)]
+
+
 class Item(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    id: str
-    content: str
-    source_reference: str
+    id: Code
+    content: Text
+    source_reference: Text
     classification: Literal["explicit", "inferred", "proposed", "unknown"]
     review_status: Literal["pending", "edited"]
 
 
 class Question(Item):
     priority: Literal["Blocking", "Important", "Optional"]
-    answer: str
+    answer: Text
 
 
 class AC(Item):
-    fr_id: str
+    fr_id: Code
     category: Literal["normal", "exception", "permission", "boundary", "validation"]
 
 
@@ -118,8 +154,8 @@ class Risk(Item):
     probability: Level
     impact: Level
     level: Level
-    mitigation: str
-    owner: str
+    mitigation: Text
+    owner: Annotated[str, _limit(200)]
 
 
 class Priority(Item):
@@ -127,9 +163,9 @@ class Priority(Item):
 
 
 class Preview(Item):
-    summary: str
-    issue_type: str
-    labels: list[str]
+    summary: Annotated[str, _limit(255)]
+    issue_type: Label
+    labels: Annotated[list[Label], _limit(LABELS_LIMIT)]
 
 
 class Result(BaseModel):
@@ -137,13 +173,13 @@ class Result(BaseModel):
     summary: Item
     objective: Item
     story: Item
-    functional: list[Item]
-    nonfunctional: list[Item]
-    missing: list[Item]
-    questions: list[Question]
-    impact: list[Item]
-    criteria: list[AC]
-    risks: list[Risk]
+    functional: Annotated[list[Item], _limit(60)]
+    nonfunctional: Annotated[list[Item], _limit(30)]
+    missing: Annotated[list[Item], _limit(40)]
+    questions: Annotated[list[Question], _limit(40)]
+    impact: Annotated[list[Item], _limit(30)]
+    criteria: Annotated[list[AC], _limit(300)]
+    risks: Annotated[list[Risk], _limit(20)]
     priority: Priority
     jira: Preview
 
@@ -154,88 +190,279 @@ def items(result):
             yield key, item
 
 
+def given_when_then(text):
+    """Given … When … Then … 各為獨立字詞且之間有內容。逐字掃描，線性時間。"""
+    words = text.split()
+    if not words or not text.lower().startswith("given") or words[0].lower() != "given":
+        return False
+    when = next((i for i in range(2, len(words)) if words[i].lower() == "when"), None)
+    if when is None:
+        return False
+    then = next((i for i in range(when + 2, len(words)) if words[i].lower() == "then"), None)
+    return then is not None and then + 1 < len(words)
+
+
+def user_story(text):
+    """As a … I want to … So that …，以字串搜尋取代回溯式正規表示式。"""
+    low = text.lower()
+    if not low.startswith("as a"):
+        return False
+    want = low.find("i want to", 5)
+    so = low.find("so that", want + 10) if want >= 0 else -1
+    return so >= 0 and len(low) > so + 7
+
+
+def field_limit(model, name):
+    for meta in model.model_fields[name].metadata:
+        limit = getattr(getattr(meta, "func", None), "limit", None)
+        if limit:
+            return limit
+    return None
+
+
+def check_edits(old, new):
+    """人工修訂只檢查改動過的欄位長度；沿用既有版本的內容即使超過目前上限也可保留。"""
+    seen = {}
+    for (key, prev), (_, item) in zip(items(old), items(new), strict=True):
+        where = key
+        if isinstance(getattr(new, key), list):
+            where = f"{key}.{seen.get(key, 0)}"
+            seen[key] = seen.get(key, 0) + 1
+        for name in type(item).model_fields:
+            value = getattr(item, name)
+            if value == getattr(prev, name, None):
+                continue
+            if name == "labels":
+                if len(value) > LABELS_LIMIT or any(len(x) > LABEL_LIMIT for x in value):
+                    message = f"{where}.labels at most {LABELS_LIMIT} labels of {LABEL_LIMIT} characters"
+                    raise AnalysisError("text_too_long", message)
+                continue
+            limit = field_limit(type(item), name)
+            if limit and isinstance(value, str) and len(value) > limit:
+                raise AnalysisError("text_too_long", f"{where}.{name} at most {limit} characters")
+
+
+def excerpt(original, hint, limit=MAX_TEXT):
+    """原文過長時，取與 hint 字元重疊最多的一句作為引文；結果一定是原文的逐字片段。"""
+    if len(original) <= limit:
+        return original
+    wanted = _bigrams(hint)
+    best, score = None, 0
+    for m in SENTENCE.finditer(original):
+        text = m.group().strip()
+        overlap = len(wanted & _bigrams(text)) if text else 0
+        if overlap > score:
+            best, score = text, overlap
+    return (best or original)[:limit]
+
+
+SENTENCE = re.compile(r"[^。；;！？!?\n]+[。；;！？!?\n]?")
+
+
+def _bigrams(text):
+    low = "".join(text.lower().split())
+    return {low[i : i + 2] for i in range(len(low) - 1)}
+
+
+def reserved(label):
+    """sf- 前綴保留給建單對帳標記，模型與人工都不可使用。"""
+    return label.lower().startswith(RESERVED_LABEL)
+
+
+def strip_reserved_labels(result):
+    result.jira.labels = [x for x in result.jira.labels if not reserved(x)]
+    return result
+
+
 def validate(result, inputs, raw=True):
     refs = [inputs["original"], *inputs.get("answers", {}).values()]
     codes = set()
     for key, x in items(result):
         if not x.content.strip() or not x.id.strip() or x.id in codes:
-            raise ValueError("Invalid item or duplicate id")
+            raise AnalysisError("invalid_item", "Invalid item or duplicate id")
         codes.add(x.id)
         if not x.source_reference.strip() or not any(x.source_reference in ref for ref in refs):
-            raise ValueError("Untraceable source")
+            raise AnalysisError("untraceable_source", "Untraceable source")
         if raw and (x.review_status != "pending" or (key == "questions" and x.answer)):
-            raise ValueError("Invalid review status")
+            raise AnalysisError("invalid_review_status", "Invalid review status")
         if key in {"impact", "priority", "risks"} and x.classification == "explicit":
-            raise ValueError("Suggestion classified as fact")
-        if key == "criteria" and not re.search(
-            r"^Given\s+.+?\s+When\s+.+?\s+Then\s+.+", x.content, re.DOTALL | re.IGNORECASE
-        ):
-            raise ValueError("Use Given / When / Then")
-    if not re.search(r"^As a.+?I want to.+?So that.+", result.story.content, re.DOTALL | re.IGNORECASE):
-        raise ValueError("Use As a / I want to / So that")
+            raise AnalysisError("suggestion_as_fact", "Suggestion classified as fact")
+        if key == "criteria" and not given_when_then(x.content):
+            raise AnalysisError("criteria_format", "Use Given / When / Then")
+    if not user_story(result.story.content):
+        raise AnalysisError("story_format", "Use As a / I want to / So that")
     if not (result.functional and result.risks and result.nonfunctional and result.impact):
-        raise ValueError("Required section missing")
+        raise AnalysisError("section_missing", "Required section missing")
     if any(x.id != f"FR-{i:03}" for i, x in enumerate(result.functional, 1)):
-        raise ValueError("Invalid FR numbering")
+        raise AnalysisError("fr_numbering", "Invalid FR numbering")
     if {x.id for x in result.functional} != {x.fr_id for x in result.criteria} or len(
         {x.category for x in result.criteria}
     ) != 5:
-        raise ValueError("Incomplete coverage")
+        raise AnalysisError("coverage_incomplete", "Incomplete coverage")
     if any(not all(y.strip() for y in (x.owner, x.mitigation)) for x in result.risks):
-        raise ValueError("Risk fields missing")
+        raise AnalysisError("risk_fields", "Risk fields missing")
     j = result.jira
+    if any(reserved(x) for x in j.labels):
+        raise AnalysisError("reserved_label", "Labels starting with sf- are reserved")
     if (
         not 0 < len(j.summary.strip()) <= 255
+        or "\n" in j.summary
         or not j.issue_type.strip()
         or any(not re.fullmatch(r"[\w-]{1,100}", x) for x in j.labels)
     ):
-        raise ValueError("Invalid Jira preview")
+        raise AnalysisError("jira_preview", "Invalid Jira preview")
     return result
+
+
+def error_code(exc):
+    """把供應商與驗證例外轉成固定代號，不保存例外訊息或回應內容。"""
+    if isinstance(exc, AnalysisError):
+        return exc.code
+    if isinstance(exc, ValidationError):
+        return "output_schema"
+    if isinstance(exc, json.JSONDecodeError):
+        return "output_invalid_json"
+    if isinstance(exc, ImportError):
+        return "provider_unavailable"
+    name = type(exc).__name__.lower()
+    if "timeout" in name:
+        return "provider_timeout"
+    status = getattr(exc, "status_code", None)
+    response = getattr(exc, "response", None)
+    if status is None:
+        status = getattr(response, "status_code", None)
+    if isinstance(response, dict):
+        error = str(response.get("Error", {}).get("Code", ""))
+        status = 429 if "Throttl" in error else 403 if "AccessDenied" in error else status
+    if status == 429:
+        return "provider_rate_limited"
+    if isinstance(status, int) and 400 <= status < 500:
+        return "provider_rejected"
+    if isinstance(status, int) and status >= 500 or "connect" in name or isinstance(exc, OSError):
+        return "provider_unavailable"
+    return "unexpected_error"
 
 
 class Provider(Protocol):
     model: str
+    trace: dict
 
     def generate(self, inputs: dict) -> tuple[Result, int | None, int | None]: ...
+
+
+def _payload(text):
+    """保留供應商原始輸出；JSON 文字以物件保存，其餘維持原字串。"""
+    try:
+        return json.loads(text)
+    except (TypeError, ValueError):
+        return text
+
+
+def output_limit():
+    """OpenAI 單次輸出上限。OPENAI_MAX_OUTPUT_TOKENS 預設 16000，限制於 1024–32000。"""
+    try:
+        value = int(env("OPENAI_MAX_OUTPUT_TOKENS", "16000"))
+    except ValueError:
+        value = 16000
+    return max(1024, min(value, 32000))
+
+
+def text_format():
+    try:
+        from openai.lib._parsing._responses import type_to_text_format_param
+    except ImportError:  # pragma: no cover - SDK 版本調整內部結構時改用等價 Schema
+        return {
+            "type": "json_schema",
+            "name": "Result",
+            "schema": Result.model_json_schema(),
+            "strict": True,
+        }
+    return type_to_text_format_param(Result)
+
+
+def _refusal(response):
+    for output in getattr(response, "output", None) or []:
+        for part in getattr(output, "content", None) or []:
+            if getattr(part, "type", None) == "refusal":
+                return {"refusal": getattr(part, "refusal", "")}
+    return None
 
 
 class OpenAIProvider:
     def __init__(self):
         self.model = env("OPENAI_MODEL")
+        self.trace = {}
 
     def generate(self, inputs):
         from openai import OpenAI
 
+        self.trace = {}
         instructions = (Path(__file__).parent / "prompts" / (PROMPT + ".txt")).read_text(
             encoding="utf-8"
         )
+        # 以 create 取得原文後自行解析：截斷或格式錯誤時仍保留原始輸出與用量。
         with OpenAI(timeout=90, max_retries=0) as client:
-            response = client.responses.parse(
+            response = client.responses.create(
                 model=self.model,
                 instructions=instructions,
                 input=json.dumps(inputs, ensure_ascii=False),
-                text_format=Result,
+                text={"format": text_format()},
+                max_output_tokens=output_limit(),
                 store=False,
             )
-        if response.status != "completed" or response.output_parsed is None:
-            raise ValueError("No structured response")
-        return response.output_parsed, response.usage.input_tokens, response.usage.output_tokens
+        usage = getattr(response, "usage", None)
+        text = getattr(response, "output_text", "") or ""
+        self.trace = {
+            "raw": _payload(text) if text else _refusal(response),
+            "input_tokens": getattr(usage, "input_tokens", None),
+            "output_tokens": getattr(usage, "output_tokens", None),
+            "model": getattr(response, "model", None),
+        }
+        if response.status == "incomplete":
+            raise AnalysisError("output_incomplete", "Incomplete structured response")
+        if response.status != "completed" or not text:
+            code = "output_refused" if self.trace["raw"] else "output_missing"
+            raise AnalysisError(code, "No structured response")
+        result = Result.model_validate_json(text)
+        return result, self.trace["input_tokens"], self.trace["output_tokens"]
+
+
+def _tool_input(response):
+    try:
+        message = response["output"]["message"]
+        for block in message["content"]:
+            if isinstance(block, dict) and "toolUse" in block:
+                return block["toolUse"].get("input")
+        return message
+    except (TypeError, KeyError, AttributeError):
+        return None
 
 
 class BedrockProvider:
     def __init__(self):
         self.model = env("BEDROCK_MODEL_ID")
+        self.trace = {}
+
+    def capture(self, response):
+        usage = response.get("usage") if isinstance(response, dict) else None
+        usage = usage if isinstance(usage, dict) else {}
+        self.trace = {
+            "raw": _tool_input(response),
+            "input_tokens": usage.get("inputTokens"),
+            "output_tokens": usage.get("outputTokens"),
+        }
 
     def generate(self, inputs):
+        self.trace = {}
         if env("APP_ENV") == "private_demo":
             from . import nova
 
             if self.model != nova.MODEL or env("OWNER_BEDROCK_ENABLED") != "true":
-                raise ValueError("Private inference disabled")
+                raise AnalysisError("provider_disabled", "Private inference disabled")
             response = nova.invoke(inputs)
+            self.capture(response)
             result = bedrock_result(response, nova_inputs=inputs)
-            usage = response["usage"]
-            return result, usage["inputTokens"], usage["outputTokens"]
+            return result, self.trace["input_tokens"], self.trace["output_tokens"]
 
         import boto3
         from botocore.config import Config
@@ -275,62 +502,58 @@ class BedrockProvider:
             },
             inferenceConfig={"maxTokens": 4096, "temperature": 0},
         )
+        self.capture(response)
         result = bedrock_result(response)
-        usage = response.get("usage", {})
-        return result, usage.get("inputTokens"), usage.get("outputTokens")
+        return result, self.trace["input_tokens"], self.trace["output_tokens"]
 
 
 def bedrock_result(response, nova_inputs=None):
     """截斷、攔截、工具不符或多次呼叫均不作為需求分析結果。"""
+    message = "Bedrock did not return a complete structured analysis"
     try:
-        message = response["output"]["message"]
-        blocks = message["content"]
+        output = response["output"]["message"]
+        blocks = output["content"]
+        stop = response["stopReason"]
         if (
-            response["stopReason"] != "tool_use"
-            or message["role"] != "assistant"
+            stop != "tool_use"
+            or output["role"] != "assistant"
             or not isinstance(blocks, list)
             or not all(isinstance(b, dict) and len(b) == 1 for b in blocks)
         ):
-            raise ValueError
+            refused = stop in ("guardrail_intervened", "content_filtered")
+            code = "output_incomplete" if stop == "max_tokens" else "output_refused" if refused else ""
+            raise AnalysisError(code or "output_schema", message)
         (tool,) = [b["toolUse"] for b in blocks if "toolUse" in b]
         if tool["name"] != "emit_structured_analysis" or not isinstance(tool["input"], dict):
-            raise ValueError
+            raise AnalysisError("output_schema", message)
         if nova_inputs is not None:
             from .nova import convert
 
             return convert(tool["input"], nova_inputs)
         return Result.model_validate(tool["input"])
+    except AnalysisError as exc:
+        if exc.code.startswith("output_"):
+            raise AnalysisError(exc.code, message) from None
+        raise
     except (TypeError, KeyError, ValueError):
-        raise ValueError("Bedrock did not return a complete structured analysis") from None
+        raise AnalysisError("output_schema", message) from None
 
 
 class MockProvider:
-    model = "mock-rules-v2"
+    """內建規則分析。五份參考需求沿用既定草稿；其他輸入交由 scenarios.analyze 規則引擎。"""
+
+    model = "rules-v3"
 
     def generate(self, inputs):
+        hit = next((e for e in EXAMPLES if e[4] == inputs["original"]), None)
+        result = self.curated(inputs, hit) if hit else Result(**rule_analysis(inputs))
+        self.trace = {"raw": result.model_dump(), "input_tokens": None, "output_tokens": None}
+        return result, None, None
+
+    @staticmethod
+    def curated(inputs, hit):
         original = inputs["original"]
-        hit = next((e for e in EXAMPLES if e[4] == original), None)
-        ask, _sample, role, goal, risk, mitigation = (
-            hit[5:]
-            if hit
-            else (
-                "誰可以執行此功能？請具體說明適用範圍與成功條件。",
-                "",
-                "使用者（待確認）",
-                inputs["title"],
-                "需求範圍不明確",
-                "與客戶逐項確認驗收範圍",
-            )
-        )
-        if not hit and "主管" in original and "報表" in original:
-            role = "部門主管"
-            ask = "代理主管能否下載報表？代理期限及跨部門存取規則為何？"
-            risk = "代理權限逾期或跨部門存取可能造成資料外洩"
-            mitigation = "核對部門範圍、到期時間和拒絕存取的驗收情境"
-        contradiction = bool(
-            re.search("允許|可以|可下載|allow", original, re.IGNORECASE)
-            and re.search("禁止|不可|不得|forbid|deny", original, re.IGNORECASE)
-        )
+        ask, _sample, role, goal, risk, mitigation = hit[5:]
         answers = {k: v.strip() for k, v in inputs.get("answers", {}).items() if v.strip()}
         ref = original[:160]
 
@@ -344,11 +567,6 @@ class MockProvider:
                 **extra,
             )
 
-        delegated = (
-            "代理主管也能下載" in original and "七天" in original and "自己部門的報表" in original
-        )
-        if delegated and not hit:
-            inputs = dict(inputs, resolved_ids=[*inputs.get("resolved_ids", []), "Q-1"])
         questions = []
         missing = []
         for i, (level, q) in enumerate(
@@ -356,16 +574,6 @@ class MockProvider:
                 ("Blocking", ask),
                 ("Important", "例外情境由誰處理？"),
                 ("Optional", "有偏好的操作介面嗎？"),
-                *(
-                    [("Important", "哪些交付條件及完成日期已確認？")]
-                    if not hit and not inputs.get("delivery")
-                    else []
-                ),
-                *(
-                    [("Blocking", "原文同時包含允許與禁止條件，請確認角色、適用範圍與例外的優先順序。")]
-                    if contradiction and not hit
-                    else []
-                ),
             ],
             1,
         ):
@@ -376,57 +584,26 @@ class MockProvider:
         chunks = [
             x for x in chunks if not re.search(r"ignore previous|忽略.{0,5}指令", x, re.IGNORECASE)
         ]
-        if hit and hit == EXAMPLES[2]:
+        if hit == EXAMPLES[2]:
             chunks = original.rstrip("。").split("，")
         functional = [item(f"FR-{i:03}", x, "explicit", x) for i, x in enumerate(chunks[:20], 1)]
-        if not functional:
-            functional = [item("FR-001", "待確認實際功能", "unknown")]
-        if answers:
-            for value in answers.values():
-                functional.append(item(f"FR-{len(functional) + 1:03}", value, "explicit", value))
-        scenario = SCENARIOS[EXAMPLES.index(hit)] if hit else {}
+        for value in answers.values():
+            functional.append(item(f"FR-{len(functional) + 1:03}", value, "explicit", value))
+        scenario = SCENARIOS[EXAMPLES.index(hit)]
         criteria = []
         for i, f in enumerate(functional):
             label = f["content"][:70]
-            for cat, text in [
-                (
-                    "normal",
-                    f"Given {role}符合資格 When 執行「{label}」 Then 操作結果符合此項需求並顯示成功狀態",
-                ),
-                ("exception", "Given 相依服務無回應 When 送出操作 Then 顯示失敗原因且不重複寫入"),
-                ("permission", "Given 帳號沒有操作權限 When 嘗試執行 Then 拒絕要求且不顯示受限資料"),
-                ("boundary", "Given 已達雙方約定的上限 When 再新增一筆 Then 阻止超限並提示限制"),
-                ("validation", "Given 必填資料空白 When 送出表單 Then 標明缺漏欄位並取消送出"),
-            ]:
+            for cat in ("normal", "exception", "permission", "boundary", "validation"):
                 if i and cat != "normal":
                     continue
-                if scenario:
-                    if i == 0:
-                        text = scenario[cat]
-                    elif i < len(chunks) and "second" in scenario:
-                        text = scenario["second"]
-                    elif f["content"] == _sample:
-                        text = scenario["answer"]
-                    else:
-                        text = f"Given 已收到客戶補充條件 When 執行「{goal}」 Then 驗證「{label}」"
-                if "自己部門的報表" in original and not hit:
-                    text = (
-                        {
-                            "normal": "Given 主管登入 When 選擇本人部門 Then 可下載該部門報表",
-                            "exception": "Given 部門資料無法查詢 When 申請下載 Then 拒絕存取並提示重試",
-                            "permission": "Given 主管登入 When 請求其他部門報表 Then 不提供檔案",
-                            "boundary": "Given 代理權限已滿七天 When 再次下載 Then 拒絕存取"
-                            if delegated
-                            else "Given 使用者已調離部門 When 請求原部門報表 Then 拒絕存取",
-                            "validation": "Given 沒有部門資料 When 送出下載要求 Then 提示補齊部門資料",
-                        }[cat]
-                        if not i
-                        else (
-                            "Given 代理主管仍在七天有效期內 When 下載代理部門報表 Then 允許下載"
-                            if delegated and "代理主管" in label
-                            else text
-                        )
-                    )
+                if i == 0:
+                    text = scenario[cat]
+                elif i < len(chunks) and "second" in scenario:
+                    text = scenario["second"]
+                elif f["content"] == _sample:
+                    text = scenario["answer"]
+                else:
+                    text = f"Given 已收到客戶補充條件 When 執行「{goal}」 Then 驗證「{label}」"
                 criteria.append(
                     item(
                         f"AC-{len(criteria) + 1:03}",
@@ -453,45 +630,39 @@ class MockProvider:
             "Authorization · 權限範圍",
             "Third-party Integration · 外部依賴",
         ]
-        return (
-            Result(
-                summary=item("SUM", goal, "inferred"),
-                objective=item("OBJ", "待確認預期解決的問題與衡量方式。", "unknown"),
-                story=item(
-                    "US", f"As a {role}\nI want to {goal}\nSo that 我能完成相關業務流程（目的待確認）"
-                ),
-                functional=functional,
-                nonfunctional=[
-                    item(f"NFR-{i}", x + "（待確認）", "unknown") for i, x in enumerate(nfr, 1)
-                ],
-                missing=missing,
-                questions=questions,
-                impact=[item(f"IMP-{i}", "可能影響 " + x, "inferred") for i, x in enumerate(impacts, 1)],
-                criteria=criteria,
-                risks=[
-                    item(
-                        "RISK-1",
-                        risk,
-                        level="High",
-                        impact="High",
-                        probability="Medium",
-                        owner="PM",
-                        mitigation=mitigation,
-                    )
-                ],
-                priority=item(
-                    "PRI", "建議優先釐清核心流程與權限，商業急迫性仍需 PM 判斷。", value="Should Have"
-                ),
-                jira=item(
-                    "JIRA",
-                    goal + "\n" + "\n".join(answers.values()),
-                    summary=inputs["title"],
-                    issue_type="Task",
-                    labels=["specflow"],
-                ),
+        return Result(
+            summary=item("SUM", goal, "inferred"),
+            objective=item("OBJ", "待確認預期解決的問題與衡量方式。", "unknown"),
+            story=item(
+                "US", f"As a {role}\nI want to {goal}\nSo that 我能完成相關業務流程（目的待確認）"
             ),
-            None,
-            None,
+            functional=functional,
+            nonfunctional=[item(f"NFR-{i}", x + "（待確認）", "unknown") for i, x in enumerate(nfr, 1)],
+            missing=missing,
+            questions=questions,
+            impact=[item(f"IMP-{i}", "可能影響 " + x, "inferred") for i, x in enumerate(impacts, 1)],
+            criteria=criteria,
+            risks=[
+                item(
+                    "RISK-1",
+                    risk,
+                    level="High",
+                    impact="High",
+                    probability="Medium",
+                    owner="PM",
+                    mitigation=mitigation,
+                )
+            ],
+            priority=item(
+                "PRI", "建議優先釐清核心流程與權限，商業急迫性仍需 PM 判斷。", value="Should Have"
+            ),
+            jira=item(
+                "JIRA",
+                clip(goal + "\n" + "\n".join(answers.values())),
+                summary=re.sub(r"[\r\n]+", " ", inputs["title"]),
+                issue_type="Task",
+                labels=["specflow"],
+            ),
         )
 
 

@@ -152,6 +152,9 @@ def read_live(org, issue, probe=False):
             response = c.get("issue/" + issue.key, params={"fields": FIELDS})
             check_response(response)
             remote = RemoteIssue.model_validate(response.json())
+    except HTTPException as exc:
+        # jira.client() 以 HTTPException 回報 API 位址等設定錯誤；背景同步需轉為固定代號。
+        raise ReadFailure("config_invalid") from exc
     except httpx.HTTPError as exc:
         raise ReadFailure("network", True) from exc
     except (ValidationError, ValueError, TypeError, KeyError) as exc:

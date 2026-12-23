@@ -1,4 +1,4 @@
-"""只建立明確標示的 Demo 副本，既有資料不重設。"""
+"""只建立明確標示的工作區內容副本，既有資料不重設。"""
 
 from uuid import UUID
 
@@ -9,7 +9,8 @@ from ..ai import PROMPT, MockProvider, validate
 from ..auth import DB, Actor, Editor, check, log
 from ..db import DEMO, Analysis, Issue, Org, Project, Requirement, User, Version
 from ..jira import mock_key
-from ..requests import Input, current, find, insert, record, scoped
+from ..jira_client import target
+from ..requests import Input, current, find, insert, modes, record, scoped
 from ..sync import apply_read
 from .common import add
 from .connectors import update
@@ -27,10 +28,18 @@ EXAMPLES = {
     "refund": ("退款流程", "訂單完成後七天內可申請退款。"),
     "api": ("API 規格變更", "報表 API 需驗證代理到期日。"),
     "scope": ("客戶臨時增加需求", "既有報表需在相同交期增加第二層覆核。"),
-    "failure": ("CI 測試失敗", "修復報表匯出測試失敗。"),
-    "uat": ("Jira 完成待驗收", "業務需驗收報表下載功能。"),
+    "failure": (
+        "財務報表匯出修正",
+        "財務部門匯出月結報表時金額欄位格式錯誤，需修正並通過自動化測試後再發布。",
+    ),
+    "uat": (
+        "營運報表下載功能上線",
+        "營運部門主管需要下載所屬分店的月營運報表（CSV），上線前需由業務單位完成驗收。",
+    ),
     "conflict": ("跨系統需求相互衝突", "身分系統要求代理權限三天，報表系統要求七天。"),
 }
+# 內建儲存庫名稱，對應團隊常見的服務命名。
+SERVICES = {"failure": "finance-export", "uat": "ops-report-portal"}
 
 
 @router.get("/workspace")
@@ -79,12 +88,17 @@ def choices(s: DB, m: Actor):
     }
 
 
-def provision(s, m, r, v, code):
-    name = "demo/" + code + "-" + str(r.number)
+def repository(code, r):
+    return "platform-team/" + SERVICES.get(code or "", "service") + "-" + str(r.number)
+
+
+def provision(s, m, r, v, code, trigger="seed"):
+    """建立需求對應的內建儲存庫，首次讀取為 CI 失敗的待修正狀態。"""
+    name = repository(code, r)
     repo = s.scalar(scoped(Repo, m).where(Repo.name == name, Repo.mode == "Mock"))
     if not repo:
         repo = add(s, m, Repo, name=name, mode="Mock", scope="managed")
-        update(s, repo, "demo", "failed_ci", f"REQ-{r.number:04}")
+        update(s, repo, trigger, "failed_ci", f"REQ-{r.number:04}")
     return repo
 
 
@@ -144,16 +158,18 @@ def scenario(code: str, s: DB, m: Editor, copy_id: UUID | None = None):
             raw=result.model_dump(),
         )
         r.status = "Jira Created"
-        v = record(s, m, r, "demo", a.raw, a.id)
+        v = record(s, m, r, "analysis", a.raw, a.id)
+        key = mock_key(r)
+        remote = target({"jira": "Mock", "project_key": modes(s, m)["project_key"]})
         issue = add(
             s,
             m,
             Issue,
             version_id=v.id,
             mode="Mock",
-            remote="mock://local/DEMO",
-            key=mock_key(r),
-            url="mock://local/browse/" + mock_key(r),
+            remote=remote,
+            key=key,
+            url=remote.rsplit("/", 1)[0] + "/browse/" + key,
             status="Jira Created",
             marker="sf-" + v.id,
             scenario="success",
@@ -171,7 +187,7 @@ def scenario(code: str, s: DB, m: Editor, copy_id: UUID | None = None):
             "代理主管下載報表 API",
             '{"paths":{"/reports/delegated":{"get":{}}}}',
             "OpenAPI",
-            "demo/" + code + "/api",
+            "specs/" + code + "/openapi.json",
             mode="Mock",
         )
         index_document(
@@ -180,7 +196,7 @@ def scenario(code: str, s: DB, m: Editor, copy_id: UUID | None = None):
             "代理權限資料庫",
             "-- 代理主管下載報表\nCREATE TABLE delegation_grants (valid_until date);",
             "SQL",
-            "demo/" + code + "/sql",
+            "specs/" + code + "/schema.sql",
             mode="Mock",
         )
         index_document(
@@ -189,7 +205,7 @@ def scenario(code: str, s: DB, m: Editor, copy_id: UUID | None = None):
             "歷史代理規格",
             "代理主管下載報表有效期為三天。",
             "History",
-            "demo/" + code + "/wiki",
+            "wiki/" + code + "/history",
             mode="Mock",
         )
     log(s, m, "demo-load", r, code=code)
@@ -202,7 +218,7 @@ def repo_demo(rid: UUID, s: DB, m: Editor):
     check(DEMO and m.demo)
     r = find(s, m, rid)
     item = s.scalar(scoped(Scenario, m).where(Scenario.requirement_id == r.id))
-    check(item and r.status == "Jira Created", "Create a demo issue first", 409)
+    check(item and r.status == "Jira Created", "Create a Jira issue first", 409)
     repo = provision(s, m, r, current(s, r), item.code)
     log(s, m, "demo-repository", r, repo=repo.id)
     s.commit()

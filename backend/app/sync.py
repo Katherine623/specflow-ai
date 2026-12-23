@@ -7,7 +7,6 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 
 from sqlalchemy import and_, func, or_, select, update
-from sqlalchemy.exc import SQLAlchemyError
 
 from .db import (
     DEMO,
@@ -78,7 +77,10 @@ def apply_read(s, org, i, v, d, trigger, actor=None, scenario=None, event_at=Non
             data = read_live(org, i)
         else:
             raise ReadFailure("config_invalid")
-    except ReadFailure as e:
+    except Exception as exc:  # noqa: BLE001 - 未預期的讀取錯誤同樣記錄並退避，不在每輪重試
+        e = exc if isinstance(exc, ReadFailure) else ReadFailure("unexpected", True)
+        if e is not exc:
+            logging.getLogger(__name__).warning("Jira read %s", type(exc).__name__)
         d.failures += 1
         d.error_code = run.code = e.code
         d.sync_state = run.outcome = "rate_limited" if e.code == "rate_limited" else "failed"
@@ -257,7 +259,7 @@ def run_due(limit=25):
         try:
             with Session() as s:
                 completed += int(process_due(s, oid, iid))
-        except (SQLAlchemyError, ValueError, KeyError, TypeError) as exc:
+        except Exception as exc:  # noqa: BLE001 - 單筆失敗不可中斷其他工單與背景工作
             logging.getLogger(__name__).warning("Jira sync %s", type(exc).__name__)
     return completed
 
@@ -267,9 +269,17 @@ def refresh_oauth():
 
     try:
         token()
-    except (AuthProblem, OSError, KeyError, TypeError, ValueError):
+    except AuthProblem:
         # 不記錄權杖或回應內容，讀取工單時由同步紀錄呈現失敗。
         return
+    except Exception as exc:  # noqa: BLE001 - 換發失敗不可停止背景工作
+        logging.getLogger(__name__).warning("Jira token refresh %s", type(exc).__name__)
+
+
+def github_due():
+    from .rc.connectors import due
+
+    due()
 
 
 async def worker(stop):
@@ -277,18 +287,20 @@ async def worker(stop):
 
     next_refresh = 0.0
     while not stop.is_set():
-        try:
-            clock = asyncio.get_running_loop().time()
-            if not DEMO and env("JIRA_MODE") == "live" and oauth_enabled() and clock >= next_refresh:
-                next_refresh = clock + 30
-                await asyncio.to_thread(refresh_oauth)
-            await asyncio.to_thread(run_due)
-            if env("GITHUB_WORKER_ENABLED", "true").lower() == "true":
-                from .rc.connectors import due
-
-                await asyncio.to_thread(due)
-        except (SQLAlchemyError, ValueError, KeyError, TypeError) as exc:
-            logging.getLogger(__name__).warning("Jira worker %s", type(exc).__name__)
+        steps = []
+        clock = asyncio.get_running_loop().time()
+        if not DEMO and env("JIRA_MODE") == "live" and oauth_enabled() and clock >= next_refresh:
+            next_refresh = clock + 30
+            steps.append(("refresh", refresh_oauth))
+        steps.append(("jira", run_due))
+        if env("GITHUB_WORKER_ENABLED", "true").lower() == "true":
+            steps.append(("github", github_due))
+        # 每個步驟各自攔截例外：任一步驟失敗只記錄型別，迴圈與其他步驟持續執行。
+        for name, step in steps:
+            try:
+                await asyncio.to_thread(step)
+            except Exception as exc:  # noqa: BLE001 - 背景工作不可因單次例外停止
+                logging.getLogger(__name__).warning("Background %s %s", name, type(exc).__name__)
         try:
             await asyncio.wait_for(stop.wait(), timeout=5)
         except TimeoutError:

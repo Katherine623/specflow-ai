@@ -23,6 +23,7 @@ def test_openai_sdk(monkeypatch):
         assert request.url.path.endswith("/responses")
         assert not body["store"] and not body.get("tools")
         assert body["text"]["format"]["type"] == "json_schema" and body["text"]["format"]["strict"]
+        assert body["max_output_tokens"] == 16000
         assert body["model"] == "local-fixture"
         assert json.loads(body["input"])["original"] == inputs["original"]
         assert inputs["original"] not in body["instructions"]
@@ -67,6 +68,7 @@ def test_openai_sdk(monkeypatch):
         ),
     )
     monkeypatch.setenv("OPENAI_MODEL", "local-fixture")
+    monkeypatch.delenv("OPENAI_MAX_OUTPUT_TOKENS", raising=False)
     parsed, tin, tout = ai.OpenAIProvider().generate(inputs)
     assert ai.validate(parsed, inputs) == result and (tin, tout) == (4, 3)
 

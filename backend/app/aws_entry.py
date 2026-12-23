@@ -3,6 +3,7 @@
 import hmac
 import json
 import os
+import time
 from functools import lru_cache
 from pathlib import Path
 from uuid import UUID
@@ -67,11 +68,38 @@ def origin_key():
     return secret("ORIGIN_SECRET_ARN")
 
 
+OWNER_CACHE_SECONDS = 60
+owner_cache = {}
+
+
 def owner_key():
     from .owner_password import STAGE
 
-    # 共用連線，不快取驗證資料。更換密碼後，既有容器也讀取新版本。
-    return secret("OWNER_SECRET_ARN", VersionStage=STAGE)
+    # 每個容器最多沿用 60 秒，減少 Secrets Manager 呼叫。更換密碼後最慢 60 秒在所有容器生效。
+    stamp = time.monotonic()
+    cached = owner_cache.get("record")
+    if cached and stamp - cached[0] < OWNER_CACHE_SECONDS:
+        return cached[1]
+    value = secret("OWNER_SECRET_ARN", VersionStage=STAGE)
+    owner_cache["record"] = (stamp, value)
+    return value
+
+
+def viewer(event):
+    """CloudFront 將連線位址附加在 X-Forwarded-For 最後，API Gateway 再附加 CloudFront 節點位址。
+
+    用戶端自帶的前段位址不可信，只取 CloudFront 附加的位址作為後續計數的來源。
+    """
+    headers = event["headers"]
+    http = event.setdefault("requestContext", {}).setdefault("http", {})
+    source = http.get("sourceIp") or ""
+    hops = [hop.strip() for hop in (headers.get("x-forwarded-for") or "").split(",")]
+    hops = [hop for hop in hops if hop]
+    if len(hops) > 1 and hops[-1] == source:
+        hops.pop()
+    client = (hops[-1] if hops else source)[:64] or "unknown"
+    http["sourceIp"] = headers["x-forwarded-for"] = client
+    return client
 
 
 @lru_cache
@@ -84,7 +112,7 @@ def adapter():
 
 
 def http(event, context):
-    headers = event.get("headers") or {}
+    headers = event["headers"] = event.get("headers") or {}
     key = headers.pop("x-specflow-origin", "")
     if (
         os.getenv("SITE_ENABLED") != "true"
@@ -93,9 +121,13 @@ def http(event, context):
         or not hmac.compare_digest(key, origin_key())
     ):
         return {"statusCode": 403, "body": "Forbidden"}
+    viewer(event)
     if os.getenv("APP_ENV") == "private_demo":
-        from .owner_gate import authorize
+        from .owner_gate import authorize, needs_record, response
 
+        # 未帶擁有者 Cookie 的請求直接拒絕，不呼叫 Secrets Manager，避免匿名流量產生費用。
+        if not needs_record(event):
+            return response(401, "Owner login required")
         failure = authorize(event, owner_key())
         if failure:
             return failure

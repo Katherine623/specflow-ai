@@ -4,13 +4,26 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Response
 from fastapi.encoders import jsonable_encoder
-from pydantic import Field
+from pydantic import Field, ValidationError
 from sqlalchemy import select
 
 from . import ai, nova
 from .auth import DB, Actor, Editor, check, log
-from .db import DEMO, Analysis, AnalysisJob, Approval, Member, Requirement, Session, Usage, env, now
-from .requests import Rev, current, editable, find, info, modes, record
+from .db import (
+    DEMO,
+    Analysis,
+    AnalysisJob,
+    Approval,
+    Audit,
+    Member,
+    Requirement,
+    Session,
+    Usage,
+    Version,
+    env,
+    now,
+)
+from .requests import Rev, current, editable, find, info, modes, record, scoped
 
 router = APIRouter()
 
@@ -67,7 +80,8 @@ def analyze(rid: UUID, body: Analyze, s: DB, m: Editor, response: Response, task
     previous = r.status
     r.status = "Analyzing"
     r.error = None
-    log(s, m, "analyzing", r, mode=mode)
+    # previous 供 /recover 在沒有背景工作紀錄時恢復原狀態。
+    log(s, m, "analyzing", r, mode=mode, previous=previous)
     queue = env("ANALYSIS_QUEUE_URL")
     local = DEMO and env("LOCAL_ASYNC_ANALYSIS") == "true"
     if queue or local:
@@ -143,7 +157,7 @@ def process_job(job_id, simulate=False, cancel=False):
         )
         if cancel or invalid_prompt or m.role not in {"Admin", "PM"} or modes(s, m)["ai"] != a.provider:
             job.state = "cancelled"
-            a.error = "Cancelled"
+            a.error = "cancelled"
             r.status = job.previous_status
             r.error = "Analysis failed. Original saved."
             log(s, m, "analysis-failed", r, error=a.error)
@@ -158,35 +172,70 @@ def process_job(job_id, simulate=False, cancel=False):
 
 
 def finish(s, m, r, a, previous, provider, simulate, job=None, revision=None):
+    """呼叫供應商並套用結果。原始輸出、錯誤代號與用量先提交，再驗證與更新需求。"""
     rid = r.id
     revision = revision or r.revision
-    inputs = a.inputs
-    mode = a.provider
     started = perf_counter()
-    tin = tout = None
+    result = None
+    provider.trace = {}
     try:
-        if DEMO and simulate and mode == "Mock":
-            raise RuntimeError("Mock")
-        result, tin, tout = provider.generate(inputs)
-        ai.validate(result, inputs)
+        if DEMO and simulate and a.provider == "Mock":
+            raise ai.AnalysisError("provider_unavailable", "Provider unavailable")
+        result, *_ = provider.generate(a.inputs)
     except Exception as exc:  # noqa: BLE001 - 第三方 Provider 錯誤需保留原文與回復狀態
-        a.error = type(exc).__name__
+        a.error = ai.error_code(exc)
+    trace = getattr(provider, "trace", None) or {}
+    if trace.get("raw") is not None:
+        a.raw = trace["raw"]
+    if trace.get("model"):
+        a.model = str(trace["model"])[:200]
     s.add(
         Usage(
             organization_id=m.organization_id,
             analysis_id=a.id,
             latency_ms=int((perf_counter() - started) * 1000),
-            input_tokens=tin,
-            output_tokens=tout,
+            input_tokens=trace.get("input_tokens"),
+            output_tokens=trace.get("output_tokens"),
         )
     )
-    r = find(s, m, rid, revision)
+    s.commit()
+    if result is not None and not a.error:
+        try:
+            ai.validate(ai.strip_reserved_labels(result), a.inputs)
+        except Exception as exc:  # noqa: BLE001 - 驗證失敗只保存固定代號
+            a.error = ai.error_code(exc)
+    # 鎖定順序與 process_job、recover 相同：先工作、後需求。
+    if job:
+        job = s.scalar(
+            select(AnalysisJob)
+            .where(AnalysisJob.id == job.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    r = s.scalar(
+        select(Requirement)
+        .where(Requirement.id == rid, Requirement.organization_id == m.organization_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if r is None or r.revision != revision or r.status != "Analyzing":
+        # 需求已被恢復或修改：保留這次分析與用量，但不覆蓋目前版本。
+        a.error = a.error or "superseded"
+        if job:
+            job.state = "obsolete"
+        if r is not None:
+            log(s, m, "analysis-superseded", r, error=a.error)
+        s.commit()
+        if job is None:
+            raise HTTPException(409, "Conflict. Please refresh.")
+        return
     if a.error:
         r.status = previous
         r.error = "Analysis failed. Original saved."
         log(s, m, "analysis-failed", r, error=a.error)
     else:
-        a.raw = result.model_dump()
+        if a.raw is None:
+            a.raw = result.model_dump()
         r.status = (
             "Pending Clarification"
             if any(q.priority == "Blocking" for q in result.questions)
@@ -199,35 +248,79 @@ def finish(s, m, r, a, previous, provider, simulate, job=None, revision=None):
     s.commit()
 
 
+RESTORABLE = {
+    "Draft",
+    "Pending Clarification",
+    "Pending Review",
+    "Approved",
+    "Rejected",
+    "Jira Created",
+    "Jira Failed",
+}
+
+
 @router.post("/requirements/{rid}/recover")
 def recover(rid: UUID, body: Rev, s: DB, m: Editor):
+    a = s.scalar(
+        scoped(Analysis, m)
+        .where(Analysis.requirement_id == str(rid))
+        .order_by(Analysis.created_at.desc())
+        .limit(1)
+    )
+    job = a and s.scalar(scoped(AnalysisJob, m).where(AnalysisJob.analysis_id == a.id).with_for_update())
     r = find(s, m, rid, body.revision)
     check(
         r.status == "Analyzing" and now() - r.updated_at > timedelta(minutes=5),
         "Operation still running",
         409,
     )
-    r.status = "Draft"
-    log(s, m, "reset-analysis", r)
+    if job:
+        previous = job.previous_status
+        if job.state in ("queued", "running"):
+            # 撤回工作：尚未領取者不再呼叫供應商；執行中者完成後只保存紀錄，不套用結果。
+            job.state = "obsolete"
+    else:
+        started = s.scalar(
+            scoped(Audit, m)
+            .where(Audit.requirement_id == r.id, Audit.action == "analyzing")
+            .order_by(Audit.created_at.desc())
+            .limit(1)
+        )
+        previous = (started.details or {}).get("previous") if started else None
+    if a and a.raw is None and a.error is None:
+        a.error = "cancelled"
+    r.status = previous if previous in RESTORABLE else "Draft"
+    log(s, m, "reset-analysis", r, status=r.status)
     s.commit()
     return info(s, m, r)
 
 
 class Save(Rev):
-    result: ai.Result
+    # 長度上限只套用於審核者改動的欄位，因此在端點內解析，而非交由框架全部檢查。
+    result: dict
 
 
 @router.patch("/requirements/{rid}/review")
 def review(rid: UUID, body: Save, s: DB, m: Editor):
-    r = find(s, m, rid, body.revision)
+    try:
+        result = ai.Result.model_validate(body.result, context={"stored": True})
+    except ValidationError as e:
+        error = e.errors()[0]
+        raise HTTPException(
+            422, ".".join(map(str, ("result", *error["loc"]))) + " " + error["msg"]
+        ) from None
+    # 先在不鎖定的情況下完成全部驗證，最後才鎖定需求並核對版本。
+    r = find(s, m, rid)
+    check(body.revision == r.revision, "Conflict. Please refresh.", 409)
     editable(r)
     v = current(s, r)
     check(v.result, "Analysis required", 409)
     a = s.get(Analysis, v.analysis_id)
-    old = list(ai.items(ai.Result.model_validate(v.result)))
-    new = list(ai.items(body.result))
+    stored = ai.Result.model_validate(v.result, context={"stored": True})
+    old = list(ai.items(stored))
+    new = list(ai.items(result))
     check(len(old) == len(new), "Regenerate to change structure", 422)
-    for (key, prev), (section, x) in zip(old, new):
+    for (key, prev), (section, x) in zip(old, new, strict=True):
         fixed = ["id", "classification", "source_reference", "priority", "category", "fr_id"]
         check(
             key == section and all(getattr(prev, k, None) == getattr(x, k, None) for k in fixed),
@@ -238,23 +331,38 @@ def review(rid: UUID, body: Save, s: DB, m: Editor):
         if x != prev:
             x.review_status = "edited"
     try:
-        ai.validate(body.result, a.inputs, False)
+        ai.check_edits(stored, result)
+        ai.validate(result, a.inputs, False)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
-    if v.result != body.result.model_dump() or r.status == "Rejected":
-        r.priority = body.result.priority.value
+    r = find(s, m, rid, body.revision)
+    editable(r)
+    check(current(s, r).id == v.id, "Conflict. Please refresh.", 409)
+    if v.result != result.model_dump() or r.status == "Rejected":
+        r.priority = result.priority.value
         r.status = (
             "Pending Clarification"
-            if any(q.priority == "Blocking" for q in body.result.questions)
+            if any(q.priority == "Blocking" for q in result.questions)
             else "Pending Review"
         )
-        record(s, m, r, "edit", body.result.model_dump(), a.id)
+        record(s, m, r, "edit", result.model_dump(), a.id)
     s.commit()
     return info(s, m, r)
 
 
 def decision(s, m, r, v, approve, at=None):
     a = s.get(Analysis, v.analysis_id)
+    # 以分析產生的第一個版本為基準判斷人工是否修訂；raw 保存的是供應商原始輸出。
+    drafted = s.scalar(
+        select(Version.result)
+        .where(
+            Version.analysis_id == a.id,
+            Version.organization_id == r.organization_id,
+            Version.action == "analysis",
+        )
+        .order_by(Version.number)
+        .limit(1)
+    )
     r.status = "Approved" if approve else "Rejected"
     s.add(
         Approval(
@@ -263,7 +371,7 @@ def decision(s, m, r, v, approve, at=None):
             version_id=v.id,
             decision=r.status,
             review_seconds=max(0, int(((at or now()) - a.created_at).total_seconds())),
-            edited=a.raw != v.result,
+            edited=(drafted if drafted is not None else a.raw) != v.result,
             created_at=at or now(),
         )
     )

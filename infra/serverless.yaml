@@ -26,12 +26,23 @@ Parameters:
     Type: String
     AllowedValues: ['true','false']
     Default: 'false'
+  BudgetEmail:
+    Type: String
+    Default: ''
+    Description: Optional address for account-wide monthly cost alerts at 80% and 100% of BudgetLimitUSD; empty skips the budget
+    AllowedPattern: '^$|^[^@\s]+@[^@\s]+\.[^@\s]+$'
+  BudgetLimitUSD:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: Monthly cost budget in USD for the whole account
 Conditions:
   Express: !Equals [!Ref ExpressDatabase, 'true']
   Standard: !Equals [!Ref ExpressDatabase, 'false']
   DemoMode: !Equals [!Ref DemoWorkspace, 'true']
   Publish: !Equals [!Ref EnableSite, 'true']
   Schedule: !Equals [!Ref EnableSchedule, 'true']
+  Budget: !Not [!Equals [!Ref BudgetEmail, '']]
 Globals:
   Function:
     Runtime: python3.12
@@ -414,6 +425,20 @@ Resources:
             Condition:
               StringEquals:
                 AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+  CostBudget:
+    Type: AWS::Budgets::Budget
+    Condition: Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub '${AWS::StackName}-monthly-cost'
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: {Amount: !Ref BudgetLimitUSD, Unit: USD}
+      NotificationsWithSubscribers:
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80, ThresholdType: PERCENTAGE}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref BudgetEmail}]
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref BudgetEmail}]
 Outputs:
   AssetsBucket:
     Value: !Ref Assets

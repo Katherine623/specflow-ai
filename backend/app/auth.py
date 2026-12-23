@@ -1,4 +1,5 @@
-from datetime import timedelta
+import time
+from datetime import UTC, timedelta
 from hashlib import sha256
 from secrets import token_urlsafe
 from typing import Annotated, Literal
@@ -15,6 +16,12 @@ from .db import DEMO, Audit, Member, Org, Token, User, env, now, session
 router = APIRouter()
 DB = Annotated[Session, Depends(session)]
 Role = Literal["Admin", "PM", "Engineer", "Viewer"]
+ROLES = ("Admin", "PM", "Engineer", "Viewer")
+ROOT_EMAIL = "admin@primary.example"
+INVITATION_SECONDS = 72 * 3600
+# 停用的成員保留歷程。角色欄位改為 Viewer，任何寫入、管理或指派檢查都不會通過；
+# 原角色只寫在已撤銷的邀請欄位供名單顯示，前綴不可能與 SHA-256 雜湊相同。
+DISABLED = "disabled:"
 
 
 def digest(token):
@@ -38,26 +45,57 @@ def log(s, m, action, r=None, **data):
     )
 
 
+def disabled(m):
+    return bool(m.token_hash) and m.token_hash.startswith(DISABLED)
+
+
+def role_of(m):
+    """名單顯示原角色；權限判斷一律使用欄位中的角色。"""
+    if disabled(m):
+        previous = m.token_hash.split(":")[1]
+        return previous if previous in ROLES else "Viewer"
+    return m.role
+
+
+def is_root(s, m):
+    return s.get(Org, m.organization_id).slug == "primary" and s.get(User, m.user_id).email == ROOT_EMAIL
+
+
+def pending(s, m):
+    return bool(m.token_hash) and not disabled(m) and not is_root(s, m)
+
+
+def invitation_code():
+    # 簽發時間附在代碼末端並一起雜湊，無法竄改延長期限，也不需要新增欄位。
+    return f"{token_urlsafe(36)}.{int(time.time())}"
+
+
+def invitation_current(m, code):
+    stamp = code.rpartition(".")[2]
+    if "." in code and stamp.isascii() and stamp.isdigit():
+        issued = int(stamp)
+    else:
+        # 舊格式邀請沒有時間，以建立成員的時間計算。
+        issued = m.created_at.replace(tzinfo=UTC).timestamp()
+    return time.time() - issued <= INVITATION_SECONDS
+
+
 def auth(
     s: DB,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))],
 ):
     check(credentials, "Login required", 401)
-    token = digest(credentials.credentials)
-    m = s.scalar(select(Member).where(Member.token_hash == token))
-    if m and s.get(Org, m.organization_id).slug.startswith("work-"):
-        check(False, "Activate invitation first", 401)
-    if not m:
-        m = s.scalar(
-            select(Member)
-            .join(Token)
-            .where(
-                Token.digest == token,
-                Token.expires > now(),
-                Token.organization_id == Member.organization_id,
-            )
+    # 只接受 12 小時工作階段。管理員金鑰與邀請碼須先換發，不能直接當作持有憑證。
+    m = s.scalar(
+        select(Member)
+        .join(Token, Token.member_id == Member.id)
+        .where(
+            Token.digest == digest(credentials.credentials),
+            Token.expires > now(),
+            Token.organization_id == Member.organization_id,
         )
-    check(m and (DEMO or not m.demo), "Session expired", 401)
+    )
+    check(m and (DEMO or not m.demo) and not disabled(m), "Session expired", 401)
     return m
 
 
@@ -94,7 +132,7 @@ def profile(s, m):
     u = s.get(User, m.user_id)
     return {
         "id": m.id,
-        "role": m.role,
+        "role": role_of(m),
         "name": u.name,
         "org": sample_name(o) if m.demo else o.name,
         "slug": o.slug,
@@ -108,7 +146,7 @@ def accounts(s: DB):
     if not DEMO:
         return []
     rows = s.scalars(select(Member).where(Member.demo.is_(True)).order_by(Member.created_at))
-    return [profile(s, m) for m in rows]
+    return [profile(s, m) for m in rows if not disabled(m)]
 
 
 class Login(BaseModel):
@@ -119,7 +157,7 @@ class Login(BaseModel):
 def login(body: Login, s: DB):
     check(DEMO)
     m = s.get(Member, str(body.id))
-    check(m and m.demo, "Account unavailable", 401)
+    check(m and m.demo and not disabled(m), "Account unavailable", 401)
     return start_session(s, m, "demo-login")
 
 
@@ -146,10 +184,14 @@ def logout(s: DB, m: Actor, c: Annotated[HTTPAuthorizationCredentials, Depends(H
     return {"ok": True}
 
 
+def member_item(s, m):
+    return {**profile(s, m), "disabled": disabled(m), "pending": pending(s, m)}
+
+
 @router.get("/members")
 def members(s: DB, m: Admin):
     return [
-        profile(s, x)
+        member_item(s, x)
         for x in s.scalars(select(Member).where(Member.organization_id == m.organization_id))
     ]
 
@@ -170,7 +212,7 @@ def invite(body: Invite, s: DB, m: Admin):
     user = User(name=body.name, email=email)
     s.add(user)
     s.flush()
-    token = token_urlsafe(36)
+    token = invitation_code()
     s.add(
         Member(
             organization_id=m.organization_id, user_id=user.id, role=body.role, token_hash=digest(token)
@@ -181,15 +223,56 @@ def invite(body: Invite, s: DB, m: Admin):
     return {"token": token}
 
 
+def revoke_sessions(s, m):
+    s.execute(delete(Token).where(Token.member_id == m.id))
+
+
+def managed(s, m, mid):
+    member = s.scalar(select(Member).where(Member.id == str(mid)).with_for_update())
+    check(member and member.organization_id == m.organization_id, "Not found", 404)
+    return member
+
+
 @router.patch("/members/{mid}")
 def role(mid: UUID, body: Change, s: DB, m: Admin):
-    member = s.get(Member, str(mid))
-    check(member and member.organization_id == m.organization_id, "Not found", 404)
+    member = managed(s, m, mid)
     check(member.id != m.id, "Cannot change own role", 409)
+    check(not disabled(member), "Member disabled", 409)
     member.role = body.role
     log(s, m, "role", member=str(mid), role=body.role)
     s.commit()
-    return profile(s, member)
+    return member_item(s, member)
+
+
+@router.post("/members/{mid}/invite")
+def reissue(mid: UUID, s: DB, m: Admin):
+    member = managed(s, m, mid)
+    check(pending(s, member), "Invitation unavailable", 409)
+    token = invitation_code()
+    member.token_hash = digest(token)
+    # 尚未啟用的成員只能以邀請碼換發工作階段，換新代碼時一併撤銷舊代碼換得的登入。
+    revoke_sessions(s, member)
+    log(s, m, "invite-reissued", member=member.id)
+    s.commit()
+    return {"token": token}
+
+
+@router.delete("/members/{mid}")
+def disable(mid: UUID, s: DB, m: Admin):
+    from .rc.models import LocalAccount
+
+    member = managed(s, m, mid)
+    check(member.id != m.id, "Cannot disable yourself", 409)
+    check(not is_root(s, member), "Cannot disable the workspace owner", 409)
+    if not disabled(member):
+        previous = member.role
+        member.token_hash = f"{DISABLED}{previous}:{member.id}"
+        member.role = "Viewer"
+        revoke_sessions(s, member)
+        s.execute(delete(LocalAccount).where(LocalAccount.member_id == member.id))
+        log(s, m, "member-disabled", member=member.id, role=previous)
+        s.commit()
+    return member_item(s, member)
 
 
 class OrgInput(BaseModel):

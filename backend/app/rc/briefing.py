@@ -10,7 +10,7 @@ from pydantic import Field
 from sqlalchemy import select
 
 from ..auth import DB, Actor, check
-from ..db import Approval, Member, Project, User, Version, env, now
+from ..db import Approval, Member, Org, Project, User, Version, env, now
 from ..jira_read import today
 from ..requests import scoped
 from .common import Body, get
@@ -19,6 +19,7 @@ from .delay import impact
 from .models import ChangeChoice, Dependency, Document, ProjectPlan, Task, TaskEvent
 from .readiness import evaluate
 from .risk import risks
+from .state import derive
 from .trace import matrix
 
 router = APIRouter()
@@ -131,9 +132,7 @@ def summarize(s, m):
     day = today()
     rows = matrix(s, m)
     reqs = {x["rid"]: x for x in rows}
-    signals = defaultdict(list)
-    for risk in risks(s, m, rows)["items"] if rows else []:
-        signals[risk["requirement_id"]].append(risk)
+    jira_on = s.get(Org, m.organization_id).jira_enabled
     tasks = defaultdict(list)
     records = task_rows(s, m)
     open_ids = {t.id for t in records if t.status != "done"}
@@ -174,43 +173,31 @@ def summarize(s, m):
             tasks[task.requirement_id].append(task)
             pid = reqs[task.requirement_id]["project_id"] if task.requirement_id else task.project_id
             project_tasks[pid].append(task)
+    status = {rid: derive(x, tasks[rid], day, waiting) for rid, x in reqs.items()}
+    signals = defaultdict(list)
+    for risk in risks(s, m, rows, states=status)["items"] if rows else []:
+        signals[risk["requirement_id"]].append(risk)
     items = []
     earliest = {}
     for rid, x in reqs.items():
         linked = tasks[rid]
-        active = [t for t in linked if t.status != "done"]
+        st = status[rid]
+        active = list(st.active)
         ticket = x["stage"]
-        passed = x["uat"] == "Passed"
-        blocked = ticket == "blocked" or any(t.status == "blocked" or t.id in waiting for t in active)
-        done = (ticket == "done" or (not x["jira"] and bool(linked))) and not active
-        dates = [t.due for t in active if t.due]
-        if x["due"] and not done and not passed:
-            dates.append(x["due"])
-        due = min(dates, default=None)
-        late = bool(due and due < day)
+        passed = st.accepted
+        blocked = st.blocked
+        done = st.developed
+        due = st.due
+        late = st.late
         verify = x["status"] in ("Pending Clarification", "Pending Review", "Jira Unknown")
-        in_progress = ticket in ("progress", "testing") or any(t.status == "doing" for t in active)
-        accept = not passed and (
-            done or x["sit"] == "Passed" or x["uat"] in ("Stale", "Failed", "Rejected")
-        )
-        signal = next(
-            (
-                k
-                for k in signals[rid]
-                if not (
-                    k["automatic"]
-                    and (
-                        (k["title"] == "overdue" and not late)
-                        or (k["title"] == "delayed_uat" and not accept)
-                    )
-                )
-            ),
-            None,
-        )
+        in_progress = st.in_progress
+        accept = st.awaiting
+        # 自動風險與這裡共用 state.derive，逾期與待驗收訊號不需再另外過濾。
+        signal = signals[rid][0] if signals[rid] else None
         risk = "High" if late or blocked else signal["severity"] if signal else "Low"
         reason = "blocked" if blocked else "overdue" if late else signal["title"] if signal else ""
         alerts = []
-        if any(t.id in waiting for t in active):
+        if st.waiting:
             alerts.append("dependency")
         if due and day <= due <= day + timedelta(days=3):
             alerts.append("soon")
@@ -218,7 +205,8 @@ def summarize(s, m):
             alerts.append("inactive")
         if x["jira"] and not x["assignee"] and not done:
             alerts.append("owner")
-        if x["jira"] and (not x["synced"] or x["synced"] < now() - timedelta(days=1)):
+        # 停用 Jira 後不再同步，保留最後狀態但不提示資料過期。
+        if jira_on and x["jira"] and (not x["synced"] or x["synced"] < now() - timedelta(days=1)):
             alerts.append("outdated")
         if "revalidate" in x["gaps"]:
             alerts.append("changed")
@@ -718,8 +706,6 @@ def report(s, m, project, start, end, *, facts=False):
                 sources = []
                 for key in x["source_checks"]:
                     source = "GitHub" if key.startswith("github") else "Jira"
-                    if x.get("github_sample" if source == "GitHub" else "jira_sample"):
-                        source = ("Simulated " if en else "模擬 ") + source
                     state = (
                         ("Sync failed" if en else "同步異常")
                         if "error" in key

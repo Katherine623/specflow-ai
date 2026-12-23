@@ -16,4 +16,5 @@ COPY backend/evaluation/ ./evaluation/
 COPY backend/alembic.ini ./
 COPY --from=ui /ui/dist ./web
 USER app
-CMD ["sh","-ec","test -n \"$DATABASE_URL\" && test -n \"$ADMIN_TOKEN\" || { echo 'Missing database or administrator configuration' >&2; exit 1; }; alembic upgrade head && python -m app.seed && exec uvicorn app.main:app --host 0.0.0.0 --port \"$PORT\" --no-access-log"]
+# 試點主機只把服務綁定在 127.0.0.1，經 SSH 通道或同機代理連入，因此可信任代理標頭取得來源位址。
+CMD ["sh","-ec","test -n \"$DATABASE_URL\" && test -n \"$ADMIN_TOKEN\" || { echo 'Missing database or administrator configuration' >&2; exit 1; }; alembic upgrade head && python -m app.seed && exec uvicorn app.main:app --host 0.0.0.0 --port \"$PORT\" --no-access-log --proxy-headers --forwarded-allow-ips '*'"]

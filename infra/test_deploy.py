@@ -194,3 +194,65 @@ class ReleaseTests(TestCase):
         self.assertEqual(self.log, ["app.js", "Analysis", "Sync", "Sync", "Analysis"])
         self.assertTrue(all(v == self.old for v in self.code.values()))
         self.s3.put_object.assert_not_called()
+
+
+def template(name):
+    """CloudFormation 短標記轉為一般字典，供離線核對參照。"""
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    def tag(loader, suffix, node):
+        if isinstance(node, yaml.ScalarNode):
+            value = loader.construct_scalar(node)
+        elif isinstance(node, yaml.SequenceNode):
+            value = loader.construct_sequence(node, deep=True)
+        else:
+            value = loader.construct_mapping(node, deep=True)
+        return {"Fn::" + suffix if suffix not in ("Ref", "Condition") else suffix: value}
+
+    Loader.add_multi_constructor("!", tag)
+    return yaml.load((Path(__file__).parent / name).read_text(encoding="utf-8"), Loader=Loader)
+
+
+class TemplateTests(TestCase):
+    def test_serverless_references_resolve(self):
+        import re
+
+        data = template("serverless.yaml")
+        names = set(data["Parameters"]) | set(data["Resources"])
+        conditions = set(data["Conditions"])
+        missing = []
+
+        def visit(node):
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    if key == "Ref" and not value.startswith("AWS::"):
+                        missing.extend([value] if value not in names else [])
+                    elif key == "Fn::GetAtt":
+                        target = value[0] if isinstance(value, list) else value.split(".")[0]
+                        missing.extend([target] if target not in names else [])
+                    elif key == "Fn::Sub":
+                        text = value if isinstance(value, str) else value[0]
+                        for ref in re.findall(r"\$\{([^}!]+)\}", text):
+                            base = ref.split(".")[0]
+                            if not base.startswith("AWS::") and base not in names:
+                                missing.append(base)
+                    elif key in ("Fn::If", "Condition") and isinstance(value, (str, list)):
+                        label = value[0] if isinstance(value, list) else value
+                        missing.extend([label] if label not in conditions else [])
+                    visit(value)
+            elif isinstance(node, list):
+                for item in node:
+                    visit(item)
+
+        visit({k: data[k] for k in ("Globals", "Resources", "Outputs")})
+        self.assertEqual(missing, [])
+        # 未填通知信箱時不建立預算，既有堆疊沿用原參數即可更新。
+        self.assertEqual(data["Parameters"]["BudgetEmail"]["Default"], "")
+        self.assertEqual(data["Resources"]["CostBudget"]["Condition"], "Budget")
+        self.assertEqual(
+            data["Conditions"]["Budget"],
+            {"Fn::Not": [{"Fn::Equals": [{"Ref": "BudgetEmail"}, ""]}]},
+        )

@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 import json
 import secrets
@@ -8,6 +9,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import event, select
 from test_requests import data
@@ -463,3 +465,60 @@ def test_disable_jira_preserves_history(client, linked_issue, pm, access):
     finally:
         enable(True)
     assert sync_case(client, pm, linked_issue, "done")["current"]["stage"] == "done"
+
+
+def test_unexpected_read_errors_are_recorded_and_isolated(client, pm, linked_issue, monkeypatch):
+    path, doc = linked_issue
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("parser bug")
+
+    def due():
+        with Session() as s:
+            item = s.scalar(select(Delivery).where(Delivery.issue_id == doc["issue"]["id"]))
+            item.next_sync_at = now() - timedelta(minutes=1)
+            item.retry_after = None
+            s.commit()
+
+    monkeypatch.setattr(sync, "read_mock", broken)
+    due()
+    assert sync.run_due(1000) >= 1
+    current = client.get(path + "/delivery", headers=pm).json()["current"]
+    assert current["sync_state"] == "failed" and current["sync_error"] == "unexpected"
+    seen = []
+    monkeypatch.setattr(sync, "process_due", lambda *args: seen.append(args) or 1 / 0)
+    due()
+    assert sync.run_due(1000) == 0 and seen
+
+
+def test_live_configuration_error_becomes_read_failure(live_transport, monkeypatch):
+    def misconfigured(_settings):
+        raise HTTPException(422, "Invalid Jira API origin")
+
+    monkeypatch.setattr(jira_read.jira, "client", misconfigured)
+    issue = SimpleNamespace(remote="https://example.atlassian.net/SF", key="SF-7")
+    with pytest.raises(jira_read.ReadFailure, match="config_invalid"):
+        jira_read.read_live(SimpleNamespace(slug="a"), issue)
+
+
+def test_worker_survives_failing_steps(monkeypatch):
+    calls = []
+
+    def failing():
+        calls.append("jira")
+        raise HTTPException(422, "Invalid Jira API origin")
+
+    monkeypatch.setattr(sync, "run_due", failing)
+    monkeypatch.setattr(sync, "github_due", lambda: calls.append("github"))
+    monkeypatch.setenv("GITHUB_WORKER_ENABLED", "true")
+
+    async def scenario():
+        stop = asyncio.Event()
+        task = asyncio.create_task(sync.worker(stop))
+        while len(calls) < 2:
+            await asyncio.sleep(0.01)
+        stop.set()
+        await asyncio.wait_for(task, 10)
+
+    asyncio.run(scenario())
+    assert calls == ["jira", "github"]

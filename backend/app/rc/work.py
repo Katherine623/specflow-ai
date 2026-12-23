@@ -10,7 +10,19 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import select
 
-from ..auth import DB, Actor, Editor, check, digest, log, start_session
+from ..auth import (
+    DB,
+    Actor,
+    Editor,
+    check,
+    digest,
+    disabled,
+    invitation_current,
+    is_root,
+    log,
+    revoke_sessions,
+    start_session,
+)
 from ..db import DEMO, Member, Org, Project, Requirement, User, env, now, uuid
 from ..jira_read import today
 from ..requests import find, scoped
@@ -100,6 +112,7 @@ def activate(body: Activate, s: DB):
         .with_for_update(of=Member)
     )
     check(m, "Invalid invitation", 403)
+    check(invitation_current(m, body.invitation.get_secret_value()), "Invitation expired", 403)
     add(
         s,
         m,
@@ -108,7 +121,27 @@ def activate(body: Activate, s: DB):
         password_hash=passwords.hash(body.password.get_secret_value()),
     )
     m.token_hash = None
+    # 啟用前以邀請碼換得的工作階段一律失效，只保留設定密碼後的新登入。
+    revoke_sessions(s, m)
     return start_session(s, m, "invitation-activated")
+
+
+class AccessToken(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: SecretStr = Field(max_length=512)
+
+
+@router.post("/access/token")
+def token_login(body: AccessToken, s: DB):
+    """管理員金鑰或邀請碼換發 12 小時工作階段，原值不能直接呼叫 API。"""
+    code = body.token.get_secret_value()
+    m = s.scalar(select(Member).where(Member.token_hash == digest(code))) if len(code) >= 32 else None
+    check(m and not m.demo, "Invalid access token", 401)
+    if not is_root(s, m):
+        # 自建工作區的邀請須設定密碼啟用，不提供金鑰登入。
+        check(not s.get(Org, m.organization_id).slug.startswith("work-"), "Invalid access token", 401)
+        check(invitation_current(m, code), "Invitation expired", 403)
+    return start_session(s, m, "token-login")
 
 
 @router.post("/access/sign-in")
@@ -155,7 +188,7 @@ def password_login(body: Credentials, s: DB):
         passwords.verify(entry[1].password_hash if entry else dummy, body.password.get_secret_value())
     except VerificationError:
         check(False, "Invalid sign-in", 401)
-    check(entry, "Invalid sign-in", 401)
+    check(entry and not disabled(entry[0]), "Invalid sign-in", 401)
     m, account = entry
     if passwords.check_needs_rehash(account.password_hash):
         account.password_hash = passwords.hash(body.password.get_secret_value())
@@ -338,10 +371,15 @@ def history(tid: UUID, s: DB, m: Actor):
 def tasks(s: DB, m: Actor):
     day = today()
     members = [
-        {"id": mid, "name": name, "role": role}
-        for mid, name, role in s.execute(
-            select(Member.id, User.name, Member.role)
-            .join(User)
+        {
+            "id": member.id,
+            "name": name,
+            "role": member.role,
+            "disabled": disabled(member),
+        }
+        for member, name in s.execute(
+            select(Member, User.name)
+            .join(User, User.id == Member.user_id)
             .where(Member.organization_id == m.organization_id)
             .order_by(User.name)
         )

@@ -220,7 +220,7 @@ def github_mock(name, reference, scenario="normal", previous=None):
         return previous
     fixed = scenario == "fixed"
     fail = scenario == "failed_ci"
-    ref = reference or "DEMO-87"
+    ref = reference or "SPEC-87"
     at = stamp()
     before = (now() - timedelta(days=10)).isoformat() + "Z"
     sha = hashlib.sha1((name + ref + str(fixed)).encode(), usedforsecurity=False).hexdigest()

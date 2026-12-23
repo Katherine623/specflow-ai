@@ -115,7 +115,7 @@ def create(body: Meeting, s: DB, m: Editor):
         check(body.consent and body.meeting and body.transcript, "Explicit authorization required", 403)
         content = GraphAdapter().transcript(body.meeting, body.transcript)
     if body.mode == "Mock":
-        check(m.demo, "Demo only")
+        check(m.demo, "Not available in this workspace")
         content = DEMO_TEXT.format(deadline=today() + timedelta(days=4))
     check(content.strip(), "Missing notes", 422)
     meta = {"meeting": body.meeting, "transcript": body.transcript}

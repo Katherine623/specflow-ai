@@ -3,6 +3,7 @@
 import json
 import re
 from datetime import timedelta
+from typing import NamedTuple
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -18,67 +19,151 @@ from .connectors import summary
 from .delay import ADVICE
 from .impact import analyze
 from .knowledge import search
-from .risk import risks
+from .risk import RULE_LABELS, risks
 from .trace import matrix, pct
 
 router = APIRouter()
-TOOLS = {
-    "generate_weekly_report": "週報|本週|weekly|week",
-    "get_delay_impact": "交期|延期影響|延遲|delay impact|delivery date|schedule slip",
-    "get_change_impact": "變更|影響|impact|api|修改",
-    "get_uat_status": "驗收|uat",
-    "get_test_coverage": "測試|覆蓋|test|coverage",
-    "get_overdue_tasks": r"逾期|延期|overdue|\blate\b|delay",
-    "get_open_risks": "風險|相依|依賴|今天|risk|today|depend",
-    "get_github_activity": "github|commit|pull request|開發成果|\\bpr\\b",
-    "get_jira_progress": "jira|工單",
-    "search_knowledge_base": "文件|知識|規格|knowledge|document|search",
-    "get_requirement_details": "需求|requirement|req-",
-    "get_project_status": ".",
-}
 
 
-# 日期、受阻與驗收問題直接查本機，維持外部模型既有工具清單。
-WORKDAY_QUERIES = {
-    "get_decisions": r"待決策|需要決策|哪些決策|待拍板|等我決定|待我決定|待決定|pending decisions?|decisions? (?:needed|pending|to make)",
-    "get_delay_impact": "交期|可能延期|延期影響|延遲|might slip|delay impact|delivery date|schedule slip",
-    "get_change_impact": "變更|影響|impact|api|修改|changed requests",
-    "get_uat_status": "驗收|uat|awaiting acceptance|pending acceptance",
-    "get_waiting_tasks": "卡住|卡關|受阻|等待前置|blocked|stuck|waiting on",
-    "get_due_today": r"今天.*到期|今日.*到期|\bdue today",
-    "get_today_focus": (
-        r"今[天日](?:我)?(?:要做|該做|先|優先|重點|該先|要先|要處理|該處理|待辦|最重要|最優先|有什麼要做)"
-        r"|what should i (?:do|work on) today|today.s priorities|my tasks today|what.s (?:my )?priority today"
-    ),
-    "get_assigned_tasks": r"指派給我|我(?:的|負責的)(?:未完成)?任務|assigned to me|\bmy (?:open )?tasks\b",
+class Term(NamedTuple):
+    pattern: re.Pattern
+    weight: int
+    label: str | None
+
+
+def words(weight, *items):
+    """中文以子字串比對；英文須為完整單字，可帶複數或時態字尾；re: 開頭為正規式且不外送。"""
+    out = []
+    for item in items:
+        if item.startswith("re:"):
+            source, label = item[3:], None
+        elif item.isascii():
+            body = r"\s+".join(map(re.escape, item.split()))
+            source, label = rf"(?<![a-z0-9]){body}(?:s|es|ed|ing)?(?![a-z0-9])", item
+        else:
+            source, label = re.escape(item), item
+        out.append(Term(re.compile(source, re.IGNORECASE), weight, label))
+    return out
+
+
+# 依加總分數選工具，同分時沿用下列順序。完整意圖片語最高，系統名稱與泛用詞只在沒有其他主題時勝出。
+VOCABULARY = {
+    "get_decisions": [
+        *words(6, "待決策", "需要決策", "哪些決策", "待拍板", "等我決定", "待我決定", "待決定"),
+        *words(6, "pending decision", "re:decisions? (?:needed|pending|to make)"),
+    ],
+    "get_delay_impact": [
+        *words(6, "延期影響", "延遲影響", "可能延期", "可能延遲", "might slip", "delay impact"),
+        *words(6, "schedule slip", "delivery date"),
+        *words(3, "交期", "延遲", "slip", "slipped", "slipping"),
+    ],
+    "get_change_impact": [
+        *words(6, "變更影響", "影響哪些", "change impact", "changed request"),
+        *words(3, "變更", "修改", "影響", "impact", "api", "affected", "changed"),
+    ],
+    "get_uat_status": [
+        *words(6, "待驗收", "未驗收", "沒驗收", "awaiting acceptance", "pending acceptance", "need uat"),
+        *words(3, "驗收", "uat", "acceptance"),
+    ],
+    "get_waiting_tasks": [
+        *words(5, "卡住", "卡關", "受阻", "等待前置", "blocked", "stuck", "waiting on")
+    ],
+    "get_due_today": [*words(7, "re:今[天日].*到期", r"re:\bdue today\b")],
+    "get_today_focus": [
+        *words(
+            7,
+            "re:今[天日](?:我)?(?:要做|該做|先|優先|重點|該先|要先|要處理|該處理|待辦|最重要|最優先|有什麼要做)",
+            r"re:what should i (?:do|work on) today|today.s priorities|my tasks today"
+            r"|what.s (?:my )?priority today",
+        )
+    ],
+    "get_assigned_tasks": [
+        *words(6, "指派給我", "re:我(?:的|負責的)(?:未完成)?任務", "assigned to me"),
+        *words(6, r"re:\bmy (?:open )?tasks\b"),
+    ],
+    "generate_weekly_report": [
+        *words(5, "週報", "weekly report"),
+        *words(4, "本週", "weekly", "this week"),
+        *words(2, "week"),
+    ],
+    "get_test_coverage": [
+        *words(6, "沒有測試", "缺少測試", "test coverage", "lack test"),
+        *words(3, "測試", "覆蓋", "test", "coverage"),
+    ],
+    "get_overdue_tasks": [*words(4, "逾期", "overdue"), *words(3, "延期", "late", "delay")],
+    "get_open_risks": [
+        *words(3, "風險", "相依", "依賴", "risk", "depend", "dependency", "dependencies"),
+        *words(1, "今天", "today"),
+    ],
+    "get_github_activity": [*words(4, "github", "commit", "pull request", "開發成果", "pr")],
+    "get_jira_progress": [*words(2, "jira", "工單")],
+    "search_knowledge_base": [
+        *words(3, "文件", "知識", "規格", "knowledge", "document", "documentation", "search")
+    ],
+    "get_requirement_details": [*words(1, "需求", "requirement", r"re:\breq-\d+")],
+    "get_project_status": [*words(1, "狀態", "進度", "status", "progress")],
 }
+# 可交由外部模型選擇的唯讀工具，數量與名稱維持既有函式清單。
+TOOLS = dict.fromkeys(
+    [
+        "generate_weekly_report",
+        "get_delay_impact",
+        "get_change_impact",
+        "get_uat_status",
+        "get_test_coverage",
+        "get_overdue_tasks",
+        "get_open_risks",
+        "get_github_activity",
+        "get_jira_progress",
+        "search_knowledge_base",
+        "get_requirement_details",
+        "get_project_status",
+    ]
+)
+# 日期、受阻與驗收問題直接查本機，不交由外部模型選路。
+WORKDAY_QUERIES = frozenset(
+    {
+        "get_decisions",
+        "get_delay_impact",
+        "get_change_impact",
+        "get_uat_status",
+        "get_waiting_tasks",
+        "get_due_today",
+        "get_today_focus",
+        "get_assigned_tasks",
+    }
+)
+ORDER = list(VOCABULARY)
+
+
+def scores(q):
+    found = {}
+    for name, vocabulary in VOCABULARY.items():
+        score = sum(t.weight for t in vocabulary if t.pattern.search(q))
+        if score:
+            found[name] = score
+    return found
 
 
 def choose(q):
+    found = scores(q)
+    # 「我的任務有哪些逾期」查逾期工作並限定本人，不是列出全部指派任務。
     if (
-        re.search(WORKDAY_QUERIES["get_assigned_tasks"], q, re.IGNORECASE)
-        and re.search(TOOLS["get_overdue_tasks"], q, re.IGNORECASE)
-        and not re.search(WORKDAY_QUERIES["get_delay_impact"], q, re.IGNORECASE)
+        "get_assigned_tasks" in found
+        and "get_overdue_tasks" in found
+        and "get_delay_impact" not in found
     ):
         return "get_overdue_tasks"
-    return next(
-        (
-            name
-            for name, pattern in (*WORKDAY_QUERIES.items(), *TOOLS.items())
-            if re.search(pattern, q, re.IGNORECASE)
-        ),
-        "get_project_status",
-    )
+    if not found:
+        return "get_project_status"
+    return max(found, key=lambda name: (found[name], -ORDER.index(name)))
 
 
 def select_tool(question):
     # 僅送出本機白名單中匹配的詞，移除原始問題、租戶識別與所有來源內容。
-    terms = [
-        word
-        for pattern in list(TOOLS.values())[:-1]
-        for word in pattern.split("|")
-        if re.search(word, question, re.IGNORECASE)
-    ]
+    terms = sorted(
+        {t.label for name in TOOLS for t in VOCABULARY[name] if t.label and t.pattern.search(question)}
+    )
     if not terms:
         return "get_project_status"
     return select_readonly(terms, TOOLS, "Choose one read-only function for these intent keywords.")
@@ -124,6 +209,74 @@ def select_readonly(terms, options, instruction):
         check(False, "Model unavailable", 502)
 
 
+def plural(n, word):
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
+def overdue(s, m, rid, project, en):
+    """逾期需求與未關聯需求的逾期任務，與工作總覽的「已逾期」相同；需求下的逾期任務列為補充。"""
+    from .work import tasks
+
+    def t(zh, eng):
+        return eng if en else zh
+
+    brief = summarize(s, m)
+    late = [
+        x
+        for x in brief["items"]
+        if x["late"] and (not project or x["project"] == project) and (not rid or x["id"] == str(rid))
+    ]
+    requests = [x for x in late if x["number"]]
+    alone = [x for x in late if not x["number"]]
+    ids = {x["id"] for x in requests}
+    board = tasks(s, m)
+    names = {x["id"]: x["name"] for x in board["members"]}
+    support = [
+        x
+        for x in board["tasks"]
+        if x["status"] != "done" and x["overdue"] and x["requirement_id"] in ids
+    ]
+    docs = []
+    for x in late:
+        days = (brief["today"] - x["due"]).days
+        if x["number"]:
+            label = f"REQ-{x['number']:04} · {x['title']}"
+            url = "/requirements/" + x["id"] + ("?tab=delivery" if x.get("jira") else "")
+        else:
+            label, url = x["title"], x["url"]
+        late_text = t(
+            f"到期 {x['due']} · 逾期 {days} 天", f"Due {x['due']} · {plural(days, 'day')} late"
+        )
+        docs.append(
+            {
+                "label": label,
+                "url": url,
+                "detail": " · ".join(filter(None, [x["project"], x["owner"], late_text])),
+                "at": now(),
+            }
+        )
+    for x in support:
+        late_text = t(f"任務逾期 {x['overdue']} 天", f"Task {plural(x['overdue'], 'day')} late")
+        docs.append(
+            {
+                "label": x["title"],
+                "url": "/tasks?task=" + x["id"],
+                "detail": " · ".join(
+                    [f"REQ-{x['number']:04}", names.get(x["assignee_id"], "—"), late_text]
+                ),
+                "at": x["updated_at"],
+            }
+        )
+    text = t(f"逾期 · {len(requests)} 筆需求", "Overdue · " + plural(len(requests), "request"))
+    if alone:
+        text += t(f"、{len(alone)} 項任務", ", " + plural(len(alone), "task"))
+    if support:
+        text += t(
+            f"（另有 {len(support)} 項任務逾期）", f" (plus {plural(len(support), 'overdue task')})"
+        )
+    return text, docs, len(late)
+
+
 class Ask(Body):
     use_model: bool = False
     question: str = Field(min_length=1, max_length=700)
@@ -136,8 +289,12 @@ class Ask(Body):
 def dispatch(s, m, body):
     q = body.question
     if body.use_model:
+        # 外部模型按用量計費，與需求分析相同僅限 PM 或管理員選用。
         check(
-            not body.tool and modes(s, m)["ai"] == "OpenAI" and env("COPILOT_MODEL_ENABLED") == "true",
+            not body.tool
+            and m.role in ("PM", "Admin")
+            and modes(s, m)["ai"] == "OpenAI"
+            and env("COPILOT_MODEL_ENABLED") == "true",
             "Model routing disabled",
             403,
         )
@@ -179,12 +336,25 @@ def dispatch(s, m, body):
         }
 
     docs = []
+    total = None
     mine = bool(
         re.search(
             r"我的|我今天|今天我|我負責|指派給我|我該|\bmy\b|assigned to me|should i", q, re.IGNORECASE
         )
     )
-    if tool in ("get_waiting_tasks", "get_overdue_tasks", "get_due_today", "get_assigned_tasks"):
+    if tool == "get_overdue_tasks" and not mine:
+        # 與工作總覽「已逾期」同一範圍；「我的逾期任務」仍只列本人的任務。
+        summary_text, docs, total = overdue(s, m, rid, body.project, en)
+        missing = ""
+        action = (
+            t(
+                "開啟需求或任務，確認負責人與新交期。",
+                "Open a request or task to confirm the owner and date.",
+            )
+            if docs
+            else t("目前沒有逾期項目。", "Nothing is overdue.")
+        )
+    elif tool in ("get_waiting_tasks", "get_overdue_tasks", "get_due_today", "get_assigned_tasks"):
         mine = mine or tool == "get_assigned_tasks"
         from ..db import Project
         from .work import tasks
@@ -418,13 +588,15 @@ def dispatch(s, m, body):
             )
     elif tool == "get_open_risks":
         out = risks(s, m, rows, en)["items"]
-        if re.search("相依|依賴|depend", q, re.IGNORECASE):
+        dependency = re.search(r"相依|依賴|\bdepend", q, re.IGNORECASE)
+        if dependency:
             out = [x for x in out if x["category"] == "Dependency" or x["title"] == "dependency_delay"]
         for x in out:
             if x["requirement_id"] not in mapping:
                 continue
             doc = evidence(mapping[x["requirement_id"]])
-            doc["detail"] = f"{x['title']} · {x['score']}/25 · " + x["mitigation"]
+            name = RULE_LABELS[x["title"]][int(en)] if x["automatic"] else x["title"]
+            doc["detail"] = f"{name} · {x['score']}/25 · " + x["mitigation"]
             docs.append(doc)
         if docs:
             action = next(x["mitigation"] for x in out if x["requirement_id"] in mapping)
@@ -432,7 +604,7 @@ def dispatch(s, m, body):
         for item in summarize(s, m)["items"]:
             if rid and item["id"] != str(rid) or body.project and item["project"] != body.project:
                 continue
-            if re.search("相依|依賴|depend", q, re.IGNORECASE) and "dependency" not in item["alerts"]:
+            if dependency and "dependency" not in item["alerts"]:
                 continue
             if not (item["late"] or item["blocked"] or item["confirm"] or item["accept"]):
                 continue
@@ -504,7 +676,7 @@ def dispatch(s, m, body):
             else t("目前沒有符合條件的可見資料。", "No matching data is visible.")
         ),
         "sources": docs[:12],
-        "total": len(docs),
+        "total": len(docs) if total is None else total,
         "updated": now(),
         "action": action,
         "missing": missing,
@@ -532,7 +704,9 @@ def delay_advice(body: DelayAdvice, s: DB, m: Actor):
     choices = delay["advice"]
     if body.use_model:
         check(
-            modes(s, m)["ai"] == "OpenAI" and env("COPILOT_MODEL_ENABLED") == "true",
+            m.role in ("PM", "Admin")
+            and modes(s, m)["ai"] == "OpenAI"
+            and env("COPILOT_MODEL_ENABLED") == "true",
             "Model routing disabled",
             403,
         )

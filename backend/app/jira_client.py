@@ -14,7 +14,7 @@ def configured():
     if not env("JIRA_BASE_URL") or not env("JIRA_PROJECT_KEY"):
         return False
     if oauth_enabled():
-        # 保留 Live 路由，使未授權或過期時明確失敗，不建立模擬工單。
+        # 保留 Live 路由，使未授權或過期時明確失敗，不改在工作區內建立議題。
         return True
     return env("JIRA_AUTH_MODE", "basic") == "basic" and bool(
         env("JIRA_EMAIL") and env("JIRA_API_TOKEN")

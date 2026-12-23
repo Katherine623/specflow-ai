@@ -40,6 +40,8 @@ services:
       - path: .env
         required: false
     environment:
+      # 映像預設正式模式。本機未設定時維持開發模式，.env 的 APP_ENV 仍優先。
+      APP_ENV: ${APP_ENV:-development}
       DB_PASSWORD_FILE: /keys/postgres
     volumes:
       - credentials:/keys:ro

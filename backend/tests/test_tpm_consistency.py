@@ -20,7 +20,12 @@ def test_assistant_matches_workday_and_tasks():
         def ask(question, **scope):
             return dispatch(s, actor, Ask(question=question, **scope))
 
-        assert ask("What is overdue today?")["total"] == board["summary"]["overdue"]
+        # 逾期數與工作總覽「已逾期」一致；本人的逾期任務另以任務計數。
+        assert ask("What is overdue today?")["total"] == sum(x["late"] for x in feed["items"])
+        assert ask("我的逾期任務")["total"] == sum(
+            bool(x["overdue"]) and x["assignee_id"] == actor.id and x["status"] != "done"
+            for x in board["tasks"]
+        )
         mine = [
             item
             for item in feed["items"]

@@ -128,8 +128,90 @@ def test_owner_version_stage(monkeypatch):
         return "a" * 48
 
     monkeypatch.setattr(aws_entry, "secret", secret)
+    monkeypatch.setattr(aws_entry, "owner_cache", {})
     aws_entry.owner_key()
     assert calls == [("OWNER_SECRET_ARN", {"VersionStage": "SPECFLOW_OWNER"})]
+
+
+def test_anonymous_requests_skip_owner_record(monkeypatch):
+    calls = []
+    clock = [1000.0]
+    monkeypatch.setenv("SITE_ENABLED", "true")
+    monkeypatch.setenv("APP_ENV", "private_demo")
+    monkeypatch.setattr(aws_entry, "origin_key", lambda: "a" * 48)
+    monkeypatch.setattr(aws_entry, "secret", lambda key, **opts: calls.append(key) or "b" * 48)
+    monkeypatch.setattr(aws_entry, "owner_cache", {})
+    monkeypatch.setattr(aws_entry.time, "monotonic", lambda: clock[0])
+
+    def call(path, method="GET", cookies=None):
+        return aws_entry.http(
+            {
+                "headers": {"x-specflow-origin": "a" * 48},
+                "rawPath": "/api/" + path,
+                "requestContext": {"http": {"method": method, "sourceIp": "198.51.100.1"}},
+                "cookies": cookies or [],
+            },
+            None,
+        )
+
+    forged = owner_gate.NAME + "=" + str(int(owner_gate.time.time()) + 600) + ".x." + "0" * 64
+    for path, method, cookies in [
+        ("requirements", "GET", None),
+        ("access", "POST", None),
+        ("members", "GET", [owner_gate.NAME + "=junk"]),
+        ("members", "GET", [owner_gate.NAME + "=1.x." + "0" * 64]),
+    ]:
+        assert call(path, method, cookies)["statusCode"] == 401
+    assert calls == []
+    assert call("members", cookies=[forged])["statusCode"] == 401
+    assert json.loads(call("access")["body"]) == {"owner_locked": True}
+    assert calls == ["OWNER_SECRET_ARN"]
+    clock[0] += aws_entry.OWNER_CACHE_SECONDS - 1
+    call("access")
+    assert len(calls) == 1
+    clock[0] += 2
+    call("access")
+    assert len(calls) == 2
+
+
+def test_unlock_attempts_limited_per_viewer(monkeypatch):
+    monkeypatch.setenv("SITE_ENABLED", "true")
+    monkeypatch.setenv("APP_ENV", "private_demo")
+    monkeypatch.setattr(aws_entry, "origin_key", lambda: "a" * 48)
+    monkeypatch.setattr(aws_entry, "owner_key", lambda: "b" * 48)
+    owner_gate.unlocks.clear()
+    seen = []
+
+    def call(forwarded, password="x" * 48):
+        event = {
+            "headers": {
+                "x-specflow-origin": "a" * 48,
+                "x-forwarded-for": forwarded,
+                "x-specflow-username": "owner",
+                "x-specflow-owner": password,
+            },
+            "rawPath": "/api/owner/unlock",
+            "requestContext": {"http": {"method": "POST", "sourceIp": "130.176.0.9"}},
+        }
+        result = aws_entry.http(event, None)
+        seen.append(event["requestContext"]["http"]["sourceIp"])
+        return result["statusCode"]
+
+    # 用戶端自帶的前段位址會被忽略，以 CloudFront 附加的連線位址計數。
+    attempts = [call(f"10.0.0.{n}, 203.0.113.7, 130.176.0.9") for n in range(owner_gate.UNLOCK_ATTEMPTS)]
+    assert attempts == [403] * owner_gate.UNLOCK_ATTEMPTS
+    assert set(seen) == {"203.0.113.7"}
+    limited = aws_entry.http(
+        {
+            "headers": {"x-specflow-origin": "a" * 48, "x-forwarded-for": "9.9.9.9, 203.0.113.7"},
+            "rawPath": "/api/owner/unlock",
+            "requestContext": {"http": {"method": "POST", "sourceIp": "130.176.0.9"}},
+        },
+        None,
+    )
+    assert limited["statusCode"] == 429 and limited["headers"]["retry-after"] == "60"
+    assert call("203.0.113.8, 130.176.0.9", "b" * 48) == 200
+    owner_gate.unlocks.clear()
 
 
 @pytest.mark.parametrize("custom", [False, True])

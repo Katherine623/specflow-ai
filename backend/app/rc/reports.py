@@ -1,7 +1,8 @@
 from collections import Counter
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from statistics import mean
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter
 from sqlalchemy import select
@@ -14,6 +15,7 @@ from .common import ratio, utc
 from .exports import export
 from .models import Case, Defect, Link, Plan, Repo
 from .risk import risks
+from .state import states as derive_states
 from .trace import matrix, pct
 
 router = APIRouter()
@@ -29,6 +31,12 @@ TITLES = {
 
 def hours(values):
     return round(mean(values) / 3600, 2) if values else None
+
+
+def local_day(value):
+    """資料庫時間為 UTC，期間與趨勢依工作區時區的日曆日計算，與週報一致。"""
+    zone = ZoneInfo(env("JIRA_TIMEZONE", "Asia/Taipei"))
+    return value.replace(tzinfo=UTC).astimezone(zone).date()
 
 
 def report(s, m, start, end, project, customer, owner, kind, en):
@@ -53,7 +61,8 @@ def report(s, m, start, end, project, customer, owner, kind, en):
     rows = [
         x
         for x in matches
-        if (not start or x["changed"].date() >= start) and (not end or x["changed"].date() <= end)
+        if (not start or local_day(x["changed"]) >= start)
+        and (not end or local_day(x["changed"]) <= end)
     ]
     reqs = {x["rid"]: x for x in rows}
     versions = {x["vid"]: x for x in rows}
@@ -63,12 +72,14 @@ def report(s, m, start, end, project, customer, owner, kind, en):
         gaps[x["rid"]].update(x["gaps"])
     n = len(reqs)
     coverage = pct(rows)
-    risk = risks(s, m, rows, en)["items"]
+    status = derive_states(s, m, rows, day)
+    risk = risks(s, m, rows, en, states=status)["items"]
     counts = Counter(x["severity"] for x in risk)
     health = ("Critical" if counts["High"] else "Watch" if counts["Medium"] else "Stable") if n else None
+    overdue = [x for x in current if status[x["rid"]].late]
     jira = [x for x in current if x["jira"]]
     done = [x for x in jira if x["stage"] == "done"]
-    late = [x for x in jira if x["due"] and x["due"] < day and x["stage"] != "done"]
+    late = [x for x in jira if status[x["rid"]].late]
     issues = {x.version_id: x for x in s.scalars(scoped(Issue, m).where(Issue.version_id.in_(versions)))}
     from ..db import Delivery
 
@@ -171,9 +182,9 @@ def report(s, m, start, end, project, customer, owner, kind, en):
     until = end or day
     span = min(366, max(1, (until - start).days + 1)) if start else 30
     dates = [until - timedelta(days=i) for i in reversed(range(span))]
-    volume = Counter(x["changed"].date() for x in current)
-    defects_by_day = Counter(x.created_at.date() for x in defects)
-    prev = Counter(x["changed"].date() for x in {y["rid"]: y for y in matches}.values())
+    volume = Counter(local_day(x["changed"]) for x in current)
+    defects_by_day = Counter(local_day(x.created_at) for x in defects)
+    prev = Counter(local_day(x["changed"]) for x in {y["rid"]: y for y in matches}.values())
     trend = [
         {
             "date": d,
@@ -199,6 +210,8 @@ def report(s, m, start, end, project, customer, owner, kind, en):
             "commits": x["commits"],
             "releases": x["releases"],
             "changed": x["rid"] in changed,
+            "late": status[x["rid"]].late,
+            "accepted": status[x["rid"]].accepted,
         }
         for x in current
         if {
@@ -232,7 +245,10 @@ def report(s, m, start, end, project, customer, owner, kind, en):
     else:
         jira_text = "No linked Jira issues" if en else "尚無關聯 Jira 工單"
     scope = f"{n} requirements" if en else f"{n} 筆需求"
-    parts = [title, scope, jira_text]
+    parts = [title, scope]
+    if overdue:
+        parts.append(f"Overdue {len(overdue)}" if en else f"逾期 {len(overdue)} 筆")
+    parts.append(jira_text)
     if kind != "delivery" or jira:
         parts.append(details[kind])
     summary = " · ".join(parts)
@@ -268,7 +284,7 @@ def executive(
     result = report(s, m, start, end, project, customer, owner, kind, en)
     if fmt == "xlsx":
         rows = [
-            ["Demo" if result["demo"] else "SpecFlow", result["summary"]],
+            ["SpecFlow", result["summary"]],
             list(result["indicators"]),
             [x if x is not None else "N/A" for x in result["indicators"].values()],
         ]

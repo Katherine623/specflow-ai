@@ -11,6 +11,7 @@ from ..jira_read import today
 from ..requests import find, scoped
 from .common import Body, Long, Text, add, get, public, utc
 from .models import Link, Policy, Raid, Repo
+from .state import states as derive_states
 from .trace import matrix
 
 router = APIRouter()
@@ -29,6 +30,21 @@ RULES = {
     "dependency_delay": (4, 4, "確認上游交期與替代方案", "Check upstream dates"),
     "tests_failed": (4, 4, "檢查測試證據", "Inspect evidence"),
     "unverified_code": (3, 4, "確認工單對應的程式變更", "Verify code links"),
+}
+RULE_LABELS = {
+    "overdue": ("已逾期", "Overdue"),
+    "blocked": ("受阻", "Blocked"),
+    "missing_owner": ("未指派", "No owner"),
+    "ci_failed": ("CI 失敗", "CI failed"),
+    "missing_tests": ("缺少測試", "Missing tests"),
+    "scope_change": ("範圍變更", "Scope change"),
+    "pending_approval": ("待核准", "Pending approval"),
+    "delayed_uat": ("待業務驗收", "Awaiting UAT"),
+    "defect": ("缺陷未解", "Open defect"),
+    "stale_pr": ("PR 停滯", "Stale pull request"),
+    "dependency_delay": ("相依延遲", "Dependency delay"),
+    "tests_failed": ("測試異常", "Test failures"),
+    "unverified_code": ("未核對開發成果", "Unverified code"),
 }
 
 
@@ -93,10 +109,12 @@ def save(body: Entry, s: DB, m: Editor, item: UUID | None = None):
     return {"id": x.id}
 
 
-def risks(s, m, rows, en=False):
+def risks(s, m, rows, en=False, states=None):
+    """自動風險的交期、受阻與待驗收判斷沿用 state.derive，與總覽一致。"""
     t = thresholds(s, m)
     day = today()
     items = {x["rid"]: x for x in rows}
+    status = states if states is not None else derive_states(s, m, rows, day)
     flags = {}
     changes = set(
         s.scalars(
@@ -132,8 +150,8 @@ def risks(s, m, rows, en=False):
         manual.append(record)
         if entry.status != "Closed":
             if entry.category == "Dependency":
-                dep = items.get(entry.dependency_id)
-                if (entry.due and entry.due < day) or (dep and dep["stage"] == "blocked"):
+                upstream = status.get(entry.dependency_id)
+                if (entry.due and entry.due < day) or (upstream and (upstream.blocked or upstream.late)):
                     dependencies.add(entry.requirement_id)
             out.append(
                 dict(
@@ -144,15 +162,16 @@ def risks(s, m, rows, en=False):
             )
     for rid, row in items.items():
         g = flags[rid]
+        st = status[rid]
         checks = {
-            "overdue": row["due"] and row["due"] < day and row["stage"] != "done",
-            "blocked": row["stage"] == "blocked",
-            "missing_owner": row["jira"] and not row["assignee"],
+            "overdue": st.late,
+            "blocked": st.blocked,
+            "missing_owner": row["jira"] and not row["assignee"] and not st.developed,
             "ci_failed": "ci_failed" in g,
             "missing_tests": bool(g & {"missing_case", "missing_criteria"}),
-            "scope_change": rid in changes and row["uat"] != "Passed",
+            "scope_change": rid in changes and not st.accepted,
             "pending_approval": row["status"] == "Pending Review",
-            "delayed_uat": row["stage"] == "done" and row["uat"] != "Passed",
+            "delayed_uat": st.awaiting,
             "defect": "defect" in g,
             "stale_pr": row["vid"] in stale,
             "dependency_delay": rid in dependencies,
@@ -177,7 +196,7 @@ def risks(s, m, rows, en=False):
                     "severity": severity(p * i, t),
                     "mitigation": eng if en else zh,
                     "owner": row["assignee"] or row["owner"],
-                    "due": row["due"],
+                    "due": st.due or row["due"],
                     "status": "Open",
                     "evidence": " · ".join(
                         [

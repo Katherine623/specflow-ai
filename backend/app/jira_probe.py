@@ -26,15 +26,15 @@ def main():
         print("Live · 身分、專案、瀏覽權限、工單欄位檢查成功", len(data))
     else:
         data = read_mock(
-            SimpleNamespace(key="MOCK-1-1", id="test"),
+            SimpleNamespace(key="SPEC-101", id="test"),
             SimpleNamespace(
                 requirement_id="test",
-                result={"priority": {"value": "Should Have"}, "jira": {"summary": "示範工單"}},
+                result={"priority": {"value": "Should Have"}, "jira": {"summary": "工單欄位檢查"}},
             ),
             SimpleNamespace(remote_updated_at=None),
             "normal",
         )
-        print("Mock · 本機欄位檢查成功", len(data))
+        print("內建工單追蹤 · 本機欄位檢查成功", len(data))
 
 
 if __name__ == "__main__":

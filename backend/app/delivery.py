@@ -132,7 +132,7 @@ def manual_sync(rid: UUID, body: SyncInput, s: DB, m: Editor):
     )
     check(row, "Not found", 404)
     i, v, d = row
-    check(i.mode == "Mock" or not body.scenario, "Mock scenarios only", 422)
+    check(i.mode == "Mock" or not body.scenario, "Sync scenarios apply to built-in issues only", 422)
     if i.mode == "Live":
         try:
             live_settings(org)

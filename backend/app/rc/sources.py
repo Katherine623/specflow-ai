@@ -1,8 +1,10 @@
 """唯讀來源。Live 使用限定租戶的 OAuth 委派憑證，轉需求需明確確認。"""
 
 import re
+from collections import OrderedDict
 from datetime import UTC
 from html.parser import HTMLParser
+from time import monotonic
 from typing import Literal
 from urllib.parse import quote
 from uuid import UUID
@@ -11,7 +13,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import Field
 
 from ..auth import DB, Actor, Admin, Editor, check, log
-from ..db import Org, env
+from ..db import Org, env, now
 from ..requests import Input, insert, scoped
 from . import providers as p
 from .common import Body, add, get, public
@@ -97,19 +99,24 @@ class SalesforceAdapter:
             + (" WHERE LastModifiedDate >= " + since if since else "")
             + " ORDER BY LastModifiedDate",
         )
-        ids = {
-            x["AccountId"] for x in cases if re.fullmatch("[A-Za-z0-9]{15,18}", x.get("AccountId") or "")
-        }
-        deals = (
-            self.query(
+        ids = sorted(
+            {
+                x["AccountId"]
+                for x in cases
+                if re.fullmatch("[A-Za-z0-9]{15,18}", x.get("AccountId") or "")
+            }
+        )
+        # 依批次查詢商機，避免帳戶過多時查詢字串超過 REST 網址長度限制。
+        deals = [
+            d
+            for start in range(0, len(ids), 100)
+            for d in self.query(
                 self.slug,
                 "SELECT Id,Name,StageName,AccountId FROM Opportunity WHERE AccountId IN ('"
-                + "','".join(sorted(ids))
+                + "','".join(ids[start : start + 100])
                 + "')",
             )
-            if ids
-            else []
-        )
+        ]
         return [
             {
                 "id": x["Id"],
@@ -132,22 +139,31 @@ class SalesforceAdapter:
         ]
 
 
-def mock_cases(refresh):
-    return [
-        {
-            "id": "DEMO-CASE-7",
-            "number": "0007",
-            "title": "代理主管下載報表",
-            "description": "代理主管需要七天的報表下載權限，跨部門拒絕。",
-            "account": "澄光零售",
-            "contact": "Jamie",
-            "opportunities": [{"name": "Analytics", "stage": "Proposal"}],
-            "priority": "High",
-            "status": "Working" if refresh else "New",
-            "created": "2026-02-01T00:00:00Z",
-            "modified": "2026-02-03T00:00:00Z" if refresh else "2026-02-01T00:00:00Z",
-        }
-    ]
+CASE_ID = "500Hs00001Zt7QaIAJ"
+
+
+def builtin_cases(previous=None):
+    """內建 Salesforce 連線的客訴案件。首次同步取得新案件，下一次同步案件轉為處理中。"""
+    at = now().isoformat(timespec="milliseconds") + "Z"
+    if previous is None:
+        return [
+            {
+                "id": CASE_ID,
+                "number": "00001027",
+                "title": "代理主管下載報表",
+                "description": "代理主管需要七天的報表下載權限，跨部門拒絕。",
+                "account": "澄光零售",
+                "contact": "Jamie Lin",
+                "opportunities": [{"name": "Analytics", "stage": "Proposal"}],
+                "priority": "High",
+                "status": "New",
+                "created": at,
+                "modified": at,
+            }
+        ]
+    if previous.get("status") == "New":
+        return [{**previous, "status": "Working", "modified": max(at, previous["modified"])}]
+    return [previous]
 
 
 @router.get("/crm")
@@ -162,7 +178,7 @@ def crm(s: DB, m: Actor):
 
 @router.post("/crm/sync")
 def sync_crm(s: DB, m: Editor, mode: Literal["Mock", "Live"] = "Mock", full: bool = False):
-    check(mode != "Mock" or m.demo, "Demo only")
+    check(mode != "Mock" or m.demo, "Not available in this workspace")
     existing = {
         x.external: x
         for x in s.scalars(scoped(Source, m).where(Source.provider == "Salesforce", Source.mode == mode))
@@ -176,7 +192,8 @@ def sync_crm(s: DB, m: Editor, mode: Literal["Mock", "Live"] = "Mock", full: boo
             since = utc(since).replace(tzinfo=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         cases = SalesforceAdapter(s.get(Org, m.organization_id).slug).cases(None if full else since)
     else:
-        cases = mock_cases(bool(existing))
+        previous = existing.get(CASE_ID)
+        cases = builtin_cases(previous.data if previous else None)
     changes = 0
     for x in cases:
         old = existing.get(x["id"])
@@ -263,21 +280,35 @@ class GraphAdapter:
             return p.read(c, path, {"$format": "text/vtt"}, raw=True)[:120000]
 
 
+# 外部頁面的可見性確認結果短暫保留，同一請求或連續瀏覽不必逐頁重新讀取外部服務。
+VISIBLE_SECONDS = 60
+checked = OrderedDict()
+
+
 def still_visible(s, m, x):
     try:
         if x.owner_id != m.user_id:
             return False
         meta = x.metadata_json
+        if x.kind not in ("Confluence", "Meeting"):
+            return False
+        authorized(s, m, "CONFLUENCE" if x.kind == "Confluence" else "GRAPH")
+        key = (m.id, x.id)
+        if monotonic() - checked.get(key, -VISIBLE_SECONDS) < VISIBLE_SECONDS:
+            return True
+        checked.pop(key, None)
         if x.kind == "Confluence":
-            authorized(s, m, "CONFLUENCE")
             _, _, rev = ConfluenceAdapter().page(meta["page"])
-            return rev == meta["revision"]
-        if x.kind == "Meeting":
-            authorized(s, m, "GRAPH")
-            return GraphAdapter().transcript(meta["meeting"], meta["transcript"]) == x.body
+            visible = rev == meta["revision"]
+        else:
+            visible = GraphAdapter().transcript(meta["meeting"], meta["transcript"]) == x.body
+        if visible:
+            checked[key] = monotonic()
+            while len(checked) > 2048:
+                checked.popitem(last=False)
+        return visible
     except (HTTPException, p.Upstream, ValueError, AttributeError, KeyError, TypeError):
         return False
-    return False
 
 
 class Page(Body):
@@ -286,27 +317,36 @@ class Page(Body):
     revised: bool = False
 
 
+PAGE_TITLE = "報表下載權限規格"
+
+
+def page_text(version):
+    """內建 Confluence 規格頁內容，第 2 版把代理權限有效期由三天改為七天。"""
+    days = "七天" if version >= 2 else "三天"
+    return "代理主管可下載所屬部門報表。代理權限有效期為" + days + "。必須驗證到期日及角色。"
+
+
+def page_source(mode, page):
+    return ("Live/wiki/" if mode == "Live" else "wiki/pages/") + page
+
+
 @router.post("/knowledge/confluence")
 def confluence(body: Page, s: DB, m: Editor):
-    check(body.mode != "Mock" or m.demo, "Demo only")
+    check(body.mode != "Mock" or m.demo, "Not available in this workspace")
     if body.mode == "Live":
         authorized(s, m, "CONFLUENCE")
         title, content, revision = ConfluenceAdapter().page(body.page)
     else:
-        title = "報表下載權限規格"
+        title = PAGE_TITLE
         revision = 2 if body.revised else 1
-        content = (
-            "代理主管可下載所屬部門報表。代理權限有效期為"
-            + ("七天" if body.revised else "三天")
-            + "。必須驗證到期日及角色。"
-        )
+        content = page_text(revision)
     item = index_document(
         s,
         m,
         title,
         content,
         "Confluence",
-        body.mode + "/wiki/" + body.page,
+        page_source(body.mode, body.page),
         "private",
         body.mode,
         {"page": body.page, "revision": revision},

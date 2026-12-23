@@ -154,7 +154,7 @@ def self_repo(name):
 
 @router.post("/repos")
 def create(body: Create, s: DB, m: Editor):
-    check(body.mode != "Mock" or m.demo, "Demo only")
+    check(body.mode != "Mock" or m.demo, "Not available in this workspace")
     name = body.name.lower()
     check(re.fullmatch(NAME, name), "Invalid repository", 422)
     if body.mode == "Live":
@@ -181,7 +181,11 @@ class Sync(Body):
 def sync(repo_id: UUID, body: Sync, s: DB, m: Editor):
     repo = get(s, m, Repo, repo_id, True)
     check(repo.enabled, "Disabled", 409)
-    check(repo.mode == "Mock" or body.scenario == "normal", "Mock only", 422)
+    check(
+        repo.mode == "Mock" or body.scenario == "normal",
+        "Sync scenarios apply to built-in repositories only",
+        422,
+    )
     check(not repo.retry or repo.retry <= now(), "Retry later", 429)
     ok = update(s, repo, scenario=body.scenario)
     log(s, m, "repo-sync", repo=repo.id, success=ok)

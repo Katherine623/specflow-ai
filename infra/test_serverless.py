@@ -80,16 +80,21 @@ with db.engine.connect() as c:
     assert not c.exec_driver_sql("SELECT has_table_privilege('alembic_version','UPDATE')").scalar()
 out=[]
 workflow.enqueue=lambda url,job: out.append(job)
-def call(method,path,body=None,token=admin,expected=200):
+session=None
+def call(method,path,body=None,token=None,expected=200):
+    headers={"content-type":"application/json","x-specflow-origin":os.environ["TEST_ORIGIN"]}
+    if token or session:
+        headers["authorization"]="Bearer "+(token or session)
     event={"version":"2.0","requestContext":{"http":{"method":method,"path":"/api/"+path,"sourceIp":"127.0.0.1"}},
-           "headers":{"authorization":"Bearer "+token,"content-type":"application/json",
-                      "x-specflow-origin":os.environ["TEST_ORIGIN"]},"rawQueryString":"",
-           "body":json.dumps(body) if body is not None else ""}
+           "headers":headers,"rawQueryString":"","body":json.dumps(body) if body is not None else ""}
     resp=entry.http(event,None)
     assert resp['statusCode']==expected,(method,path,resp['statusCode'])
     return json.loads(resp['body'])
 assert call("GET","access")=={"signup":False,"auto_demo":False}
 assert call("GET","accounts")==[]
+call("GET","me",token=admin,expected=401)
+call("POST","access/token",{"token":"x"*48},expected=401)
+session=call("POST","access/token",{"token":admin})["token"]
 call("GET","me",token="unknown",expected=401)
 assert call("GET","me")["role"]=="Admin"
 doc=call("POST","requirements",dict(project="test",title="Launch",source="Email",
@@ -100,7 +105,7 @@ msg={"messageId":"1","eventSourceARN":"local-queue","body":out.pop()}
 assert entry.analyze_batch({"Records":[msg,msg]},None)=={"batchItemFailures":[]}
 assert call("GET",path)["version"]==2
 assert entry.synchronize({"action":"sync"},None)=={"jira":0}
-print("PASS: ZIP, guarded upgrade, drift rollback, migrations x2, restricted runtime, non-demo HTTP, async job, duplicate, schedule")
+print("PASS: ZIP, guarded upgrade, drift rollback, migrations x2, restricted runtime, token exchange, HTTP, async job, duplicate, schedule")
 """
 
 

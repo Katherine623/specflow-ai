@@ -1,6 +1,7 @@
 """獨立合成標註集，僅離線執行，無任何服務授權需求。"""
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from time import perf_counter
@@ -46,6 +47,15 @@ def predict(task, x):
     raise ValueError("Unknown task")
 
 
+# 不含任何規則的對照組。對照組分數接近時，代表該任務的標註無法區分系統品質。
+BASELINES = {
+    "analysis": ("echo_sentences", lambda x: [p for p in re.split("[。；;]", x) if p.strip()]),
+    "missing": ("always_blocking", lambda x: ["blocking"]),
+    "conflict": ("text_differs", lambda x: ["conflict" if x[0] != x[1] else "consistent"]),
+    "cases": ("echo_input", lambda x: [x["category"], x["criterion"]]),
+}
+
+
 def evaluate():
     fixtures = json.loads(DATA.read_text(encoding="utf8"))
     samples = []
@@ -69,6 +79,15 @@ def evaluate():
         samples.append({"id": item["id"], "prediction": prediction, "exact": truth == guessed})
     groups = Counter(x["task"] for x in fixtures)
     n = len(fixtures)
+    baselines = {
+        task: {
+            "name": name,
+            "exact": sum(
+                set(guess(x["input"])) == set(x["labels"]) for x in fixtures if x["task"] == task
+            ),
+        }
+        for task, (name, guess) in BASELINES.items()
+    }
 
     def rate(a, b):
         return round(a / b, 5) if b else None
@@ -93,6 +112,7 @@ def evaluate():
         "per_group_exact": {
             task: sum(x["exact"] for x in samples if x["id"].startswith(task + "-")) for task in groups
         },
+        "baselines": baselines,
         "samples": samples,
         "live": None,
         "human": None,

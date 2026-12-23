@@ -7,6 +7,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from . import nova
+from .ai import AnalysisError, excerpt
 from .db import env
 
 PROMPT = "ollama-local-v1"
@@ -56,7 +57,10 @@ class Draft(BaseModel):
 
 def convert(draft, inputs):
     data = draft.model_dump()
-    feature = {"requirement": data.pop("requirement"), "evidence": inputs["original"]}
+    # 長原文只引用與模型摘要最相關的一句，避免引文超過欄位上限。
+    hint = " ".join((data["requirement"], data["summary"], data["goal"], data["issue_summary"]))
+    evidence = excerpt(inputs["original"], hint)
+    feature = {"requirement": data.pop("requirement"), "evidence": evidence}
     for category in CATEGORIES:
         item = data.pop(category)
         feature[category] = "Given {given} When {when} Then {then}".format(**item)
@@ -89,9 +93,13 @@ class OllamaProvider:
     model = MODEL
     prompt_version = PROMPT
 
+    def __init__(self):
+        self.trace = {}
+
     def generate(self, inputs):
+        self.trace = {}
         if not enabled():
-            raise ValueError("Local inference disabled")
+            raise AnalysisError("provider_disabled", "Local inference disabled")
         payload = {
             "標題": inputs.get("title", ""),
             "original": inputs["original"],
@@ -101,11 +109,16 @@ class OllamaProvider:
             base_url="http://127.0.0.1:11434", trust_env=False, follow_redirects=False, timeout=170
         ) as c:
             info = c.get("/api/tags").raise_for_status().json()
-            if not any(
-                x["name"] == self.model and x.get("size", 0) > 0 and not x.get("remote_host")
-                for x in info["models"]
-            ):
-                raise ValueError("Missing local model")
+            local = next(
+                (
+                    x
+                    for x in info["models"]
+                    if x["name"] == self.model and x.get("size", 0) > 0 and not x.get("remote_host")
+                ),
+                None,
+            )
+            if not local:
+                raise AnalysisError("provider_unavailable", "Missing local model")
             r = (
                 c.post(
                     "/api/chat",
@@ -123,12 +136,28 @@ class OllamaProvider:
                 .raise_for_status()
                 .json()
             )
+        content = (r.get("message") or {}).get("content")
+        digest = str(local.get("digest") or "")[:12]
+        self.trace = {
+            "raw": _payload(content),
+            "input_tokens": r.get("prompt_eval_count"),
+            "output_tokens": r.get("eval_count"),
+            "model": f"{self.model}@{digest}" if digest else self.model,
+        }
         if (
             r.get("model") != self.model
             or not r.get("done")
             or r.get("done_reason") != "stop"
             or not r.get("eval_count")
+            or not isinstance(content, str)
         ):
-            raise ValueError("Incomplete local inference")
-        draft = Draft.model_validate_json(r["message"]["content"])
-        return convert(draft, inputs), r["prompt_eval_count"], r["eval_count"]
+            raise AnalysisError("output_incomplete", "Incomplete local inference")
+        draft = Draft.model_validate_json(content)
+        return convert(draft, inputs), self.trace["input_tokens"], self.trace["output_tokens"]
+
+
+def _payload(content):
+    try:
+        return json.loads(content)
+    except (TypeError, ValueError):
+        return content

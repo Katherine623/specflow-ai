@@ -71,7 +71,7 @@ def main():
     parser.add_argument("--configure", action="store_true", help="首次設定專用 OAuth App")
     args = parser.parse_args()
     if DEMO or env("JIRA_MODE") != "live" or env("JIRA_AUTH_MODE") != "oauth":
-        raise SystemExit("請先在非示範環境啟用 Jira OAuth。")
+        raise SystemExit("請先關閉內建帳號登入（DEMO_LOGIN=false）再啟用 Jira OAuth。")
     who = oauth.binding()
     if args.configure:
         client_id = input("Client ID > ").strip()

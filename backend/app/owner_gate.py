@@ -12,9 +12,13 @@ from pathlib import Path
 from secrets import token_urlsafe
 
 from .owner_password import parse_record, verify
+from .ratelimit import Window
 
 NAME = "__Host-specflow-owner"
 LIFETIME = 3600
+UNLOCK_ATTEMPTS = 10
+# 每個 Lambda 容器分別計數。來源位址由 aws_entry 在確認 CloudFront 來源後填入。
+unlocks = Window()
 
 
 def signature(key: str, value: str) -> str:
@@ -37,10 +41,34 @@ def remaining(event, key):
     return 0
 
 
-def response(status, data, cookie=None):
+def plausible(event):
+    """只檢查 Cookie 格式與期限，不讀取擁有者紀錄；簽章仍由 remaining 驗證。"""
+    jar = SimpleCookie()
+    try:
+        for part in event.get("cookies") or []:
+            jar.load(part)
+        if NAME not in jar:
+            return False
+        value, mac = jar[NAME].value.rsplit(".", 1)
+        ttl = int(value.split(".", 1)[0]) - int(time.time())
+        return 0 < ttl <= LIFETIME and len(mac) == 64
+    except (ValueError, CookieError, AttributeError, TypeError):
+        return False
+
+
+def needs_record(event):
+    """登入頁狀態、擁有者操作與看似有效的 Cookie 才需要讀取擁有者紀錄。"""
+    path = event.get("rawPath", "")
+    method = event.get("requestContext", {}).get("http", {}).get("method")
+    return (
+        path.startswith("/api/owner/") or (path == "/api/access" and method == "GET") or plausible(event)
+    )
+
+
+def response(status, data, cookie=None, headers=None):
     result = {
         "statusCode": status,
-        "headers": {"content-type": "application/json", "cache-control": "no-store"},
+        "headers": {"content-type": "application/json", "cache-control": "no-store", **(headers or {})},
         "body": json.dumps(data if isinstance(data, dict) else {"detail": data}),
     }
     if cookie is not None:
@@ -80,6 +108,9 @@ def authorize(event, key):
         if path == "/api/owner/lock":
             return response(200, "Locked", "")
         if path == "/api/owner/unlock":
+            ip = event.get("requestContext", {}).get("http", {}).get("sourceIp")
+            if ip and unlocks.exceeded(ip, UNLOCK_ATTEMPTS, time.monotonic()):
+                return response(429, "Retry later", headers={"retry-after": "60"})
             body = event.pop("body", None)
             if body not in (None, ""):
                 try:

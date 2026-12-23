@@ -13,6 +13,7 @@ from .rc import (
     connectors,
     coordination,
     copilot,
+    hub,
     impact,
     knowledge,
     meetings,
@@ -101,6 +102,7 @@ app.include_router(work.router, prefix="/api")
 app.include_router(briefing.router, prefix="/api")
 app.include_router(coordination.router, prefix="/api")
 app.include_router(tpm.router, prefix="/api")
+app.include_router(hub.router, prefix="/api")
 
 
 if env("WEB_ROOT"):

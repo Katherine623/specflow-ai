@@ -40,7 +40,12 @@ def repo(client, pm, target):
 
 
 def test_github(client, pm, repo, access, monkeypatch):
-    assert git.refs("chore/SF-33 req-0012 MOCK-0031-2") == {"SF-33", "REQ-0012", "MOCK-0031-2"}
+    assert git.refs("chore/SF-33 req-0012 MOCK-0031-2 SPEC-202") == {
+        "SF-33",
+        "REQ-0012",
+        "MOCK-0031-2",
+        "SPEC-202",
+    }
     view = client.get("/api/repos", headers=pm).json()
     link = next(x for x in view["links"] if x["repo_id"] == repo)
     assert link["state"] == "Suggested" and link["files"]
@@ -303,6 +308,63 @@ def test_sources_live(monkeypatch):
     assert SalesforceAdapter("org").cases(None) == []
     assert ConfluenceAdapter().page("2") == ("kb", "確認", 2)
     assert GraphAdapter().transcript("m", "t") == "WEBVTT"
+
+
+def test_salesforce_batches_and_visibility_cache(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.rc import sources
+
+    monkeypatch.setattr(providers, "allowed", lambda *a: True)
+    monkeypatch.setenv("SALESFORCE_URL", "https://demo.my.salesforce.com")
+    accounts = [f"001{n:015d}" for n in range(250)]
+    queries = []
+
+    def handler(r):
+        query = r.url.params["q"]
+        queries.append(query)
+        if "FROM Case" in query:
+            records = [
+                {
+                    "Id": f"500{n:015d}",
+                    "CaseNumber": str(n),
+                    "Subject": "s",
+                    "Description": "d",
+                    "Priority": "High",
+                    "Status": "New",
+                    "CreatedDate": "2026-01-01T00:00:00Z",
+                    "LastModifiedDate": "2026-01-01T00:00:00Z",
+                    "AccountId": account,
+                }
+                for n, account in enumerate(accounts)
+            ]
+            return httpx.Response(200, json={"records": records})
+        return httpx.Response(200, json={"records": []})
+
+    monkeypatch.setattr(
+        providers,
+        "session",
+        lambda url, _: httpx.Client(base_url=url, transport=httpx.MockTransport(handler)),
+    )
+    assert len(sources.SalesforceAdapter("org").cases(None)) == 250
+    deals = [q for q in queries if "FROM Opportunity" in q]
+    assert len(deals) == 3 and all(q.count("'001") <= 100 for q in deals)
+
+    calls = []
+    monkeypatch.setattr(sources, "authorized", lambda *a: None)
+    monkeypatch.setattr(
+        sources.ConfluenceAdapter, "page", lambda self, page: calls.append(page) or ("kb", "x", 2)
+    )
+    member = SimpleNamespace(id="m", user_id="u")
+    doc = SimpleNamespace(
+        id="d", owner_id="u", kind="Confluence", metadata_json={"page": "2", "revision": 2}
+    )
+    assert sources.still_visible(None, member, doc) and sources.still_visible(None, member, doc)
+    assert len(calls) == 1
+    assert not sources.still_visible(None, SimpleNamespace(id="x", user_id="other"), doc)
+    old = SimpleNamespace(**{**vars(doc), "id": "e", "metadata_json": {"page": "2", "revision": 1}})
+    assert not sources.still_visible(None, member, old) and not sources.still_visible(None, member, old)
+    assert len(calls) == 3
 
 
 def test_meeting(client, pm, access):

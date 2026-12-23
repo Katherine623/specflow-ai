@@ -53,8 +53,10 @@ def call_bridge(data):
     import boto3
     from botocore.config import Config
 
+    from .ai import AnalysisError
+
     if not bridge():
-        raise ValueError("Private analysis unavailable")
+        raise AnalysisError("provider_disabled", "Private analysis unavailable")
     client = boto3.client(
         "lambda",
         region_name="ap-northeast-1",
@@ -67,31 +69,32 @@ def call_bridge(data):
     )
     response = client.invoke(FunctionName=bridge(), InvocationType="RequestResponse", Payload=data)
     if response.get("FunctionError") or response["StatusCode"] != 200:
-        raise ValueError("Invalid inference response")
+        raise AnalysisError("provider_unavailable", "Invalid inference response")
     result = json.loads(response["Payload"].read())
-    if result.get("error"):
-        raise ValueError("Inference unavailable")
+    if not isinstance(result, dict) or result.get("error"):
+        raise AnalysisError("provider_unavailable", "Inference unavailable")
     return result
 
 
 def convert(data, inputs):
     """模型提供內容和逐字引文，後端負責編號、審查狀態與追溯關聯。"""
-    from .ai import Result, validate
+    from .ai import MAX_TEXT, AnalysisError, Result, validate
 
     def strings(obj, keys):
         if not isinstance(obj, dict) or not all(
             isinstance(obj.get(k), str) and obj[k].strip() for k in keys.split()
         ):
-            raise ValueError("Incomplete analysis")
+            raise AnalysisError("output_schema", "Incomplete analysis")
 
     strings(data, "summary objective role goal benefit priority_reason issue_summary priority")
     for key in ("features", "risks", "questions", "impact", "nonfunctional"):
         if not isinstance(data.get(key), list) or (not data[key] and key != "questions"):
-            raise ValueError("Missing analysis section")
+            raise AnalysisError("output_schema", "Missing analysis section")
     features = data["features"]
     for feature in features:
         strings(feature, "requirement evidence " + " ".join(CATEGORIES))
-    anchor = features[0]["evidence"]
+    # 引文取逐字片段的開頭，維持可追溯且不超過欄位上限。
+    anchor = features[0]["evidence"][:MAX_TEXT]
 
     def item(code, text, kind="proposed", ref=anchor, **extra):
         return dict(
@@ -109,7 +112,7 @@ def convert(data, inputs):
     functional, criteria, risks = [], [], []
     for i, feature in enumerate(features, 1):
         code = f"FR-{i:03}"
-        ref = feature["evidence"]
+        ref = feature["evidence"][:MAX_TEXT]
         functional.append(item(code, feature["requirement"], "inferred", ref))
         for cat in CATEGORIES:
             criteria.append(
