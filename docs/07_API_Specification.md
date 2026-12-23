@@ -247,3 +247,24 @@ POST /api/requirements/{rid}/analyze 仍要求 PM 或 Admin 與當前 revision�
 - `GET /api/briefing` 按需求整理，未綁需求的未完成任務各列一項。有多個任務時，顯示的下一步、連結、負責人和日期對應同一工作。專案 `nearest` 保留最近交期。
 - `POST /api/copilot` 支援 `get_decisions` 與 `get_assigned_tasks`。前者查待決策，後者限指派給目前成員的未完成任務。選定需求時不帶入整個專案的決策。
 - `POST /api/advice/preview` 的 `focus` 按所選範圍取今日事項。預覽不執行模型，正式送出沿用逐次確認流程。
+
+## 2026-12-23 正式系統化改版
+
+**整合中心**
+- `GET /api/hub`（所有成員）回傳 `systems`（依 salesforce、confluence、jira、github 排序，含 `status` 為 `active` 或 `not_configured`、`last_sync`、中英文摘要）及最近 30 筆 `events`。事件由既有資料表推導，不新增資料表。
+- `POST /api/hub/{system}/sync`（PM、Admin）推進該系統的內建連線並回傳 `{"event"}`。沒有新資料時回 409「Nothing new to sync」，未連線回 409「Integration not connected」，其他角色回 403。
+- 事件的 `action` 為 `{"kind":"link","href",...}` 或 `{"kind":"post","path",...}`。post 成功後若回傳 `id`，前端導向該需求。
+
+**登入與成員**
+- `POST /api/access/token`：以 `ADMIN_TOKEN` 或邀請碼換發 12 小時 session，與登入共用每分鐘 20 次的頻率限制。API 不再直接接受永久金鑰作為 Bearer。
+- 邀請碼 72 小時後失效。`POST /api/members/{id}/invite`（Admin）重新產生，舊碼立即失效。
+- `DELETE /api/members/{id}`（Admin）停用成員並撤銷所有 session 與登入方式，不能停用自己或工作區擁有者。成員清單項目新增 `disabled`、`pending`。
+
+**狀態判定**
+- 逾期、開發完成、待驗收、受阻與完成統一由後端 `rc/state.py` 判定，工作總覽、風險、管理報表與 AI 助手共用。只有尚未完成的工作才算逾期；Jira 完成只代表開發完成，驗收仍以人工簽核為準。
+- 工作區關閉 Jira 時，追溯與發布準備不再要求 Jira 工單關聯。
+
+**分析與同步**
+- AI 分析的文字欄位與清單數量有上限，格式檢查改為線性時間，超出時回 422。
+- 分析失敗會保存模型原始輸出、用量和固定錯誤代碼（例如 `criteria_format`、`provider_timeout`）。`/recover` 會還原分析前的狀態。
+- 內建工單編號改為 `SPEC-{需求編號×100＋版本}`，例如 `SPEC-202`。`sf-` 開頭的標籤保留給系統對帳使用。

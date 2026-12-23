@@ -59,6 +59,10 @@ flowchart LR
 - Lambda 位於兩個雙棧子網路。資料庫走私有 IPv4。Secrets Manager 和 SQS 透過 IPv6 對外 HTTPS，沒有建立 NAT Gateway、RDS Proxy 或常駐主機。實機需確認[雙棧 Lambda](https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html)、DNS、[東京 SQS 端點](https://docs.aws.amazon.com/general/latest/gr/sqs-service.html)和 Secrets Manager 可達。僅提供 IPv4 的第三方服務需要另行規劃出口。
 - 分析工作使用單筆投遞，SQS 只保存 UUID。領取時核對工作所屬組織、角色、版本及分析模式。領取成功後才呼叫提供者。結果仍由現有版本、使用量及稽核紀錄保存。尚未領取的傳輸錯誤會回復先前需求狀態。領取後若程序突然中斷，重送不會再次付費分析，請在五分鐘後檢查分析紀錄再執行復原。失敗佇列需由維運檢視，沒有自動重放。
 - 同步排程選用台北時間週一至週五 09:00 到 17:45，每 15 分鐘執行一次。沿用 Jira 和 GitHub 到期篩選、去重與異常處理。試點預設 Mock，第三方 Live、Webhook 公開入口、Cognito 和外部付費模型均未啟用。單一 IP 限制也會擋下外部 Webhook。
+- 未帶擁有者 Cookie 的 API 請求（`GET /api/access` 與 `/api/owner/*` 除外）由 Lambda 直接回 401，不讀取 Secrets Manager。擁有者密碼紀錄在每個容器最多沿用 60 秒，更換網站密碼後最慢 60 秒在所有容器生效，期間舊密碼與舊登入仍可能有效。
+- 確認來源密鑰後，Lambda 以 CloudFront 附加在 `X-Forwarded-For` 末端的連線位址作為使用者來源，忽略使用者自帶的前段位址及 API Gateway 附加的節點位址。`/api/owner/unlock` 每個來源位址每分鐘最多 10 次，各容器分別計算，超過時回 429 並附 `Retry-After: 60`。
+- 應用程式登入端點（含 `/api/access/token`）每個來源位址每分鐘 20 次，與一般請求分開計數。一般請求同時依工作階段（`API_REQUESTS_PER_MINUTE`，預設 600）及來源位址（`API_IP_REQUESTS_PER_MINUTE`，預設為前者的五倍）限制。
+- 管理員金鑰與邀請碼須先以 `POST /api/access/token` 換發 12 小時工作階段，原值不能直接呼叫 API。邀請碼自簽發起 72 小時內有效，逾期需由管理員重新產生（`POST /api/members/{id}/invite`）。停用成員（`DELETE /api/members/{id}`）會撤銷工作階段、邀請碼與密碼登入，名單保留原角色並標示已停用。
 
 ## 先在本機驗證
 
@@ -115,6 +119,8 @@ if ($LASTEXITCODE) { throw '入口上傳失敗' }
 
 Aurora 設定 0 至 2 ACU，無連線五分鐘後可休眠。首次喚醒通常約 15 秒，長時間閒置可能更久。[AWS 休眠條件](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2-auto-pause.html)說明維護和其他例外。儲存、I/O、快照、Secrets Manager、日誌及流量仍可能收費。記得把排程喚醒時間算入預算，實際費用以 [Aurora 計價](https://aws.amazon.com/rds/aurora/pricing/)及目標帳號帳單為準。
 
+範本提供選用的預算警示。部署時填入 `BudgetEmail`（可另設 `BudgetLimitUSD`，預設 10 美元）會建立每月成本預算，實際花費達 80% 及 100% 時寄信通知。預算以整個 AWS 帳號計算，不只此堆疊。`BudgetEmail` 留空時不建立任何資源。[AWS Budgets 說明](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html)
+
 ## 本機介面改版的更新程序
 
 2026 年 12 月 21 日的改版只在本機完成。上方「登入與現場展示」仍描述先前已部署的站台。以下步驟僅在擁有者另行同意更新與相關費用後執行。請勿把建立新站台的參數直接套到既有站台。
@@ -136,6 +142,8 @@ Aurora 設定 0 至 2 ACU，無連線五分鐘後可休眠。首次喚醒通常�
 3. [部署程式](../infra/deploy.py) 先核對站台類型、登入設定和舊版 ZIP，再比較 Alembic 遷移檔。分批上傳帶雜湊的靜態檔，逐一更新 Analysis、Sync 和 Http 程式，確認雜湊後才發布入口。最後更新 CloudFront 快取。不更新 Migrate，不執行資料庫遷移，不變更 IAM、IP、密碼、排程或網路。舊前端資產保留。若遷移有異動會先停止，需審核相容性並另行授權部署。基礎設施範本變動也要另外審查。日後手動更新 SAM 堆疊時，請重新打包目前已核准的程式，防止範本指向較舊的 ZIP。
 4. 短期身分直接授權更新指定 Lambda 程式及站台檔案。可寫入 main 的人會影響實際服務。合併前請審查程式、工作流程和相依套件。網站登入密碼不提供給 CI。部署後應以乾淨瀏覽器確認公開預覽、擁有者登入與登出。
 5. 暫停後續部署時，將儲存庫 Settings → Secrets and variables → Actions → Variables 的 `SPECFLOW_DEPLOY` 改為 `disabled`，設回 `enabled` 即可恢復下次推送。已開始的執行不會因此中止。發生更新錯誤時會在同一工作內嘗試回復已變動的入口和 Lambda。若工作遭中斷、逾時或回復不完整，需檢查各函式版本和站台入口。經核准後可用 `git revert` 還原造成問題的程式，再推送到 main。GitHub Actions 和 AWS 用量可能產生費用。
+
+GitHub Actions 只更新三個 Lambda 的程式及網站靜態檔，不會套用 `infra/serverless.yaml` 的變更。範本調整（例如加上預算警示）須由管理員在本機手動執行 `sam deploy`：先以 main 目前通過的版本重新打包，以 `aws cloudformation describe-stacks --stack-name specflow-showcase` 查回並逐一沿用所有現有參數值，再加上 `BudgetEmail=<通知信箱>`。執行前審閱變更集，只應新增 `CostBudget`，不得出現資源替換或刪除。
 
 
 ## 既有站台的交期欄位升級

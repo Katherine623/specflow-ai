@@ -9,7 +9,7 @@ AI-Powered Technical Project Management Assistant · TPM 工作區
 
 本機先開啟[獨立預覽](http://127.0.0.1:5188/)。尚未啟動時依[本機預覽步驟](docs/Workday_UX.md#本機預覽)執行。首次登入會建立本機工作區並載入虛構的交付資料。工作總覽會顯示目前工作區的風險、待辦與下一步。
 
-使用模擬工作區時，不需要 Jira 帳號或 API 金鑰。從右上角帳號選單查看資料來源，在「設定 → 服務連線」核對實際連線狀態。以有編輯權限的角色開啟已建單需求，選取「Jira 交付 → 模擬同步情境 → 開發延期」，再按「立即同步」。變更只保存在該工作區。工單完成後仍須獨立驗收。
+使用內建連線時，不需要 Jira、Salesforce、Confluence 或 GitHub 帳號。從右上角帳號選單開啟「整合中心」，依序對 Salesforce、Confluence、Jira、GitHub 按「立即同步」，可以看到新客訴、規格改版、交期延誤與 CI 失敗如何反映到需求和專案。這些外部資料由 SpecFlow 內建連線產生，只保存在該工作區，不會連到真實系統。介面一律使用正式系統的用語，展示時請說明資料為虛構情境。工單完成後仍須獨立驗收。
 
 一般開發環境使用 `docker compose up --build`，開啟 [工作總覽](http://localhost:5173/)。AWS 站台提供公開空白預覽，只有擁有者能登入私人工作區。推送到 main 且測試和版本核對通過後會[自動部署](docs/27_AWS_Serverless.md#github-自動更新私用站)。詳見[登入與現場展示](docs/27_AWS_Serverless.md#登入與現場展示)。
 
@@ -44,10 +44,10 @@ docker compose up --build
 - 初次啟動自動建立 PostgreSQL、執行 Alembic 與種子資料。既有租戶不重複填入種子。主機只綁定 127.0.0.1，資料庫不公開連接埠。
 ## 兩分鐘試用
 先在登入頁選擇示範環境。
-1. 選「新增需求 → 載入範例 → 部門報表下載權限」，再選「AI 分析」。
-2. 打開左側原文、右側「原文引用」和「待確認問題」。點「帶入示範答覆 → 依答覆重新分析 → 確認」。
+1. 選「新增需求 → 套用需求範本 → 部門報表下載權限」，再選「AI 分析需求」。
+2. 打開左側原文、右側「原文引用」和「待確認問題」。點「套用建議答覆 → 依答覆重新分析 → 確認」。
 3. 編輯需求摘要，按「完成」及「儲存草稿」。比對「AI 原始輸出」或「歷史版本」。
-4. 檢查驗收與 Jira 預覽。按「核准需求」並確認，再按「建立 Jira 議題」，選 success 確認。重整後可看到 MOCK 編號。換案例時可選 lost 或 timeout 演練對帳。
+4. 檢查驗收與 Jira 預覽。按「核准需求」並確認，再按「建立 Jira 議題」並確認。重整後可看到 SPEC 開頭的工單編號。
 5. [完整操作手冊](docs/17_User_Manual.md) 包含角色、設定、表單、審核、失敗恢復與五個案例。[英文逐字稿](docs/18_Demo_Script.md) 含按鍵和時間。[測試與追溯](docs/13_Requirements_Traceability_Matrix.md) 涵蓋各版驗收條件。
 ## Demo 與 Live
 沒有 .env 時，本機允許建立工作區，亦可手動進入示範環境。登入令牌保存在當前瀏覽器分頁。Demo 模擬身分可切換，僅適合本機，不要對外開放。
@@ -59,7 +59,7 @@ docker compose up --build
 5. API 由 [OpenAI Structured Outputs 文件](https://developers.openai.com/api/docs/guides/structured-outputs) 與 [Atlassian Jira Cloud v3](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/) 設計。[API 規格](docs/07_API_Specification.md) 含連線與對帳依據。正式 SaaS 試點前仍須強化企業認證、憑證輪替、租戶級配置、TLS、資料保留與監控。
 ## Sprint 7–8 交付追蹤
 - 既有環境請先備份 PostgreSQL。執行 `docker compose up --build -d --wait` 會套用 Alembic 並為已建單版本補快照。沿用原有資料庫與 volumes，不需清空資料。
-- 在 [需求清單](http://localhost:5173/requirements) 選「開發中」或「已逾期」，點列尾的詳情按鈕查看 Jira。使用 PM 或 Admin，在 Mock 同步情境選「開發延期」後按「立即同步」。再選「工單完成」和「重新開啟」，到「活動時間軸」核對轉換。這些操作會在本機新增同步紀錄。
+- 在 [需求清單](http://localhost:5173/requirements) 選「開發中」或「已逾期」，點列尾的詳情按鈕查看 Jira。使用 PM 或 Admin 到「整合中心」對 Jira 按「立即同步」，會依序出現交期延誤、受阻、測試中、完成與重新開啟，再到需求的「活動時間軸」核對轉換。這些操作會在本機新增同步紀錄。
 - 清單預設顯示最近成功建單的版本。需求審核、Jira 開發和使用者驗收各自判讀。背景工作預設每 15 分鐘讀取，每次更新清單按重新整理即可查看新快照。Live 讀取及外部 Webhook 預設關閉。
 - 在根目錄執行 `docker compose exec -T backend python -m app.jira_probe` 可離線檢查。詳見[操作手冊](docs/17_User_Manual.md)、[唯讀沙箱驗證](docs/21_Jira_Delivery.md)及[本次檔案清單](docs/22_Sprint_7_8_Changes.md)。
 ## 專案與分工
