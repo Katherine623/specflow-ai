@@ -110,3 +110,7 @@ docker compose exec -T backend alembic check
 ### 私人站的 AI 操作
 
 打開「AI 助手」輸入問題，可直接查工作區，或按「詢問 Bedrock」查看將送出的內容。選「確認送出這一次」後才會產生付費推論。首頁的今日優先事項、專案風險及交期、需求變更、追問信、測試案例與雙語週報也有相同操作。工作區仍可使用原有規則整理資料。詳見[部署與費用](docs/27_AWS_Serverless.md)與[API](docs/07_API_Specification.md)。
+
+### 隔離工作區的本機分析
+
+已安裝 Ollama 且已有本機模型 \`llama3.2:latest\` 時，可在本機開發後端設定 \`APP_ENV=development\`、\`DEMO_LOGIN=false\`、\`AI_MODE=ollama\`，並核對 \`LIVE_ORG\` 為指定工作區。只呼叫同一台電腦的 \`127.0.0.1:11434\`，不會自動下載模型。需求標題、原文和補充答覆交由本機模型分析。模型執行失敗時保留原始需求，須修正後重新分析。此選項僅用於需求分析，正式 AWS 持續沿用原設定。

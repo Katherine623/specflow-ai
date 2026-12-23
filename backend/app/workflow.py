@@ -60,7 +60,7 @@ def analyze(rid: UUID, body: Analyze, s: DB, m: Editor, response: Response, task
         requirement_id=r.id,
         provider=mode,
         model=provider.model,
-        prompt_version=nova.PROMPT if private_model else ai.PROMPT,
+        prompt_version=nova.PROMPT if private_model else getattr(provider, "prompt_version", ai.PROMPT),
         inputs=inputs,
     )
     s.add(a)

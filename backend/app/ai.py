@@ -502,6 +502,10 @@ class LocalSeedProvider(MockProvider):
 
 
 def provider(mode) -> Provider:
+    if mode == "Ollama":
+        from .ollama import OllamaProvider
+
+        return OllamaProvider()
     if mode == "OpenAI":
         return OpenAIProvider()
     if mode == "Bedrock":

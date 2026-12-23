@@ -145,6 +145,8 @@ export const useStore = defineStore("app", () => {
       : t("未連線", "Not connected");
   }
   function analysisSource(mode?: string) {
+    if (mode === "Ollama")
+      return t("Ollama · Llama 3.2（本機）", "Ollama · Llama 3.2 (local)");
     if (mode === "Bedrock" && me.value?.owner_bedrock)
       return t(
         "Amazon Bedrock · Nova Lite（東京）· 按用量計費",

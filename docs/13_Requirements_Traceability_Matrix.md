@@ -127,3 +127,4 @@ R7、R8 對應 [PRD](01_Product_Requirements_Document.md)。故事及驗收分�
 | UX-07 今日優先事項與任務來源一致 | briefing、copilot、advice、Today、Highlights、Assistant、CopilotTools、Tasks | test_tpm_followup、Today.test、tpm-handoff.spec。驗證逾期、同日受阻、待決策、個人篩選與切換問題 |
 | UX-08 私人會議待辦與團隊工作分離 | meetings、work、tpm、Sources、MeetingTask、Tasks | test_tpm_followup、tpm-handoff.spec。確認後新增或連結、避免重送、驗證跨組織與角色限制，見[逐頁複查](34_TPM_Workflow_Check.md) |
 | INT-OAUTH 本機 Jira 授權、租戶與專案限制、權杖輪替及 GitHub 同步 | jira_connect、jira_oauth、jira_oauth_store、jira_client、jira_read、sync、providers | test_jira_oauth、test_jira_scoped、test_rc，見[設定與維護](35_Jira_OAuth.md) |
+| INT-LOCAL 隔離工作區本機推論及交付前置驗證 | ollama、ai、requests、workflow、store | test_local_inference 驗證環境限制、模型身分、來源與錯誤輸出。實際推論與分支 CI 證據見本機驗證紀錄，不等同人工簽核。 |

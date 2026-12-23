@@ -62,6 +62,10 @@ def modes(s, m):
         ai = "Bedrock"
     elif mode == "mock":
         ai = "Mock"
+    elif allowed and mode == "ollama":
+        from .ollama import enabled
+
+        ai = "Ollama" if enabled() else "Disabled"
     elif allowed and mode == "openai" and env("OPENAI_API_KEY") and env("OPENAI_MODEL"):
         ai = "OpenAI"
     elif allowed and mode == "bedrock" and env("BEDROCK_MODEL_ID"):
