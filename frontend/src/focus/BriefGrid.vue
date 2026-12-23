@@ -78,7 +78,7 @@ const rows = computed<Data[]>(() =>
         <span v-else-if="k === 'status'"
           >{{ s.tr(row.status)
           }}<small v-if="expanded && row.jira_status">
-            · {{ row.jira_status }}</small
+            · {{ s.enumLabel(row.jira_status) }}</small
           ></span
         >
         <span v-else-if="k === 'delivery'">{{

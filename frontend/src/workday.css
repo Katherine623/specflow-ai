@@ -10,6 +10,7 @@
   --tint: #edf4fc;
   --danger: #b8313b;
   --positive: #107463;
+  --focus: #1d5194;
   background: var(--soft);
   color: var(--fig);
   letter-spacing: 0;
@@ -17,6 +18,7 @@
 :root.dark {
   --navy: #c1daff;
   --purple: #95c4ff;
+  --focus: #95c4ff;
   --line: #32435b;
   --tint: #1c3554;
   --muted: #adbed6;
@@ -53,13 +55,28 @@ nav a:hover {
   background: var(--tint);
   color: var(--purple);
 }
-button:focus-visible,
-input:focus,
-textarea:focus,
-select:focus,
-a:focus-visible {
-  outline: 3px solid #4b8ac84f;
-  border-color: #527eb1;
+/* 鍵盤焦點使用不透明外框，淺色與深色主題都與背景有足夠對比。 */
+:is(
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary,
+  [tabindex],
+  [role="tab"],
+  [role="button"]
+):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+:is(input, select, textarea):focus {
+  border-color: var(--focus);
+}
+/* 撐滿頁首高度或位於 overflow:hidden 容器內的元素，外框畫在內側以免被裁切。 */
+.topInner .focusNav a:focus-visible,
+.rcScroll:focus-visible {
+  outline-offset: -2px;
 }
 .brand b {
   color: var(--purple);

@@ -51,8 +51,13 @@ async function mark(x: Data) {
       <p>
         v{{ doc.version }} →
         {{ s.issueLabel(doc.jira) || t("尚無工單", "No issue") }} ·
-        {{ s.tr(doc.stage || "—") }} → {{ doc.commits.length }} commits ·
-        {{ doc.ci.join(", ") || t("無自動測試紀錄", "No CI records") }} → SIT
+        {{ s.tr(doc.stage || "—") }} → {{ doc.commits.length }}
+        {{ t("筆提交", "commits") }} ·
+        {{
+          doc.ci.map(s.enumLabel).join(", ") ||
+          t("無自動測試紀錄", "No CI records")
+        }}
+        → SIT
         {{ s.tr(doc.sit) }} · UAT {{ s.tr(doc.uat) }} →
         {{ doc.releases.join(", ") || t("無正式交付紀錄", "No release") }}
       </p>

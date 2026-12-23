@@ -512,7 +512,9 @@ function schedule(w: Data) {
             <div class="row wrap" v-if="x.jira">
               <RouterLink :to="'/requirements/' + x.id + '?tab=delivery'"
                 >{{ s.issueLabel(x.jira) }} ·
-                {{ x.jira_status || "—" }}</RouterLink
+                {{
+                  x.jira_status ? s.enumLabel(x.jira_status) : "—"
+                }}</RouterLink
               >
               <span>{{
                 x.engineer || t("工程負責人待確認", "Unassigned")

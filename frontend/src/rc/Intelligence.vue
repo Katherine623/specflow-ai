@@ -307,17 +307,22 @@ const detail = ref<Data>();
               <option
                 v-for="v in ['Risk', 'Assumption', 'Issue', 'Dependency']"
                 :key="v"
+                :value="v"
               >
-                {{ v }}
+                {{ s.enumLabel(v) }}
               </option>
             </select></label
           >
           <label
             >{{ t("狀態", "Status")
             }}<select v-model="draft.status">
-              <option>Open</option>
-              <option>Monitoring</option>
-              <option>Closed</option>
+              <option
+                v-for="v in ['Open', 'Monitoring', 'Closed']"
+                :key="v"
+                :value="v"
+              >
+                {{ s.enumLabel(v) }}
+              </option>
             </select></label
           >
           <label

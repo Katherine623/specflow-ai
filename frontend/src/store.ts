@@ -1,5 +1,6 @@
 import { ref, computed } from "vue";
 import { defineStore } from "pinia";
+import { enumLabel, isEnumValue } from "./enums";
 
 export type Data = Record<string, any>;
 export type Input = {
@@ -39,47 +40,12 @@ export const priorities = [
   "Won't Have This Release",
   "Unassigned",
 ];
+// 狀態、優先順序等列舉值的顯示文字統一由 enums.ts 的 enumLabel 提供。
 export const zh: Record<string, string> = {
-  ...Object.fromEntries(
-    statuses.map((k, i) => [
-      k,
-      [
-        "草稿",
-        "分析中",
-        "待釐清",
-        "待審核",
-        "已核准",
-        "已退回",
-        "建單中",
-        "已建單",
-        "建單失敗",
-        "建單待確認",
-      ][i],
-    ]),
-  ),
-  "Must Have": "必要",
-  "Should Have": "重要",
-  "Could Have": "選配",
-  "Won't Have This Release": "本次不納入",
-  Unassigned: "未指定",
-  explicit: "原文陳述",
-  inferred: "推論",
-  proposed: "建議",
-  unknown: "待確認",
-  Email: "電子郵件",
-  Meeting: "會議",
-  "Customer Feedback": "客戶回饋",
-  "Internal Request": "內部需求",
-  "Support Ticket": "客服工單",
   analysis: "AI 分析",
   edit: "人工修訂",
   create: "建立",
   revise: "修訂原文",
-  normal: "正常",
-  exception: "異常",
-  permission: "權限",
-  boundary: "邊界",
-  validation: "資料驗證",
   "Analysis unavailable. Refresh before retrying.":
     "目前無法送出分析，請重新整理後再試。",
   "Analysis failed. Original saved.": "分析失敗，原文已保存。",
@@ -392,11 +358,14 @@ export const useStore = defineStore("app", () => {
           "Created in the SpecFlow issue tracker · Nothing is sent to an external Jira",
         );
   }
+  // 列舉值（狀態、等級、優先順序、類別）的顯示文字；未知的值顯示原文。
+  const enumText = (value: unknown) => enumLabel(value, en.value);
   // 標籤翻譯；內部用語一律換成中性的說法。
   function tr(key: string) {
     if (typeof key !== "string") return key;
     const pair = neutral[key];
     if (pair) return pair[+en.value];
+    if (isEnumValue(key)) return enumText(key);
     const text = en.value ? key : zh[key] || key;
     return hasInternalTerm(text) ? t("系統事件", "System event") : text;
   }
@@ -554,6 +523,7 @@ export const useStore = defineStore("app", () => {
     en,
     t,
     tr,
+    enumLabel: enumText,
     message,
     displayName,
     connection,

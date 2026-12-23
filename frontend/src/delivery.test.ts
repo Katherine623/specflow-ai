@@ -88,7 +88,8 @@ it("keeps Done distinct from UAT and hides actions from viewers", async () => {
   });
   await flushPromises();
   expect(panel.text()).toContain("UAT");
-  expect(panel.text()).toContain("Done");
+  expect(panel.text()).toContain("已完成");
+  expect(panel.text()).not.toMatch(/\bDone\b/);
   expect(panel.text()).toContain("SPEC-102");
   expect(panel.text()).toContain("內建");
   // 內建工單的內部網址不可成為外部連結，改連到需求的交付頁。

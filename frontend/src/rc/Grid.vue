@@ -7,6 +7,7 @@ import {
   Search,
 } from "lucide-vue-next";
 import { hasInternalTerm, useStore, type Data } from "../store";
+import { isEnumValue } from "../enums";
 import { stamp } from "../delivery";
 import { asc, asText } from "./shared";
 const props = defineProps<{
@@ -37,16 +38,50 @@ onMounted(() => {
   if (table) observer.observe(table);
 });
 onBeforeUnmount(() => observer?.disconnect());
-// 內部模式與舊版資料名稱一律轉成顯示用文字。
+// 標題、名稱與說明等自由文字欄位維持原文，不當成列舉值翻譯。
+const freeText = new Set([
+  "title",
+  "name",
+  "summary",
+  "content",
+  "question",
+  "answer",
+  "evidence",
+  "mitigation",
+  "details",
+  "description",
+  "comment",
+  "actual",
+  "expected",
+  "owner",
+  "user",
+  "customer",
+  "project",
+  "assignee",
+  "author",
+  "file",
+  "path",
+  "repo",
+  "branch",
+]);
+// 內部模式、列舉值與舊版資料名稱一律轉成顯示用文字；其他內容維持原文。
+function shownValue(value: string, k: string) {
+  const shown = s.displayName(value);
+  if (!freeText.has(k) && isEnumValue(shown)) return s.enumLabel(shown);
+  return hasInternalTerm(shown) ? s.tr(shown) : shown;
+}
 function cell(row: Data, k: string) {
-  const text = asText(row[k]);
-  if (props.localDate === k) return stamp(row[k]);
+  const value = row[k];
+  if (props.localDate === k) return stamp(value);
+  if (typeof value === "boolean") return value ? t("是", "Yes") : t("否", "No");
+  const text = asText(value);
   if (k === "provider") return s.providerLabel(text) || text;
   if (k === "mode") return s.modeLabel(text) || text;
   if (["jira", "jira_key", "issue_key"].includes(k))
     return s.issueLabel(text, row.jira_mode);
-  const shown = s.displayName(text);
-  return hasInternalTerm(shown) ? s.tr(shown) : shown;
+  if (Array.isArray(value) && value.every((x) => typeof x === "string"))
+    return value.map((x) => shownValue(x, k)).join(" · ") || "—";
+  return shownValue(text, k);
 }
 const filtered = computed(() => {
   let a = props.rows.filter((x) =>

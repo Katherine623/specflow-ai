@@ -2,7 +2,7 @@
 import BedrockAdvice from "../focus/BedrockAdvice.vue";
 import { ref, computed } from "vue";
 import { useStore, type Data, numberId } from "../store";
-import { useRc, download, pct, label } from "./shared";
+import { useRc, download, pct, label, gapLabel } from "./shared";
 import Grid from "./Grid.vue";
 const { page, url, data: d, rid, query, fetchData, target, run } = useRc(),
   s = useStore(),
@@ -18,9 +18,7 @@ const rows = computed(() =>
       ...x,
       request: numberId(x.number) + " · v" + x.version,
       test: Object.values(x.results).map((y) => tr(String(y))),
-      gap: x.gaps.map((v: string) =>
-        v === "uat" ? t("缺驗收", "Missing UAT") : tr(v),
-      ),
+      gap: x.gaps.map((v: string) => gapLabel(v, s.en)),
       rate: pct(x.coverage.value),
     })),
 );
@@ -80,7 +78,7 @@ const rows = computed(() =>
           :key="x"
           :value="x"
         >
-          {{ x === "uat" ? t("缺驗收", "Missing UAT") : tr(x) }}
+          {{ gapLabel(x, s.en) }}
         </option></select
       ><span class="sub stretch">{{
         t(
@@ -106,8 +104,8 @@ const rows = computed(() =>
       <p>{{ t("缺口", "Gaps") }} · {{ selected.gap.join(" · ") || "—" }}</p>
       <p>
         {{ s.issueLabel(selected.jira) || "—" }} ·
-        {{ selected.jira_status || "—" }} · CI
-        {{ selected.ci.join(" · ") || "—" }}
+        {{ selected.jira_status ? s.enumLabel(selected.jira_status) : "—" }} ·
+        CI {{ selected.ci.map(s.enumLabel).join(" · ") || "—" }}
       </p>
       <p>{{ selected.cases.join(" · ") }}</p>
       <p class="path">SHA {{ selected.commits.join(" · ") || "—" }}</p>

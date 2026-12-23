@@ -10,6 +10,6 @@ const s = useStore();
 </script>
 <template>
   <span v-if="value" :class="['progressPill', kind, value]"
-    ><i />{{ kind === "stage" ? text : term(value, s.en) }}</span
+    ><i />{{ kind === "stage" ? s.enumLabel(text) : term(value, s.en) }}</span
   ><span v-else class="muted">—</span>
 </template>

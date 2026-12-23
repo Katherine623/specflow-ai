@@ -1,4 +1,5 @@
 import { hasInternalTerm, toDate, type Data } from "./store";
+import { enumLabel, isEnumValue } from "./enums";
 export type Snapshot = {
   issue_id: string;
   jira_key: string;
@@ -95,6 +96,7 @@ const terms: Record<string, string[]> = {
 export function term(k: string, en: boolean) {
   const known = terms[k]?.[en ? 1 : 0];
   if (known) return known;
+  if (isEnumValue(k)) return enumLabel(k, en);
   return hasInternalTerm(k) ? (en ? "System event" : "系統事件") : k;
 }
 // AI 分析失敗的固定代號（Analysis.error）轉為使用者看得懂的原因。
@@ -113,6 +115,10 @@ const analysisReasons: Record<string, [string, string]> = {
     "The AI service rejected the request",
   ],
   provider_disabled: ["AI 分析尚未啟用", "AI analysis isn't enabled"],
+  input_too_long: [
+    "需求內容超過分析可處理的長度，請縮短或拆成多筆需求後再分析。",
+    "The request is too long to analyze. Shorten it or split it into several requests.",
+  ],
   output_incomplete: ["AI 輸出不完整", "The AI output was incomplete"],
   output_refused: [
     "AI 服務拒絕回應此內容",

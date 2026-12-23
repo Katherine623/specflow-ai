@@ -64,14 +64,14 @@ test("AC-021 022 023 024 025 • progress, UAT, webhooks, version tabs and timel
   await scenario(p, rid, "delayed");
   await expect(p.locator(".ticketHead")).toContainText("逾期 4 天");
   await scenario(p, rid, "blocked");
-  await expect(p.locator(".ticketHead")).toContainText("Blocked");
+  await expect(p.locator(".ticketHead")).toContainText("受阻");
   await scenario(p, rid, "done");
-  await expect(p.locator(".ticketHead")).toContainText("Done");
+  await expect(p.locator(".ticketHead")).toContainText("已完成");
   await expect(p.locator(".uatNotice")).toContainText("待獨立驗證");
   await expect(p.locator(".pageHead .badge")).toHaveText("已建單");
   await scenario(p, rid, "reopened");
   await button(p, "狀態歷史").click();
-  await expect(p.locator(".records")).toContainText("Done → Reopened");
+  await expect(p.locator(".records")).toContainText("已完成 → 重新開啟");
   await scenario(p, rid, "duplicate");
   await scenario(p, rid, "out_of_order");
   await button(p, "Webhook 事件").click();
@@ -90,7 +90,7 @@ test("AC-021 022 023 024 025 • progress, UAT, webhooks, version tabs and timel
     "人工修改",
     "需求核准",
     "Jira 建單成功",
-    "Done → Reopened",
+    "已完成 → 重新開啟",
   ])
     await expect(p.locator(".timeline")).toContainText(text);
   await p.reload();

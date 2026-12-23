@@ -187,7 +187,8 @@ function next(x: RecordItem) {
               {{ x.units }} · {{ riskNames[x.risk][s.en ? 1 : 0] }}<br />{{
                 s.issueLabel(x.jira) || t("未建單", "No ticket")
               }}
-              {{ x.jira_status }} · UAT {{ x.uat }}</template
+              {{ s.enumLabel(x.jira_status) }} · UAT
+              {{ s.enumLabel(x.uat) }}</template
             >
             <template v-else>{{ tab === 0 ? next(x) : x.original }}</template>
           </span>
@@ -234,7 +235,8 @@ function next(x: RecordItem) {
           <h3>{{ t("交付與驗收", "Delivery and acceptance") }}</h3>
           <p>
             {{ s.issueLabel(selected.jira) || t("尚未建單", "No Jira ticket") }}
-            {{ selected.jira_status }} · UAT {{ selected.uat }}
+            {{ s.enumLabel(selected.jira_status) }} · UAT
+            {{ s.enumLabel(selected.uat) }}
           </p>
           <p v-if="selected.accept" class="comment">
             {{

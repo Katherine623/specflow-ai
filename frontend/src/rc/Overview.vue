@@ -2,7 +2,7 @@
 import { useRouter } from "vue-router";
 import { computed, defineAsyncComponent, ref } from "vue";
 import { useStore, numberId, type Data } from "../store";
-import { useRc, label, download, pct } from "./shared";
+import { useRc, label, gapLabel, download, pct } from "./shared";
 import Grid from "./Grid.vue";
 const Chart = defineAsyncComponent(() => import("../Chart.vue"));
 import { ArrowUpRight, PlayCircle } from "lucide-vue-next";
@@ -154,6 +154,13 @@ const distribution = computed(() => ({
     },
   ],
 }));
+// 報表列的缺口代碼先轉成顯示文字，狀態欄位由表格統一轉換。
+const reportRows = computed(() =>
+  (d.value.items || []).map((x: Data) => ({
+    ...x,
+    gaps: (x.gaps || []).map((g: string) => gapLabel(g, s.en)),
+  })),
+);
 function print() {
   window.print();
 }
@@ -380,7 +387,7 @@ const journey = [
     </div>
     <Grid
       class="noPrint"
-      :rows="d.items"
+      :rows="reportRows"
       :cols="{
         number: 'REQ',
         title: t('需求', 'Request'),
@@ -398,9 +405,10 @@ const journey = [
       ></Grid
     >
     <div class="printOnly">
-      <p v-for="x in d.items" :key="x.id">
-        {{ numberId(x.number) }} · {{ x.title }} · {{ x.status }} ·
-        {{ s.issueLabel(x.jira) }} · UAT {{ x.uat }} · {{ x.gaps.join(" · ") }}
+      <p v-for="x in reportRows" :key="x.id">
+        {{ numberId(x.number) }} · {{ x.title }} · {{ s.enumLabel(x.status) }} ·
+        {{ s.issueLabel(x.jira) }} · UAT {{ s.enumLabel(x.uat) }} ·
+        {{ x.gaps.join(" · ") }}
       </p>
     </div>
   </template>

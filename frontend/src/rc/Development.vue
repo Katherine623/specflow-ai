@@ -183,7 +183,7 @@ const trend = computed(() => ({
       <section class="panel col">
         <div class="row">
           <select
-            aria-label="Active repository"
+            :aria-label="t('目前的儲存庫', 'Active repository')"
             :value="repo.id"
             @change="
               selected = ($event.target as HTMLSelectElement).value;
@@ -423,7 +423,7 @@ const trend = computed(() => ({
       ></Grid
     >
     <section class="panel" v-if="detail">
-      <b>{{ detail.status }} · {{ detail.started }}</b>
+      <b>{{ s.enumLabel(detail.status) }} · {{ detail.started }}</b>
       <p>{{ asText(detail.jobs) }}</p>
       <p>{{ asText(detail.artifacts) }}</p>
     </section>

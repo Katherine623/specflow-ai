@@ -47,8 +47,9 @@ onMounted(load);
         <i><Layers v-if="ev.type === 'jira'" /><FileText v-else /></i>
         <div v-if="ev.type === 'jira'">
           <b
-            >{{ s.issueLabel(ev.key) }} · {{ ev.previous || "—" }} →
-            {{ ev.status }}</b
+            >{{ s.issueLabel(ev.key) }} ·
+            {{ ev.previous ? s.enumLabel(ev.previous) : "—" }} →
+            {{ s.enumLabel(ev.status) }}</b
           ><small
             >v{{ ev.number }} · {{ ev.name || term(ev.trigger, s.en) }} ·
             {{ t("遠端更新", "Jira updated") }}

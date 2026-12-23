@@ -34,14 +34,17 @@ const attrs = computed(() =>
   !d.value
     ? []
     : [
-        [t("狀態類別", "Status category"), d.value.jira_category],
+        [t("狀態類別", "Status category"), s.enumLabel(d.value.jira_category)],
         [
           t("工程負責人", "Assignee"),
           d.value.assignee || t("未指派", "Unassigned"),
         ],
-        [t("Jira 優先順序", "Jira priority"), d.value.jira_priority],
+        [
+          t("Jira 優先順序", "Jira priority"),
+          s.enumLabel(d.value.jira_priority),
+        ],
         [t("預定完成日", "Due date"), d.value.due_date],
-        [t("解決結果", "Resolution"), d.value.resolution],
+        [t("解決結果", "Resolution"), s.enumLabel(d.value.resolution)],
         [t("Jira 更新時間", "Jira updated"), stamp(d.value.jira_updated_at)],
         [
           t("最後同步成功", "Last successful sync"),
@@ -281,7 +284,10 @@ function changes(keys: string[]) {
             <small
               >{{ s.issueLabel(x.key, d.jira_mode) }} · v{{ x.number }} ·
               {{ stamp(x.remote_updated_at) }}</small
-            ><b>{{ x.previous || "—" }} → {{ x.status }}</b>
+            ><b
+              >{{ x.previous ? s.enumLabel(x.previous) : "—" }} →
+              {{ s.enumLabel(x.status) }}</b
+            >
           </div></template
         >
         <template v-if="history === 'webhooks'"

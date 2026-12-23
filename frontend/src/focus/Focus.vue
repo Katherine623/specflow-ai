@@ -159,7 +159,7 @@ const states: Record<string, string[]> = {
                 :placeholder="
                   t('搜尋專案或負責人', 'Project or owner')
                 " /></label
-            ><select aria-label="Risk" v-model="risk">
+            ><select :aria-label="t('風險', 'Risk')" v-model="risk">
               <option value="">{{ t("所有風險", "Any risk") }}</option>
               <option
                 v-for="n in ['High', 'Medium', 'Low']"

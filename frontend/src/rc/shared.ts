@@ -1,6 +1,7 @@
 import { inject, type InjectionKey, type Ref, type ComputedRef } from "vue";
 import type { Data } from "../store";
 import { useStore } from "../store";
+import { enumLabel, isEnumValue } from "../enums";
 export type Ctx = {
   items: Ref<Data[]>;
   r: ComputedRef<Data | undefined>;
@@ -99,39 +100,10 @@ export const zh: Record<string, string> = {
   dependency_delay: "相依延遲",
   tests_failed: "測試異常",
   unverified_code: "未核對開發成果",
-  Business: "業務",
-  Frontend: "前端",
-  Backend: "後端",
-  Database: "資料庫",
-  API: "API",
-  Security: "安全",
-  Integration: "整合",
+  // 影響範圍中的 Testing 指測試工作，不是 Jira 的「測試中」狀態。
   Testing: "測試",
-  Schedule: "時程",
-  Dependency: "相依",
-  Confirmed: "已確認",
-  Inferred: "推論",
-  Proposed: "建議",
-  Unknown: "待確認",
-  Pending: "待確認",
-  Suggested: "候選",
-  Explicit: "手動指定",
-  Rejected: "已退回",
-  Passed: "通過",
-  Failed: "失敗",
-  Stale: "已過期",
-  Open: "未結",
-  Closed: "已結案",
-  High: "高",
-  Medium: "中",
-  todo: "待開始",
-  doing: "進行中",
-  done: "已完成",
   owner: "待指派",
-  merged: "已合併",
-  closed: "已關閉",
-  open: "開啟中",
-  Low: "低",
+  acceptance_pending: "逐條驗收未完成",
   validate_scope: "核實需求範圍",
   review_ui: "檢視介面",
   review_logic: "核對服務邏輯",
@@ -151,5 +123,11 @@ export const zh: Record<string, string> = {
   linked_case: "關聯案例",
   requested_date: "期望日期",
 };
-export const label = (v: string, en: boolean) =>
-  en ? v.replaceAll("_", " ") : zh[v] || v;
+// 代碼先查本頁的名稱，再查共用的列舉值；英文介面把代碼的底線換成空白。
+export function label(v: string, en: boolean) {
+  if (!Object.hasOwn(zh, v) && isEnumValue(v)) return enumLabel(v, en);
+  return en ? v.replaceAll("_", " ") : zh[v] || v;
+}
+// 追溯缺口代碼；uat 在缺口中代表尚未完成驗收。
+export const gapLabel = (v: string, en: boolean) =>
+  v === "uat" ? (en ? "Missing UAT" : "缺驗收") : label(v, en);

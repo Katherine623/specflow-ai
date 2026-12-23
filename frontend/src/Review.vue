@@ -70,13 +70,14 @@ const modal = ref(""),
   modalError = ref(""),
   editing = ref(""),
   comment = ref("");
-const riskLabels: Record<string, string> = {
-  level: "等級",
-  probability: "機率",
-  impact: "影響",
-  mitigation: "對策",
-  owner: "負責人",
+const riskLabels: Record<string, [string, string]> = {
+  level: ["等級", "Level"],
+  probability: ["機率", "Likelihood"],
+  impact: ["影響", "Impact"],
+  mitigation: ["對策", "Mitigation"],
+  owner: ["負責人", "Owner"],
 };
+const riskLevels = ["Low", "Medium", "High", "Critical"];
 const technical = ref(route.query.details === "1");
 const sections = [
   ["summary", "客戶需要什麼？", "What does the customer need?"],
@@ -700,8 +701,12 @@ function updateLabels(item: Data, e: Event) {
             </div>
             <div v-if="key === 'priority'">
               <select v-if="editing === key" v-model="x.value">
-                <option v-for="val in priorities.slice(0, 4)" :key="val">
-                  {{ val }}
+                <option
+                  v-for="val in priorities.slice(0, 4)"
+                  :key="val"
+                  :value="val"
+                >
+                  {{ s.enumLabel(val) }}
                 </option></select
               ><Badge v-else :value="x.value" />
             </div>
@@ -714,7 +719,8 @@ function updateLabels(item: Data, e: Event) {
                   @change="updateLabels(x, $event)"
               /></template>
               <p v-else>
-                {{ x.summary }} · {{ x.issue_type }} · {{ x.labels.join(", ") }}
+                {{ x.summary }} · {{ s.enumLabel(x.issue_type) }} ·
+                {{ x.labels.join(", ") }}
               </p></template
             >
             <textarea
@@ -750,20 +756,24 @@ function updateLabels(item: Data, e: Event) {
                 :key="k"
                 class="risk"
               >
-                <b>{{ s.en ? k : riskLabels[k] }}</b><template
-                  v-if="editing === key"
+                <b>{{ t(...riskLabels[k]) }}</b><template v-if="editing === key"
                   ><select
                     v-if="['level', 'probability', 'impact'].includes(k)"
                     v-model="x[k]"
                   >
                     <option
-                      v-for="level in ['Low', 'Medium', 'High', 'Critical']"
+                      v-for="level in riskLevels"
                       :key="level"
+                      :value="level"
                     >
-                      {{ level }}
+                      {{ s.enumLabel(level) }}
                     </option></select
                   ><input v-else v-model="x[k]" /></template
-                ><span v-else>{{ x[k] }}</span>
+                ><span v-else>{{
+                  ["level", "probability", "impact"].includes(k)
+                    ? s.enumLabel(x[k])
+                    : x[k]
+                }}</span>
               </div></template
             >
             <details>
@@ -853,7 +863,8 @@ function updateLabels(item: Data, e: Event) {
         <p v-if="view.issue">
           {{ s.modeLabel(view.issue.mode) }} ·
           {{
-            s.issueLabel(view.issue.key, view.issue.mode) || view.issue.status
+            s.issueLabel(view.issue.key, view.issue.mode) ||
+            s.enumLabel(view.issue.status)
           }}
         </p>
         <pre>{{ view.result || view.input }}</pre>
@@ -864,7 +875,8 @@ function updateLabels(item: Data, e: Event) {
           ><p>
             <b
               >{{ s.jiraTarget(preview.jira, preview.project_key) }} ·
-              {{ preview.issue_type }} · {{ preview.priority }}</b
+              {{ s.enumLabel(preview.issue_type) }} ·
+              {{ s.enumLabel(preview.priority) }}</b
             >
           </p>
           <h3>{{ preview.summary }}</h3>

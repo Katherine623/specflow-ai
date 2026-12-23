@@ -289,13 +289,15 @@ const readiness = computed(() =>
         />
         <details class="stretch">
           <summary>{{ x.title }}</summary>
-          <p class="path">TC-{{ x.id.slice(0, 8) }} · {{ x.category }}</p>
+          <p class="path">
+            TC-{{ x.id.slice(0, 8) }} · {{ s.enumLabel(x.category) }}
+          </p>
           <p>{{ x.preconditions }}</p>
           <p>{{ x.steps }}</p>
           <p class="soft">{{ x.expected }}</p>
           <p v-for="y in x.history" :key="y.id">
             {{ stamp(y.created_at) }} · {{ y.tester }} · {{ y.environment }} ·
-            {{ y.status }} · {{ y.actual }} · {{ y.evidence }}
+            {{ s.enumLabel(y.status) }} · {{ y.actual }} · {{ y.evidence }}
           </p>
         </details>
         <span class="tag">{{
@@ -325,8 +327,9 @@ const readiness = computed(() =>
               'Retest Required',
             ]"
             :key="v"
+            :value="v"
           >
-            {{ v }}
+            {{ s.enumLabel(v) }}
           </option></select
         ><input
           aria-label="Environment"

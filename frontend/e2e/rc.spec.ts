@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { delayFlow } from "./delivery";
 test.beforeEach(async ({ page }) => page.setDefaultTimeout(12000));
+const rawEnum =
+  /\b(Critical|High|Medium|Low|Approved|Rejected|Pending|Passed|Failed|Open|Closed|Draft|In Progress|Done|Monitoring|Risk)\b/;
 const btn = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
 const submit = async (p: Page, name: string, path: string) => {
@@ -46,7 +48,7 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
   await submit(p, "連結工作區儲存庫", "/repository");
   await submit(p, "確認關聯", "/links/");
   await go("ci");
-  await expect(p.locator("tbody").first()).toContainText("failure");
+  await expect(p.locator("tbody").first()).toContainText("失敗");
   await go("tests");
   await submit(p, "產生測試草稿", "/quality/plans");
   await submit(p, "確認納入計畫 (6)", "/quality/confirm");
@@ -65,7 +67,7 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
   await submit(p, "同步儲存庫", "/sync");
   await submit(p, "確認關聯", "/links/");
   await go("ci");
-  await expect(p.locator("tbody tr").first()).toContainText("success");
+  await expect(p.locator("tbody tr").first()).toContainText("成功");
   await go("defects");
   await submit(p, "要求複測", "/retest");
   await go("tests");
@@ -90,7 +92,7 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
   expect(synced.status()).toBe(200);
   await expect(p.getByLabel("Sync scenario")).toHaveCount(0);
   await btn(p, "重讀快照").click();
-  await expect(p.locator(".ticketHead")).toContainText("Done");
+  await expect(p.locator(".ticketHead")).toContainText("已完成");
   await go("uat");
   await expect(p.locator(".metrics")).toContainText("等待確認");
   await expect(btn(p, "確認記錄發版")).toHaveCount(0);
@@ -209,6 +211,15 @@ test("S17–20 • risks and tools, dark mode, responsive navigation, viewer", a
     await p.getByLabel(k, { exact: true }).fill(v);
   await submit(p, "儲存 RAID", "/risks");
   await expect(p.locator("main")).toContainText("上游延遲");
+  // 中文介面不顯示原始英文的等級、狀態與類別。
+  const raid = p
+    .locator(".rcGrid")
+    .last()
+    .locator("tbody tr")
+    .filter({ hasText: "上游延遲" });
+  await expect(raid).toContainText("風險");
+  await expect(raid).toContainText("未結");
+  await expect(p.locator("main")).not.toContainText(rawEnum);
   await p.goto("/copilot");
   await btn(p, "今天最該處理哪些風險？").click();
   await expect(
@@ -281,6 +292,7 @@ test("S11 S19 • report filters, PDF, RTM exports and no data", async ({
   await expect(p.locator(".metrics > div:visible")).toHaveCount(16);
   await expect(p.locator(".rcGrid tbody tr")).toHaveCount(1);
   await expect(p.locator(".rcGrid tbody")).toContainText("財務報表匯出修正");
+  await expect(p.locator("main")).not.toContainText(rawEnum);
   await p.emulateMedia({ media: "print" });
   await expect(p.locator(".printOnly")).toBeVisible();
   await expect(p.locator(".printOnly")).toContainText("財務報表匯出修正");

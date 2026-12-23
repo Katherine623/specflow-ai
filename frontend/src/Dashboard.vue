@@ -340,10 +340,15 @@ const line = computed(() => {
                 "掌握需求進度與團隊交付概況。",
                 "Track requirements, reviews and delivery across your workspace.",
               )
-            : t(
-                "選擇需求，核對客戶期望、待確認事項、風險與驗收方式。",
-                "Review goals, open questions, risks and acceptance criteria.",
-              )
+            : $route.path === "/jira"
+              ? t(
+                  "追蹤需求對應的 Jira 工單、開發進度與同步狀態。",
+                  "Track linked Jira issues, development progress and sync status.",
+                )
+              : t(
+                  "選擇需求，核對客戶期望、待確認事項、風險與驗收方式。",
+                  "Review goals, open questions, risks and acceptance criteria.",
+                )
         }}
       </p>
     </div>

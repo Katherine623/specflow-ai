@@ -197,7 +197,8 @@ const meetingKeys = [
       <p>{{ detail.contact }} · {{ asText(detail.opportunities) }}</p>
       <p>{{ detail.created }} → {{ detail.modified }}</p>
       <p class="soft" v-for="x in detail.history" :key="x.modified">
-        {{ x.modified }} · {{ x.status }} · {{ x.priority }} ·
+        {{ x.modified }} · {{ s.enumLabel(x.status) }} ·
+        {{ s.enumLabel(x.priority) }} ·
         {{ x.description }}
       </p>
     </div>
@@ -430,8 +431,12 @@ const meetingKeys = [
         "
       /><select v-model="filter" aria-label="Document type">
         <option value="">{{ t("全部來源", "All types") }}</option>
-        <option v-for="x in [...kinds, 'Confluence', 'Meeting']" :key="x">
-          {{ x }}
+        <option
+          v-for="x in [...kinds, 'Confluence', 'Meeting']"
+          :key="x"
+          :value="x"
+        >
+          {{ s.enumLabel(x) }}
         </option></select
       ><button class="primary">{{ t("檢索與問答", "Search & answer") }}</button>
     </form>
@@ -523,7 +528,9 @@ const meetingKeys = [
           aria-label="Document title"
           :placeholder="t('標題', 'Title')"
         /><select v-model="kind" aria-label="Type">
-          <option v-for="x in kinds" :key="x">{{ x }}</option></select
+          <option v-for="x in kinds" :key="x" :value="x">
+            {{ s.enumLabel(x) }}
+          </option></select
         ><select aria-label="Access" v-model="access">
           <option value="private">{{ t("僅本人", "Private") }}</option>
           <option value="team">
