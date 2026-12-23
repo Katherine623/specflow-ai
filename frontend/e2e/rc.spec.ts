@@ -43,7 +43,7 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
   }
   const project = await delayFlow(p, rid);
   await go("github");
-  await submit(p, "載入模擬 PR", "/repository");
+  await submit(p, "連結工作區儲存庫", "/repository");
   await submit(p, "確認關聯", "/links/");
   await go("ci");
   await expect(p.locator("tbody").first()).toContainText("failure");
@@ -56,7 +56,7 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
     await p
       .getByLabel("實際結果")
       .fill(status === "Failed" ? "七天後仍有權限" : "已按預期限制權限");
-    await p.getByLabel("證據", { exact: true }).fill("Demo · QA-" + n);
+    await p.getByLabel("證據", { exact: true }).fill("測試紀錄 QA-" + n);
     await submit(p, "記錄執行", "/quality/run");
   }
   await execute(0, "Failed");
@@ -76,9 +76,20 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
   await p.goto("/requirements/" + rid);
   await btn(p, "查看完整規格").click();
   await p.getByRole("tab", { name: "Jira 交付" }).click();
-  await p.getByLabel("Sync scenario").selectOption("done");
-  await btn(p, "立即同步").click();
-  await expect(p.getByLabel("Sync scenario")).toHaveValue("");
+  // 工單完成的情境由 API 準備；畫面上只提供正式的同步操作。
+  const headers = {
+    Authorization: "Bearer " + (await p.evaluate(() => sessionStorage.token)),
+  };
+  const delivery = await (
+    await p.request.get("/api/requirements/" + rid + "/delivery", { headers })
+  ).json();
+  const synced = await p.request.post("/api/requirements/" + rid + "/sync", {
+    headers,
+    data: { issue_id: delivery.current.issue_id, scenario: "done" },
+  });
+  expect(synced.status()).toBe(200);
+  await expect(p.getByLabel("Sync scenario")).toHaveCount(0);
+  await btn(p, "重讀快照").click();
   await expect(p.locator(".ticketHead")).toContainText("Done");
   await go("uat");
   await expect(p.locator(".metrics")).toContainText("等待確認");
@@ -93,8 +104,8 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
   for (const phase of ["sit", "uat"]) {
     await go(phase);
     await expect(p.locator(".nextCheck")).toHaveCount(0);
-    await p.getByLabel("意見", { exact: true }).fill("Demo sign-off");
-    await p.getByLabel("證據", { exact: true }).fill("Demo · acceptance");
+    await p.getByLabel("意見", { exact: true }).fill("驗收通過");
+    await p.getByLabel("證據", { exact: true }).fill("驗收紀錄 " + phase);
     await p.getByRole("checkbox").check();
     await submit(p, "簽核 " + phase.toUpperCase(), "/quality/sign");
     await expect(p.locator("tbody")).toContainText("Alex Chen");
@@ -121,7 +132,7 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
   }
   await go("uat");
   await expect(p.locator(".metrics")).toContainText("可以發布");
-  await p.getByLabel("Release", { exact: true }).fill("Demo-v1");
+  await p.getByLabel("Release", { exact: true }).fill("v1.0.0");
   await submit(p, "確認記錄發版", "/quality/release");
   await p.goto(project);
   await btn(p, "AI 助手").click();
@@ -137,14 +148,14 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
   await expect(p.locator(".rcGrid tbody").first()).toContainText(
     "· " + earlier,
   );
-  await expect(p.locator(".rcGrid tbody")).not.toContainText("MOCK-");
+  await expect(p.locator(".rcGrid tbody")).not.toContainText(/mock|demo/i);
   await go("reports");
   await expect(p.locator(".rcGrid")).toContainText("代理主管");
   const download = p.waitForEvent("download");
   await btn(p, "Excel").click();
   expect((await download).suggestedFilename()).toMatch(/xlsx/);
   await p.goto("/demo");
-  await submit(p, "開新副本演練", "/demo/delegate");
+  await submit(p, "建立獨立副本", "/demo/delegate");
   await p.getByRole("link", { name: /1 · 需求與 AI/ }).click();
   await expect(p.locator(".review .badge")).toHaveText("草稿");
   expect(p.url()).not.toContain(rid);
@@ -162,11 +173,26 @@ test("S14–16 • CRM, knowledge and meeting authorization", async ({
   await btn(p, "檢索與問答").click();
   await expect(p.locator(".rc")).toContainText("可能衝突");
   await p.goto("/meetings");
+  await expect(p.getByLabel("Meeting source")).toHaveCount(0);
+  const title = "代理權限確認會議 " + Date.now();
+  await p.getByLabel("Meeting title").fill(title);
+  await p
+    .locator(".rc form textarea")
+    .fill(
+      "決議：代理主管可下載所屬部門報表。\n待辦：確認代理期限與跨部門限制。負責人：Alex Chen",
+    );
   await submit(p, "整理會議", "/meetings");
-  await expect(p.locator("article")).toContainText("期限待確認");
-  await expect(btn(p, "建立需求草稿")).toBeDisabled();
-  await p.getByRole("checkbox").check();
-  await submit(p, "建立需求草稿", "/draft");
+  const meeting = p.locator("article").filter({ hasText: title });
+  await expect(meeting).toContainText("期限待確認");
+  await expect(
+    meeting.getByRole("button", { name: "建立需求草稿" }),
+  ).toBeDisabled();
+  await meeting.getByRole("checkbox").check();
+  const drafted = p.waitForResponse(
+    (r) => r.url().includes("/draft") && r.request().method() !== "GET",
+  );
+  await meeting.getByRole("button", { name: "建立需求草稿" }).click();
+  expect((await drafted).status()).toBe(200);
 });
 test("S17–20 • risks and tools, dark mode, responsive navigation, viewer", async ({
   page: p,
@@ -178,7 +204,7 @@ test("S17–20 • risks and tools, dark mode, responsive navigation, viewer", a
   for (const [k, v] of [
     ["標題", "上游延遲"],
     ["緩解方式", "與工程主管確認"],
-    ["證據", "Demo #7"],
+    ["證據", "會議紀錄 #7"],
   ])
     await p.getByLabel(k, { exact: true }).fill(v);
   await submit(p, "儲存 RAID", "/risks");
@@ -197,8 +223,8 @@ test("S17–20 • risks and tools, dark mode, responsive navigation, viewer", a
   await p.keyboard.press("Escape");
   await btn(p, "Language").click();
   await expect(p.locator("html")).toHaveClass(/dark/);
-  await btn(p, "Profile").click();
-  await p.getByRole("link", { name: "Settings & more" }).click();
+  await expect(p.locator("html")).toHaveAttribute("lang", "en");
+  await p.goto("/advanced");
   await p.getByRole("searchbox", { name: "Find a page" }).fill("report");
   await p.getByRole("link", { name: /Executive reports/ }).click();
   await expect(p.locator(".metrics")).toBeVisible();
@@ -229,7 +255,7 @@ test("S11 S19 • report filters, PDF, RTM exports and no data", async ({
   page: p,
 }) => {
   await p.goto("/demo");
-  const card = p.locator("article").filter({ hasText: "CI 測試失敗" });
+  const card = p.locator("article").filter({ hasText: "財務報表匯出修正" });
   await card.getByRole("button").click();
   await expect(p.locator(".jump")).toBeVisible();
   await p.goto("/reports");
@@ -254,10 +280,10 @@ test("S11 S19 • report filters, PDF, RTM exports and no data", async ({
   await btn(p, "查看交付、測試及 AI 用量").click();
   await expect(p.locator(".metrics > div:visible")).toHaveCount(16);
   await expect(p.locator(".rcGrid tbody tr")).toHaveCount(1);
-  await expect(p.locator(".rcGrid tbody")).toContainText("CI 測試失敗");
+  await expect(p.locator(".rcGrid tbody")).toContainText("財務報表匯出修正");
   await p.emulateMedia({ media: "print" });
   await expect(p.locator(".printOnly")).toBeVisible();
-  await expect(p.locator(".printOnly")).toContainText("CI 測試失敗");
+  await expect(p.locator(".printOnly")).toContainText("財務報表匯出修正");
   const pdf = await p.pdf({ format: "A4", printBackground: true });
   expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   await p.emulateMedia({ media: "screen" });

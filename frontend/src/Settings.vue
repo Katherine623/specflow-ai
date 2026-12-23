@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
 import { useStore, type Data } from "./store";
-import { Cable, Save, UserPlus } from "lucide-vue-next";
+import {
+  Cable,
+  KeyRound,
+  Plug,
+  Save,
+  UserMinus,
+  UserPlus,
+} from "lucide-vue-next";
+import Modal from "./Modal.vue";
 const s = useStore(),
   { t } = s,
   roles = ["Admin", "PM", "Engineer", "Viewer"];
@@ -11,7 +19,10 @@ const members = ref<Data[]>([]),
     jira_enabled: Boolean(s.me?.jira_enabled),
   }),
   newMember = ref({ name: "", email: "", role: "Viewer" }),
-  secret = ref("");
+  secret = ref(""),
+  secretFor = ref(""),
+  disabling = ref<Data>(),
+  disableError = ref("");
 async function load() {
   if (s.me?.role === "Admin") members.value = await s.api("/members");
 }
@@ -43,25 +54,57 @@ async function role(m: Data, event: Event) {
     s.success(t("角色已更新", "Role updated"));
   }
 }
+// 邀請碼只顯示一次；重新整理頁面後即無法再次取得。
+function reveal(name: string, token: unknown) {
+  secret.value = typeof token === "string" ? token : "";
+  secretFor.value = name;
+}
 async function add() {
-  secret.value = (await s.api("/members", "POST", newMember.value)).token;
+  const name = newMember.value.name;
+  reveal(name, (await s.api("/members", "POST", newMember.value)).token);
   newMember.value = { name: "", email: "", role: "Viewer" };
   await load();
 }
+async function regenerate(m: Data) {
+  reveal(
+    m.name,
+    (await s.api("/members/" + encodeURIComponent(m.id) + "/invite", "POST"))
+      .token,
+  );
+  await load();
+}
+function askDisable(m: Data) {
+  disableError.value = "";
+  disabling.value = m;
+}
+async function disable() {
+  const m = disabling.value;
+  if (!m || s.busy) return;
+  disableError.value = "";
+  try {
+    await s.api("/members/" + encodeURIComponent(m.id), "DELETE");
+    disabling.value = undefined;
+    if (secretFor.value === m.name) secret.value = "";
+    s.success(t("已停用 ", "Disabled ") + m.name);
+    await load();
+  } catch {
+    disableError.value = s.error;
+    s.error = "";
+  }
+}
 async function test() {
   const x = await s.api("/jira/test");
-  if (x.jira === "Mock") {
+  if (x.jira !== "Live") {
     s.success(
       t(
-        "模擬檢查完成，未連接 Jira。",
-        "Local check complete. Jira is not connected.",
+        "內建工單追蹤運作正常，未連接外部 Jira。",
+        "The built-in issue tracker is working. No external Jira is connected.",
       ),
     );
     return;
   }
   s.success(
-    x.jira +
-      " · " +
+    "Jira · " +
       x.project_key +
       " · " +
       t("連線與專案檢查成功", "Connection and project validated"),
@@ -72,28 +115,28 @@ async function test() {
   <div v-if="s.me" class="formpage">
     <div class="pageHead">
       <h1>{{ t("設定", "Settings") }}</h1>
-      <p>{{ s.me.org }} · {{ s.me.name }} · {{ s.me.role }}</p>
+      <p>{{ s.displayName(s.me.org) }} · {{ s.me.name }} · {{ s.me.role }}</p>
       <p v-if="s.me.demo || s.access.single_user" class="sampleInfo">
         {{
           t(
-            "此工作區使用虛構資料，所有工單及同步操作均在工作區內模擬。",
-            "This workspace uses fictional records. Issues and sync operations are simulated.",
+            "工單與同步由 SpecFlow 內建工單追蹤處理，不會寫入外部系統。",
+            "Issues and sync run in the SpecFlow issue tracker. Nothing is written to external systems.",
           )
         }}
       </p>
     </div>
     <section class="panel pad">
       <h2>{{ t("服務連線", "Integrations") }}</h2>
-      <p>
-        {{ t("需求分析", "Requirement analysis") }} ·
-        {{ s.analysisSource(s.me.ai) }}
-      </p>
-      <p>
-        Jira · {{ s.connection(s.me.jira) }}
-        <template v-if="s.me.jira === 'Live'">
-          · {{ s.me.project_key }}</template
-        >
-      </p>
+      <dl class="serviceList">
+        <div>
+          <dt>{{ t("AI 分析引擎", "AI analysis engine") }}</dt>
+          <dd>{{ s.analysisSource(s.me.ai) }}</dd>
+        </div>
+        <div>
+          <dt>Jira</dt>
+          <dd>{{ s.jiraStatus() }}</dd>
+        </div>
+      </dl>
       <p class="muted">
         {{
           t(
@@ -102,17 +145,22 @@ async function test() {
           )
         }}
       </p>
-      <button
-        v-if="s.canEdit && (s.me.demo || s.me.jira === 'Live')"
-        :disabled="!!s.busy"
-        @click="test"
-      >
-        <Cable />{{
-          s.me.jira === "Live"
-            ? t("測試 Jira 連線", "Test Jira connection")
-            : t("檢查工單流程", "Check local workflow")
-        }}
-      </button>
+      <div class="row wrap">
+        <button
+          v-if="s.canEdit && (s.me.demo || s.me.jira === 'Live')"
+          :disabled="!!s.busy"
+          @click="test"
+        >
+          <Cable />{{
+            s.me.jira === "Live"
+              ? t("測試 Jira 連線", "Test Jira connection")
+              : t("檢查工單設定", "Check issue settings")
+          }}
+        </button>
+        <RouterLink to="/integrations" class="btn"
+          ><Plug />{{ t("前往整合中心", "Open integrations") }}</RouterLink
+        >
+      </div>
     </section>
     <template v-if="s.me.role === 'Admin'">
       <form class="panel pad" @submit.prevent="save">
@@ -124,7 +172,7 @@ async function test() {
           ><input v-model="org.jira_enabled" type="checkbox" />{{
             s.me.jira === "Live"
               ? t("啟用 Jira 建單", "Enable Jira creation")
-              : t("允許在工作區建立工單", "Allow workspace issues")
+              : t("啟用內建工單追蹤", "Enable the built-in issue tracker")
           }}</label
         ><button :disabled="!!s.busy">
           <Save />{{ t("儲存設定", "Save settings") }}
@@ -132,16 +180,47 @@ async function test() {
       </form>
       <section class="panel pad">
         <h2>{{ t("成員與角色", "Members & roles") }}</h2>
-        <div v-for="m in members" :key="m.id" class="row between member">
-          {{ m.name
-          }}<select
-            :value="m.role"
-            :aria-label="t(m.name + ' 的角色', 'Role for ' + m.name)"
-            :disabled="m.id === s.me.id || !!s.busy"
-            @change="role(m, $event)"
+        <div
+          v-for="m in members"
+          :key="m.id"
+          class="row between wrap member"
+          :class="{ disabled: m.disabled }"
+        >
+          <span class="memberName"
+            >{{ m.name
+            }}<span v-if="m.disabled" class="memberState">{{
+              t("已停用", "Disabled")
+            }}</span
+            ><span v-else-if="m.pending" class="memberState pending">{{
+              t("待啟用", "Pending")
+            }}</span></span
           >
-            <option v-for="r in roles" :key="r">{{ r }}</option>
-          </select>
+          <div class="row wrap memberTools">
+            <select
+              :value="m.role"
+              :aria-label="t(m.name + ' 的角色', 'Role for ' + m.name)"
+              :disabled="m.disabled || m.id === s.me.id || !!s.busy"
+              @change="role(m, $event)"
+            >
+              <option v-for="r in roles" :key="r">{{ r }}</option>
+            </select>
+            <button
+              v-if="m.pending && !m.disabled"
+              :disabled="!!s.busy"
+              @click="regenerate(m)"
+            >
+              <KeyRound />{{ t("重新產生邀請碼", "New invitation code") }}
+            </button>
+            <button
+              v-if="!m.disabled && m.id !== s.me.id"
+              class="ghost"
+              :disabled="!!s.busy"
+              :aria-label="t('停用 ' + m.name, 'Disable ' + m.name)"
+              @click="askDisable(m)"
+            >
+              <UserMinus />{{ t("停用", "Disable") }}
+            </button>
+          </div>
         </div>
         <form class="row mt-4 wrap" @submit.prevent="add">
           <input
@@ -172,11 +251,13 @@ async function test() {
             )
           }}
         </p>
-        <p v-if="secret" class="warn">
+        <p v-if="secret" class="warn" role="status">
           {{
             t(
-              "僅顯示一次，請妥善保存登入金鑰",
-              "Copy this one-time display of the access token",
+              secretFor + " 的邀請碼只顯示一次，請立即複製並私下提供",
+              "Invitation code for " +
+                secretFor +
+                " is shown only once. Copy it now and share it privately",
             )
           }}
           · <code data-testid="invite">{{ secret }}</code><button
@@ -187,5 +268,79 @@ async function test() {
         </p>
       </section></template
     >
+    <Modal
+      v-if="disabling"
+      :title="t('停用成員', 'Disable member')"
+      @close="disabling = undefined"
+    >
+      <p>
+        {{
+          t(
+            "確定要停用「" +
+              disabling.name +
+              "」嗎？停用後此帳號無法登入，現有登入也會失效。",
+            "Disable " +
+              disabling.name +
+              "? The account can no longer sign in and active sessions end.",
+          )
+        }}
+      </p>
+      <p v-if="disableError" class="warn" role="alert">{{ disableError }}</p>
+      <div class="actions">
+        <button @click="disabling = undefined">
+          {{ t("取消", "Cancel") }}</button><button
+          class="primary"
+          :disabled="!!s.busy"
+          @click="disable"
+        >
+          {{ t("確認停用", "Disable") }}
+        </button>
+      </div>
+    </Modal>
   </div>
 </template>
+<style scoped>
+.serviceList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 12px 0;
+}
+.serviceList div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.serviceList dt {
+  min-width: 110px;
+  color: var(--muted);
+}
+.serviceList dd {
+  margin: 0;
+  font-weight: 550;
+  text-align: left;
+}
+.memberName {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.memberState {
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 12px;
+  background: var(--soft);
+  color: var(--muted);
+}
+.memberState.pending {
+  color: var(--purple);
+  background: var(--tint);
+}
+.member.disabled .memberName {
+  color: var(--muted);
+}
+.memberTools {
+  gap: 8px;
+}
+</style>

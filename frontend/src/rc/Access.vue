@@ -28,11 +28,12 @@ function select(k: string) {
   code.value = "";
   s.error = "";
 }
-async function submit(demoId?: string) {
+async function submit(accountId?: string) {
   if (s.busy) return;
+  const usingKey = !accountId && tab.value === "token";
   try {
-    if (demoId) await s.login(demoId);
-    else if (tab.value === "token") await s.login(undefined, code.value.trim());
+    if (accountId) await s.login(accountId);
+    else if (usingKey) await s.exchange(code.value.trim());
     else {
       const body = {
         email: email.value.trim(),
@@ -47,6 +48,9 @@ async function submit(demoId?: string) {
     await router.replace("/");
   } catch {
     password.value = "";
+  } finally {
+    // 登入金鑰只用來換取工作階段，不保留在畫面或瀏覽器中。
+    if (usingKey) code.value = "";
   }
 }
 </script>
@@ -83,8 +87,8 @@ async function submit(demoId?: string) {
           {{
             firstLogin
               ? t(
-                  "首次登入將建立個人工作區，並載入虛構的交付資料。",
-                  "Your first sign-in creates your workspace with fictional delivery records.",
+                  "首次登入會建立你的個人工作區，並載入初始交付資料。",
+                  "Your first sign-in creates your workspace with starter delivery records.",
                 )
               : t(
                   "這是唯一的工作區登入入口。",
@@ -175,13 +179,13 @@ async function submit(demoId?: string) {
         </button>
         <details v-if="s.accounts.length && !singleUser">
           <summary>
-            {{ t("開啟練習工作區", "Open practice workspace") }}
+            {{ t("選擇帳號登入", "Sign in with an account") }}
           </summary>
           <p class="muted">
             {{
               t(
-                "僅供練習，請勿輸入私人或公司資料。",
-                "Practice only. Do not enter confidential data.",
+                "選擇帳號即可登入，不需輸入密碼。",
+                "Choose an account to sign in. No password needed.",
               )
             }}
           </p>

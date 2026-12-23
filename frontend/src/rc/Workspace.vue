@@ -48,7 +48,7 @@ const widget =
         ? widgets.dev
         : ["impact", "trace"].includes(page)
           ? widgets.trace
-          : ["crm", "meetings", "knowledge", "integrations"].includes(page)
+          : ["crm", "meetings", "knowledge"].includes(page)
             ? widgets.sources
             : ["copilot", "risks"].includes(page)
               ? widgets.intel

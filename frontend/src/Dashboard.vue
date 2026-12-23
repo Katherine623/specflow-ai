@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, watch } from "vue";
+import { computed, defineAsyncComponent, ref, onMounted, watch } from "vue";
 import { useRoute } from "vue-router";
 import {
   Files,
@@ -34,7 +34,8 @@ import {
   FlaskConical,
   CloudOff,
 } from "lucide-vue-next";
-import Chart from "./Chart.vue";
+// 圖表只在趨勢頁使用，延後載入 ECharts。
+const Chart = defineAsyncComponent(() => import("./Chart.vue"));
 import Badge from "./Badge.vue";
 import {
   useStore,
@@ -113,7 +114,7 @@ async function list() {
   const params = new URLSearchParams({
     delivery: quick.value,
     brief: String(simple.value),
-    q: s.issueSearch(q.value),
+    q: q.value.trim(),
     status: status.value,
     priority: priority.value,
     sort: sort.value,
@@ -353,24 +354,6 @@ const line = computed(() => {
   <div v-if="s.error" class="panel pad">
     <button @click="load">{{ t("重新載入", "Reload") }}</button>
   </div>
-  <details v-if="dash" class="secondaryViews">
-    <summary>{{ t("更多工作視圖", "More workspace views") }}</summary>
-    <div class="jump row wrap">
-      <RouterLink to="/tasks"
-        >{{ t("任務與進度", "Tasks & progress") }} →</RouterLink
-      >
-      <RouterLink to="/reports">{{
-        t("管理報表", "Executive reports")
-      }}</RouterLink><RouterLink to="/trace">{{
-        t("追溯矩陣", "Traceability")
-      }}</RouterLink>
-      <RouterLink to="/risks">{{
-        t("風險中心", "Risk center")
-      }}</RouterLink><RouterLink to="/copilot">{{
-        t("專案助手", "AI Copilot")
-      }}</RouterLink>
-    </div>
-  </details>
   <section v-if="dash && team && !s.me?.demo" class="panel teamPulse">
     <div>
       <h2>{{ t("團隊工作", "Team work") }}</h2>

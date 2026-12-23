@@ -27,7 +27,8 @@ import {
 } from "./store";
 import DeliveryPanel from "./DeliveryPanel.vue";
 import ActivityTimeline from "./ActivityTimeline.vue";
-import { stamp } from "./delivery";
+import { analysisReason, stamp, term } from "./delivery";
+import { externalUrl } from "./links";
 import { ListChecks, Activity } from "lucide-vue-next";
 import Badge from "./Badge.vue";
 import Fields from "./Fields.vue";
@@ -66,9 +67,9 @@ const doc = ref<Data>(),
   examples = ref<Data[]>([]),
   original = ref(blank());
 const modal = ref(""),
+  modalError = ref(""),
   editing = ref(""),
-  comment = ref(""),
-  scenario = ref("success");
+  comment = ref("");
 const riskLabels: Record<string, string> = {
   level: "等級",
   probability: "機率",
@@ -108,32 +109,37 @@ const labels: Record<string, string[]> = {
   discard: ["捨棄修改", "Discard changes"],
 };
 function name(key: string) {
-  if (key === "absent" && doc.value?.issue?.mode === "Mock")
-    return t("確認工作區未建單", "Confirm no local issue");
+  if (key === "absent" && doc.value?.issue?.mode !== "Live")
+    return t("確認工作區未建單", "Confirm no issue was created");
   return t(labels[key][0], labels[key][1]);
 }
-const issueScenarios = [
-  ["success", "建單成功", "Issue created"],
-  ["failure", "建單失敗", "Creation failed"],
-  ["forbidden", "權限不足", "Permission denied"],
-  ["timeout", "建單逾時", "Request timed out"],
-  ["lost", "建單成功但未收到回應", "Issue created but response lost"],
-] as const;
 const errorMessage = computed(() => {
   const key = doc.value?.error;
-  if (doc.value?.issue?.mode === "Mock") {
+  if (doc.value?.issue?.mode !== "Live") {
     if (key === "No match. Verify remotely.")
-      return t("工作區查無此工單，請確認後再重試。", "No local issue found. Confirm before retrying.");
+      return t(
+        "工作區查無此工單，請確認後再重試。",
+        "No issue found in the workspace. Confirm before retrying.",
+      );
     if (key === "Verified absent")
-      return t("已確認工作區未建單，可手動重試。", "No local issue exists. You can retry.");
-    if (key === "Mock · Timeout")
-      return t("建單逾時，請先對帳，避免重複建單。", "Request timed out. Reconcile before retrying.");
-    if (key === "Mock · forbidden")
-      return t("沒有建立工單的權限。", "Permission denied for issue creation.");
-    if (key === "Mock · failure")
-      return t("建立工單失敗，請重試。", "Issue creation failed. Please retry.");
+      return t(
+        "已確認工作區未建單，可手動重試。",
+        "Confirmed no issue exists. You can retry.",
+      );
   }
-  return s.tr(key);
+  const text = s.message(key);
+  // 分析失敗時補上原因（取最近一筆分析失敗紀錄的錯誤代號）。
+  if (key === "Analysis failed. Original saved.") {
+    const failed = doc.value?.events?.find(
+      (x: Data) => x.action === "analysis-failed",
+    );
+    const reason = analysisReason(
+      failed?.details?.error || doc.value?.ai?.error,
+      s.en,
+    );
+    if (reason) return text + t("原因：", " Reason: ") + reason;
+  }
+  return text;
 });
 const dirty = computed(
   () => JSON.stringify(doc.value?.result) !== JSON.stringify(result.value),
@@ -183,62 +189,76 @@ async function history(n: number) {
   modal.value = "history";
 }
 async function open(key: string) {
-  if (key === "jira") {
-    preview.value = await s.api(path + "/preview");
-    scenario.value = "success";
-  }
+  if (key === "jira") preview.value = await s.api(path + "/preview");
   if (key === "original") original.value = copy(doc.value!.input);
+  modalError.value = "";
   modal.value = key;
 }
 async function action(key: string) {
   if (s.busy || !doc.value) return;
   const paid = s.me?.owner_bedrock === true;
   if (key === "analyze" && paid && !confirm(s.inferenceNotice)) return;
-  modal.value = "";
   if (key === "discard") {
+    modal.value = "";
     accept(doc.value);
     return;
   }
+  modalError.value = "";
   const revision = doc.value.revision;
   const send = (url: string, data: Data = {}, method = "POST") =>
     s.api(path + url, method, { revision, ...data });
-  let next;
-  if (key === "save")
-    next = await send("/review", { result: result.value }, "PATCH");
-  if (key === "original")
-    next = await send(
-      "",
-      { ...original.value, delivery: original.value.delivery || null },
-      "PUT",
-    );
-  if (["regenerate", "analyze", "failure"].includes(key)) {
-    const answers = Object.fromEntries(
-      (result.value?.questions || []).map((q: Data) => [q.id, q.answer]),
-    );
-    if (dirty.value) {
-      accept(await send("/review", { result: result.value }, "PATCH"));
+  try {
+    let next;
+    if (key === "save")
+      next = await send("/review", { result: result.value }, "PATCH");
+    if (key === "original")
+      next = await send(
+        "",
+        { ...original.value, delivery: original.value.delivery || null },
+        "PUT",
+      );
+    if (["regenerate", "analyze"].includes(key)) {
+      const answers = Object.fromEntries(
+        (result.value?.questions || []).map((q: Data) => [q.id, q.answer]),
+      );
+      if (dirty.value) {
+        accept(await send("/review", { result: result.value }, "PATCH"));
+      }
+      next = await s.api(path + "/analyze", "POST", {
+        revision: doc.value.revision,
+        answers,
+        ...(paid ? { confirm_bedrock: true } : {}),
+      });
     }
-    next = await s.api(path + "/analyze", "POST", {
-      revision: doc.value.revision,
-      answers,
-      simulate_failure: key === "failure",
-      ...(paid ? { confirm_bedrock: true } : {}),
-    });
+    if (key === "approve" || key === "reject")
+      next = await send("/decision?approve=" + (key === "approve"));
+    if (key === "jira") next = await send("/jira", { confirm: true });
+    if (["reconcile", "absent"].includes(key))
+      next = await send("/reconcile", { verified_absent: key === "absent" });
+    if (key === "recover") next = await send("/recover");
+    if (key === "feedback") {
+      const data = await send("/feedback", { content: comment.value });
+      doc.value.feedback = data.feedback;
+      comment.value = "";
+    } else accept(next);
+    // 對話框在成功後才關閉，失敗時保留使用者輸入的內容。
+    modal.value = "";
+  } catch {
+    if (modal.value) {
+      modalError.value =
+        s.error ||
+        t("無法完成此操作，請稍後再試。", "Couldn't complete this action.");
+      s.error = "";
+    }
+    return;
   }
-  if (key === "approve" || key === "reject")
-    next = await send("/decision?approve=" + (key === "approve"));
-  if (key === "jira")
-    next = await send("/jira", { confirm: true, scenario: scenario.value });
-  if (["reconcile", "absent"].includes(key))
-    next = await send("/reconcile", { verified_absent: key === "absent" });
-  if (key === "recover") next = await send("/recover");
-  if (key === "feedback") {
-    const data = await send("/feedback", { content: comment.value });
-    doc.value.feedback = data.feedback;
-    comment.value = "";
-  } else accept(next);
   if (!doc.value.error)
     s.success(t("已更新", "Updated") + " · " + s.tr(doc.value.status));
+}
+// 活動紀錄：交付事件用交付詞彙，其餘（例如需求狀態）沿用狀態翻譯。
+function eventLabel(key: string) {
+  const label = term(key, s.en);
+  return label === key ? s.tr(key) : label;
 }
 function updateLabels(item: Data, e: Event) {
   item.labels = (e.target as HTMLInputElement).value
@@ -318,22 +338,6 @@ function updateLabels(item: Data, e: Event) {
           >{{ t(cn, en) }}</RouterLink
         >
       </div>
-      <details class="reviewEvidence">
-        <summary>{{ t("工程證據", "Engineering evidence") }}</summary>
-        <div class="reviewEvidenceLinks">
-          <RouterLink
-            v-for="[slug, cn, en] in [
-              ['github', 'GitHub', 'GitHub'],
-              ['ci', 'CI/CD', 'CI/CD'],
-              ['tests', '測試管理', 'Tests'],
-              ['trace', '追溯矩陣', 'Traceability'],
-            ]"
-            :key="slug"
-            :to="'/' + slug + '?rid=' + doc.id"
-            >{{ t(cn, en) }}</RouterLink
-          >
-        </div>
-      </details>
       <button
         v-if="tab === 'analysis' && result"
         class="ghost link"
@@ -355,8 +359,8 @@ function updateLabels(item: Data, e: Event) {
     >
       {{
         t(
-          "本機規則產生草稿，請逐項核對。你可以直接分派任務，不需要先建 Jira 工單。",
-          "Local rules generate drafts for review. Assign tasks without creating a Jira issue.",
+          "SpecFlow 規則引擎產生草稿，請逐項核對。你可以直接分派任務，不需要先建 Jira 工單。",
+          "The SpecFlow rules engine drafts this analysis for review. You can assign tasks without creating a Jira issue.",
         )
       }}
     </p>
@@ -440,19 +444,19 @@ function updateLabels(item: Data, e: Event) {
     </p>
     <p v-if="doc.error" class="warn">{{ errorMessage }}</p>
     <div v-if="doc.issue && tab === 'analysis'" class="hint">
-      {{
-        doc.issue.mode === "Mock"
-          ? t("模擬工單", "Simulated issue")
-          : doc.issue.mode
-      }}
+      {{ doc.issue.mode === "Live" ? "Jira" : t("內建工單", "Built-in issue") }}
       · {{ s.tr(doc.issue.status) }} ·
       {{ doc.issue.attempts }}
       {{ t("次嘗試", doc.issue.attempts === 1 ? "attempt" : "attempts") }}　
       <a
-        v-if="doc.issue.key && doc.issue.mode === 'Live'"
-        :href="doc.issue.url"
+        v-if="
+          doc.issue.key &&
+          doc.issue.mode === 'Live' &&
+          externalUrl(doc.issue.url)
+        "
+        :href="externalUrl(doc.issue.url)"
         target="_blank"
-        rel="noopener"
+        rel="noopener noreferrer"
         class="link"
         >{{ doc.issue.key }} ↗</a
       >
@@ -538,12 +542,6 @@ function updateLabels(item: Data, e: Event) {
             <small>{{ q }}</small>
             <p>{{ a }}</p>
           </div>
-          <details v-if="s.me?.demo && s.me?.ai === 'Mock' && s.canEdit && !locked">
-            <summary>{{ t("模擬分析選項", "Simulation options") }}</summary>
-            <button :disabled="dirty || !!s.busy" @click="action('failure')">
-              {{ t("模擬分析失敗", "Simulate AI failure") }}
-            </button>
-          </details>
         </section>
         <section class="panel pad">
           <h2 class="row">
@@ -574,9 +572,8 @@ function updateLabels(item: Data, e: Event) {
           <details>
             <summary><Clock3 />{{ t("活動紀錄", "Activity log") }}</summary>
             <div v-for="x in doc.events" :key="x.created_at" class="note">
-              <small>{{
-                new Date(x.created_at + "Z").toLocaleString()
-              }}</small>{{ x.name }} · {{ s.tr(x.action) }}
+              <small>{{ stamp(x.created_at) }}</small>{{ x.name }} ·
+              {{ eventLabel(x.action) }}
             </div>
           </details>
         </section>
@@ -623,22 +620,15 @@ function updateLabels(item: Data, e: Event) {
             <h2 class="row">
               <Sparkles />{{ t("AI 分析與審核", "AI analysis & review") }}
             </h2>
-            <small v-if="!technical">{{
-              doc.ai.provider === "Mock"
-                ? t(
-                    "本機規則草稿，請核對內容",
-                    "Local draft · Review before approval",
-                  )
-                : t("AI 草稿，請核對內容", "AI draft · Review before approval")
-            }}</small>
+            <small v-if="!technical"
+              >{{ s.aiLabel(doc.ai) }} ·
+              {{
+                t("草稿，請核對內容", "Draft · Review before approval")
+              }}</small
+            >
             <small v-else
-              >{{
-                doc.ai.provider === "Mock"
-                  ? t("本機規則草稿", "Local rule-based draft")
-                  : doc.ai.provider + " · " + doc.ai.model
-              }}
-              · {{ doc.ai.prompt_version }} ·
-              {{ new Date(doc.ai.created_at + "Z").toLocaleString() }}</small
+              >{{ s.aiLabel(doc.ai) }} · {{ doc.ai.prompt_version }} ·
+              {{ stamp(doc.ai.created_at) }}</small
             >
           </div>
           <button v-if="technical" @click="open('raw')">
@@ -789,7 +779,11 @@ function updateLabels(item: Data, e: Event) {
                 rows="2"
               /><button
                 v-if="
-                  s.me?.demo && s.me?.ai === 'Mock' && sample && x.priority === 'Blocking' && !locked
+                  s.me?.demo &&
+                  s.me?.ai === 'Mock' &&
+                  sample &&
+                  x.priority === 'Blocking' &&
+                  !locked
                 "
                 class="link ghost"
                 @click="x.answer = sample"
@@ -876,18 +870,6 @@ function updateLabels(item: Data, e: Event) {
           <h3>{{ preview.summary }}</h3>
           <pre>{{ preview.description }}</pre>
           <p class="muted">{{ preview.labels.join(", ") }}</p>
-          <label v-if="preview.jira === 'Mock' && approved"
-            >{{ t("模擬建單情境", "Simulated issue creation")
-            }}<select v-model="scenario" aria-label="Scenario">
-              <option
-                v-for="[x, cn, en] in issueScenarios"
-                :key="x"
-                :value="x"
-              >
-                {{ t(cn, en) }}
-              </option>
-            </select></label
-          >
           <p v-if="preview.jira === 'Live'" class="warn">
             {{
               t(
@@ -919,8 +901,16 @@ function updateLabels(item: Data, e: Event) {
             )
           }}
         </p>
-        <p v-else-if="modal === 'absent' && doc.issue?.mode === 'Mock'" class="warn">
-          {{ t("確認工作區內沒有這張工單後，即可手動重試。不會送至 Jira。", "Confirm no local issue exists to allow a retry. Nothing is sent to Jira.") }}
+        <p
+          v-else-if="modal === 'absent' && doc.issue?.mode !== 'Live'"
+          class="warn"
+        >
+          {{
+            t(
+              "確認工作區內沒有這張工單後，即可手動重試。不會送至外部 Jira。",
+              "Confirm no issue exists in the workspace to allow a retry. Nothing is sent to an external Jira.",
+            )
+          }}
         </p>
         <p v-else-if="modal === 'absent'" class="warn">
           {{
@@ -934,6 +924,7 @@ function updateLabels(item: Data, e: Event) {
           {{ t("確認執行", "Confirm") }}「{{ name(modal) }}」 ·
           {{ numberId(doc.number) }} v{{ doc.version }}?
         </p>
+        <p v-if="modalError" class="warn" role="alert">{{ modalError }}</p>
         <div class="actions">
           <button @click="modal = ''">{{ t("取消", "Cancel") }}</button><button
             v-if="modal !== 'jira' || approved"

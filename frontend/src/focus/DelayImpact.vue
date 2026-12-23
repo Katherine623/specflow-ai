@@ -199,7 +199,9 @@ async function prioritize() {
       </div>
       <p v-for="entry in advice.slice(1)" :key="entry[0]">{{ entry[+s.en] }}</p>
       <button
-        v-if="s.me?.copilot_model && advice.length > 1 && !priority"
+        v-if="
+          s.me?.copilot_model && s.canEdit && advice.length > 1 && !priority
+        "
         :disabled="!!s.busy"
         @click="prioritize"
       >

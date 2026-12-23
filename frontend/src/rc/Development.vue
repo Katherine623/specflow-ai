@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import { useStore, numberId, type Data } from "../store";
 import { stamp } from "../delivery";
 import { useRc, label, pct, asText } from "./shared";
 import Grid from "./Grid.vue";
 import { useRoute } from "vue-router";
 const route = useRoute();
-import Chart from "../Chart.vue";
+const Chart = defineAsyncComponent(() => import("../Chart.vue"));
 const { page, r, rid, data: d, run, target, query, fetchData } = useRc(),
   s = useStore(),
   { t } = s;
+// 來源模式依工作區預設，不在畫面上切換。
 const name = ref(s.me?.demo ? "meridian/reports" : ""),
   mode = ref(s.me?.demo ? "Mock" : "Live"),
   selected = ref(""),
@@ -152,7 +153,7 @@ const trend = computed(() => ({
           class="primary"
           @click="setup"
         >
-          {{ t("載入模擬 PR", "Load simulated PR") }}
+          {{ t("連結工作區儲存庫", "Connect workspace repository") }}
         </button>
       </header>
       <form class="row" @submit.prevent="connect">
@@ -162,18 +163,7 @@ const trend = computed(() => ({
           class="stretch"
           v-model="name"
           placeholder="owner/repo"
-        /><select
-          v-if="s.me?.role === 'Admin'"
-          v-model="mode"
-          aria-label="Provider"
-        >
-          <option v-if="s.me?.demo" value="Mock">
-            {{ t("工作區模擬", "Simulated") }}
-          </option>
-          <option value="Live">
-            {{ t("外部服務", "External service") }}
-          </option></select
-        ><select v-model="scope" aria-label="Scope">
+        /><select v-model="scope" aria-label="Scope">
           <option value="managed">{{ t("受管理專案", "Managed") }}</option>
           <option value="internal">SpecFlow CI</option></select
         ><button class="primary">

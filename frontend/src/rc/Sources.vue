@@ -8,19 +8,13 @@ import MeetingTask from "./MeetingTask.vue";
 const { data: d, page, run, query, fetchData } = useRc(),
   s = useStore(),
   { t } = s;
-const services: Record<string, string> = {
-  GITHUB: "GitHub",
-  SALESFORCE: "Salesforce",
-  CONFLUENCE: "Confluence",
-  GRAPH: "Microsoft Teams",
-};
 const admin = computed(() => s.me?.role === "Admin");
+// 來源模式依工作區預設，不在畫面上切換。
 const mode = ref(s.me?.demo ? "Mock" : "Live"),
   full = ref(false),
   detail = ref<Data>(),
   consent = ref(false),
-  pageId = ref(s.me?.demo ? "13" : ""),
-  revised = ref(false);
+  pageId = ref(s.me?.demo ? "13" : "");
 const actionStatus = computed<Record<string, string>>(() => ({
   Open: t("待處理", "Open"),
   "In Progress": t("進行中", "In Progress"),
@@ -28,8 +22,8 @@ const actionStatus = computed<Record<string, string>>(() => ({
   Done: t("已完成", "Done"),
 }));
 const meeting = reactive({
-    mode: s.me?.demo ? "Mock" : "Manual",
-    title: s.me?.demo ? "代理權限確認會議" : "",
+    mode: "Manual",
+    title: "",
     notes: "",
     meeting: "",
     transcript: "",
@@ -49,10 +43,7 @@ const meetingProject = computed(() =>
     ? route.query.project
     : "",
 );
-if (meetingProject.value) {
-  meeting.mode = "Manual";
-  meeting.title = "";
-}
+const teams = computed(() => admin.value && !!s.me?.providers?.GRAPH);
 const kinds = [
   "Specification",
   "OpenAPI",
@@ -80,7 +71,7 @@ async function wiki() {
   const x = await run("/knowledge/confluence", {
     page: pageId.value,
     mode: mode.value,
-    revised: revised.value,
+    revised: false,
   });
   if (x) await show(x.id);
 }
@@ -119,7 +110,13 @@ function draft() {
   body.value = (d.value.matches || [])
     .map(
       (x: Data) =>
-        x.title + " v" + x.revision + "\n" + x.quote + "\n" + x.source,
+        x.title +
+        " v" +
+        x.revision +
+        "\n" +
+        x.quote +
+        "\n" +
+        s.displayName(x.source),
     )
     .join("\n\n");
 }
@@ -133,70 +130,7 @@ const meetingKeys = [
 ];
 </script>
 <template>
-  <template v-if="page === 'integrations'">
-    <p class="answer">
-      {{
-        t(
-          "只有獲授權的管理員能設定外部服務。",
-          "Credentials are server-side. Live setup is restricted to authorized administrators.",
-        )
-      }}
-    </p>
-    <div class="cards">
-      <article
-        class="panel"
-        v-for="[name, slug, settings] in [
-          [
-            'GITHUB',
-            'github',
-            'GITHUB_INSTALLATION_TOKEN · GITHUB_REPOSITORIES',
-          ],
-          ['SALESFORCE', 'crm', 'SALESFORCE_URL · SALESFORCE_ACCESS_TOKEN'],
-          ['CONFLUENCE', 'knowledge', 'CONFLUENCE_CLOUD_ID · CONFLUENCE_TOKEN'],
-          ['GRAPH', 'meetings', 'GRAPH_TOKEN · GRAPH_MEMBER_ID'],
-        ]"
-        :key="name"
-      >
-        <div class="row between w-full">
-          <h2>{{ services[name] || name }}</h2>
-          <span class="tag">{{ s.connection(d.providers[name]?.mode) }}</span>
-        </div>
-        <p>
-          {{
-            d.providers[name]?.configured
-              ? t("憑證已設定，仍需驗證", "Configured, validation pending")
-              : t("未設定外部憑證", "No live credentials")
-          }}
-        </p>
-        <details v-if="admin">
-          <summary>{{ t("技術設定", "Technical setup") }}</summary>
-          <p class="path">{{ settings }}</p>
-          <p v-if="name === 'GITHUB'">
-            Webhook ·
-            {{ d.github_webhook ? t("已啟用", "On") : t("未啟用", "Off") }} ·
-            {{ d.github_interval }} {{ t("秒", "s") }}
-          </p>
-        </details>
-        <RouterLink :to="'/' + slug"
-          >{{ t("來源與同步設定", "Source & sync settings") }} →</RouterLink
-        >
-      </article>
-      <section class="panel">
-        <h2>
-          Jira ·
-          {{ s.connection(s.me?.jira) }}
-        </h2>
-        <p>
-          AI ·
-          {{ s.analysisSource(s.me?.ai) }}
-        </p>
-        <RouterLink to="/settings"
-          >{{ t("設定及連線檢查", "Settings & connection test") }} →</RouterLink
-        >
-      </section>
-    </div>
-  </template>
-  <template v-else-if="page === 'crm'">
+  <template v-if="page === 'crm'">
     <p v-if="!s.me?.demo && !s.me?.providers?.SALESFORCE" class="answer">
       {{
         t(
@@ -209,14 +143,7 @@ const meetingKeys = [
       >
     </p>
     <div class="panel row" v-else-if="s.canEdit && (s.me?.demo || admin)">
-      <b>Salesforce {{ admin ? "" : " · " + s.modeLabel(mode) }}</b
-      ><select v-if="admin" v-model="mode" aria-label="CRM mode">
-        <option v-if="s.me?.demo" value="Mock">
-          {{ t("工作區模擬", "Simulated") }}
-        </option>
-        <option value="Live">
-          {{ t("外部服務", "External service") }}
-        </option></select
+      <b>Salesforce</b
       ><label class="tick"
         ><input type="checkbox" v-model="full" />{{
           t("完整重新讀取", "Full refresh")
@@ -234,8 +161,7 @@ const meetingKeys = [
     <Grid
       :rows="d.items.map((x: Data) => ({ ...x, ...x.data }))"
       :cols="{
-        mode: t('模式', 'Mode'),
-        number: 'Case',
+        number: t('案件編號', 'Case'),
         account: t('客戶', 'Account'),
         title: t('案件', 'Subject'),
         priority: t('優先', 'Priority'),
@@ -301,15 +227,9 @@ const meetingKeys = [
       "
     >
       <div class="row">
-        <select aria-label="Meeting mode" v-model="meeting.mode">
-          <option v-if="s.me?.demo" value="Mock">
-            {{ t("工作區模擬", "Simulated") }}
-          </option>
-          <option value="Manual">{{ t("手動輸入", "Manual") }}</option>
-          <option
-            v-if="admin && (s.me?.demo || s.me?.providers?.GRAPH)"
-            value="Live"
-          >
+        <select v-if="teams" aria-label="Meeting source" v-model="meeting.mode">
+          <option value="Manual">{{ t("貼上會議紀錄", "Paste notes") }}</option>
+          <option value="Live">
             {{ t("從 Teams 匯入", "Import from Teams") }}
           </option></select
         ><input
@@ -371,7 +291,9 @@ const meetingKeys = [
     <article class="panel col" v-for="x in d.items" :key="x.id">
       <div class="row between">
         <h2>{{ x.title }}</h2>
-        <span class="tag">{{ s.modeLabel(x.mode) }}</span>
+        <span class="tag">{{
+          x.mode === "Live" ? "Teams" : s.modeLabel(x.mode)
+        }}</span>
       </div>
       <p class="answer">{{ s.en ? x.summary.en : x.summary.zh }}</p>
       <div class="pair">
@@ -547,23 +469,12 @@ const meetingKeys = [
       class="panel row"
     >
       <b>Confluence</b
-      ><select aria-label="Wiki mode" v-model="mode" v-if="admin">
-        <option v-if="s.me?.demo" value="Mock">
-          {{ t("工作區模擬", "Simulated") }}
-        </option>
-        <option value="Live">
-          {{ t("外部服務", "External service") }}
-        </option></select
       ><input
         v-model="pageId"
         required
         aria-label="Page ID"
         placeholder="Page ID"
-      /><label v-if="mode === 'Mock'" class="tick"
-        ><input type="checkbox" v-model="revised" />{{
-          t("模擬新版", "Updated revision")
-        }}</label
-      ><button>{{ t("匯入頁面", "Import page") }}</button>
+      /><button>{{ t("匯入頁面", "Import page") }}</button>
     </form>
     <Grid
       :rows="d.items"
@@ -588,7 +499,7 @@ const meetingKeys = [
       <h2>{{ d.selected.title }}</h2>
       <pre>{{ d.selected.body }}</pre>
       <p>
-        {{ d.selected.source }} ·
+        {{ s.displayName(d.selected.source) }} ·
         {{ d.versions?.map((v: Data) => "v" + v.revision).join(" · ") }}
       </p>
       <button

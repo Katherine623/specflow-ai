@@ -148,8 +148,8 @@ async function submit(analyze: boolean) {
       }}</small>
       <small class="formNote" v-if="s.me?.ai === 'Mock'">{{
         t(
-          "使用本機模擬分析，請核對結果。",
-          "Local simulation. Review results before approval.",
+          "分析草稿由 SpecFlow 規則引擎產生，請核對後再核准。",
+          "Drafts come from the SpecFlow rules engine. Review before approval.",
         )
       }}</small>
       <footer class="row between">
@@ -185,8 +185,8 @@ async function submit(analyze: boolean) {
       ><p v-if="dirty" class="warn">
         {{
           t(
-            "套用後將取代目前內容。範本中的客戶與專案均為虛構。",
-            "Applying a template replaces current entries with fictional project data.",
+            "套用範本會取代目前輸入的內容。",
+            "Applying a template replaces your current entries.",
           )
         }}
       </p>

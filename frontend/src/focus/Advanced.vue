@@ -38,8 +38,8 @@ const notes: Record<string, string[]> = {
   "/knowledge": ["搜尋文件與規格", "Confluence and specs"],
   "/github": ["提交、PR 與儲存庫", "Pull requests and commits"],
   "/integrations": [
-    "Webhook、外部服務、模型設定",
-    "Webhooks, Bedrock and connections",
+    "外部系統狀態與最新動態",
+    "External system status and updates",
   ],
   "/jira": ["同步紀錄與狀態", "Sync history and status"],
   "/reports": [
@@ -47,7 +47,7 @@ const notes: Record<string, string[]> = {
     "Project reports, AI usage, costs and weekly reports",
   ],
   "/users": ["邀請與權限", "Invitations and permissions"],
-  "/demo": ["管理模擬資料與工作區副本", "Manage fictional records and copies"],
+  "/demo": ["管理工作區內容與副本", "Manage workspace content and copies"],
 };
 </script>
 <template>

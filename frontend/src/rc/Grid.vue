@@ -6,7 +6,7 @@ import {
   ChevronRight,
   Search,
 } from "lucide-vue-next";
-import { useStore, type Data } from "../store";
+import { hasInternalTerm, useStore, type Data } from "../store";
 import { stamp } from "../delivery";
 import { asc, asText } from "./shared";
 const props = defineProps<{
@@ -37,15 +37,16 @@ onMounted(() => {
   if (table) observer.observe(table);
 });
 onBeforeUnmount(() => observer?.disconnect());
+// 內部模式與舊版資料名稱一律轉成顯示用文字。
 function cell(row: Data, k: string) {
   const text = asText(row[k]);
   if (props.localDate === k) return stamp(row[k]);
-  if (["mode", "provider"].includes(k)) return s.modeLabel(text) || text;
+  if (k === "provider") return s.providerLabel(text) || text;
+  if (k === "mode") return s.modeLabel(text) || text;
   if (["jira", "jira_key", "issue_key"].includes(k))
     return s.issueLabel(text, row.jira_mode);
-  if (["repo", "repository", "source_id"].includes(k))
-    return s.displayName(text);
-  return text;
+  const shown = s.displayName(text);
+  return hasInternalTerm(shown) ? s.tr(shown) : shown;
 }
 const filtered = computed(() => {
   let a = props.rows.filter((x) =>

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { useRouter } from "vue-router";
-import { computed, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import { useStore, numberId, type Data } from "../store";
-import { useRc, label, download, pct, asText } from "./shared";
+import { useRc, label, download, pct } from "./shared";
 import Grid from "./Grid.vue";
-import Chart from "../Chart.vue";
+const Chart = defineAsyncComponent(() => import("../Chart.vue"));
 import { ArrowUpRight, PlayCircle } from "lucide-vue-next";
 const s = useStore(),
   { t } = s,
@@ -57,6 +57,51 @@ async function load(code: string, copy = false) {
     sessionStorage.rcScenario = chosen.value;
   }
 }
+// AI 評估：API 的指標鍵名不變，畫面一律顯示中英文標籤。
+const metricNames: Record<string, [string, string]> = {
+  Samples: ["評估筆數", "Cases"],
+  Precision: ["精確率", "Precision"],
+  Recall: ["召回率", "Recall"],
+  F1: ["F1", "F1"],
+  UnsupportedClaimRate: ["無依據比例", "Unsupported claims"],
+  CitationAccuracy: ["引用正確率", "Citation accuracy"],
+  Coverage: ["涵蓋率", "Coverage"],
+  LatencyMs: ["延遲（ms）", "Latency (ms)"],
+  TokenUsage: ["Token 用量", "Token usage"],
+  CostPerRequest: ["每次成本", "Cost per request"],
+  HumanEditRate: ["人工修改率", "Human edit rate"],
+};
+const rateMetrics = [
+  "Precision",
+  "Recall",
+  "F1",
+  "UnsupportedClaimRate",
+  "CitationAccuracy",
+  "Coverage",
+  "HumanEditRate",
+];
+const evaluationGroups: Record<string, [string, string]> = {
+  analysis: ["需求分析", "Requirement analysis"],
+  conflict: ["規格衝突", "Specification conflicts"],
+  missing: ["資訊缺口", "Missing information"],
+  impact: ["影響分析", "Impact analysis"],
+  cases: ["測試案例", "Test cases"],
+};
+function metricLabel(key: string) {
+  const name = metricNames[key];
+  return name ? t(name[0], name[1]) : key.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+function metricValue(key: string, value: unknown) {
+  if (value === null || value === undefined)
+    return t("尚未評估", "Not measured");
+  if (typeof value === "number" && rateMetrics.includes(key))
+    return Math.round(value * 1000) / 10 + "%";
+  return String(value);
+}
+const groupLabel = (key: string) => {
+  const name = evaluationGroups[key];
+  return name ? t(name[0], name[1]) : key;
+};
 const format = (k: string, v: any) =>
   k === "health" && !s.en && v
     ? healthText[v] || v
@@ -133,8 +178,8 @@ const journey = [
       <p>
         {{
           t(
-            "此工作區使用虛構資料，重新開啟會保留進度。",
-            "Fictional records for practice. Existing progress is preserved.",
+            "重新開啟案例會保留目前的進度。",
+            "Reopening a case keeps its current progress.",
           )
         }}
       </p>
@@ -167,7 +212,7 @@ const journey = [
       <div class="row between">
         <h2>{{ numberId(scenario.number) }} · {{ scenario.title }}</h2>
         <button v-if="s.canEdit" @click="load(chosen.split('-')[0], true)">
-          {{ t("開新副本演練", "Start a separate copy") }}
+          {{ t("建立獨立副本", "Start a separate copy") }}
         </button>
       </div>
       <div class="jump row">
@@ -187,8 +232,8 @@ const journey = [
       <p>
         {{
           t(
-            "先分析需求並回答七天期限及跨部門限制。核准並建立模擬工單後，在 GitHub 動態按「載入模擬 PR」。確認關聯，記錄測試失敗，再同步「工程修正」並確認新的 SHA，回到缺陷頁要求複測。",
-            "Analyze the request, clarify the seven-day scope, then approve and create a simulated issue. Load the simulated PR, confirm it, record a failed test, sync the fixed commit and confirm the new SHA. Request a retest on Defects.",
+            "先分析需求並回答七天期限及跨部門限制。核准並建立工單後，在 GitHub 動態按「連結工作區儲存庫」。確認關聯，記錄測試失敗，再同步「工程修正」並確認新的 SHA，回到缺陷頁要求複測。",
+            "Analyze the request and clarify the seven-day scope, then approve it and create the issue. On GitHub activity, connect the workspace repository and confirm the PR. Record a failed test, sync the fixed commit, confirm the new SHA and request a retest on Defects.",
           )
         }}
       </p>
@@ -361,7 +406,9 @@ const journey = [
   </template>
   <template v-else-if="page === 'audit'"
     ><Grid
-      :rows="d.items"
+      :rows="
+        (d.items || []).map((x: Data) => ({ ...x, action: s.tr(x.action) }))
+      "
       local-date="created_at"
       :cols="{
         created_at: t('本機時間', 'Local time'),
@@ -375,21 +422,45 @@ const journey = [
     ><p class="answer">
       {{
         t(
-          "本機合成案例評估，Live 模型與真人評分尚未執行。",
-          "Local synthetic evaluation. Live and human assessments pending.",
+          "以內建評估案例衡量 SpecFlow 規則引擎；外部模型與人工評分尚未執行。",
+          "Measured on built-in evaluation cases for the SpecFlow rules engine. External model and human reviews are pending.",
         )
       }}
     </p>
     <div class="metrics">
       <div v-for="(v, k) in d.metrics" :key="k">
-        {{ k }}<b>{{ v ?? "N/A" }}</b>
+        {{ metricLabel(String(k)) }}<b>{{ metricValue(String(k), v) }}</b>
       </div>
     </div>
-    <p>{{ asText(d.groups) }}</p></template
+    <section v-if="d.groups" class="panel evaluationGroups">
+      <table>
+        <thead>
+          <tr>
+            <th>{{ t("評估項目", "Task") }}</th>
+            <th>{{ t("案例數", "Cases") }}</th>
+            <th>{{ t("規則引擎完全正確", "Rules engine exact") }}</th>
+            <th>
+              {{ t("基準（無規則）完全正確", "Baseline exact (no rules)") }}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(n, k) in d.groups" :key="k">
+            <td>{{ groupLabel(String(k)) }}</td>
+            <td>{{ n }}</td>
+            <td>{{ d.per_group_exact?.[k] ?? "—" }}</td>
+            <td>{{ d.baselines?.[k]?.exact ?? "—" }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section></template
   >
 </template>
 
 <style scoped>
+.evaluationGroups {
+  overflow-x: auto;
+}
 @media screen {
   .metrics .secondaryMetric {
     display: none;

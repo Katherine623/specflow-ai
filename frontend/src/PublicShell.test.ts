@@ -34,16 +34,16 @@ it("explains public preview access without exposing workspace data", async () =>
   expect(page.text()).toContain("登入工作區");
   expect(page.text()).toContain("登入後才會載入你的工作區資料");
   expect(page.findAll("button.publicLogin")).toHaveLength(1);
-
-  const publicPaths = menu
-    .filter(([path]) => !["/demo", "/evaluation"].includes(path))
-    .map(([path]) => path);
-  const publicPathSet = new Set<string>(publicPaths);
+  // 公開預覽只保留三個主要功能，不列出次要頁面。
+  expect(page.find(".publicPageNav").exists()).toBe(false);
+  const secondary: string[] = menu
+    .map(([path]) => String(path))
+    .filter((path) => !["/", "/requirements", "/projects"].includes(path));
   expect(
-    page.findAll(".publicPageNav [data-to]").filter((link) =>
-      publicPathSet.has(String(link.attributes("data-to"))),
-    ),
-  ).toHaveLength(publicPaths.length);
+    page
+      .findAll("[data-to]")
+      .filter((link) => secondary.includes(String(link.attributes("data-to")))),
+  ).toHaveLength(0);
   expect(page.findAll("strong").map((node) => node.text())).toContain("—");
 
   await page.get(".publicLogin").trigger("click");

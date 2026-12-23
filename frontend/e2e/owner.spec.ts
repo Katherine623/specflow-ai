@@ -67,6 +67,8 @@ for (const [width, entry, email] of [
           });
         if (path === "/api/logout")
           return route.fulfill({ json: { ok: true } });
+        if (path === "/api/hub")
+          return route.fulfill({ json: { systems: [], events: [] } });
       }
       extra.push(path);
       return route.fulfill({
@@ -118,7 +120,7 @@ for (const [width, entry, email] of [
     await expect(page.locator(".insight")).toContainText("七天");
     await page.keyboard.press("Escape");
     await page.getByText("專案追蹤", { exact: true }).click();
-    await page.getByRole("searchbox").fill("MOCK-0002");
+    await page.getByRole("searchbox").fill("SPEC-202");
     await page.locator(".pRow").click();
     await expect(page.locator("dialog")).toContainText("仍需使用者驗收");
     await page.keyboard.press("Escape");

@@ -1,4 +1,4 @@
-import type { Data } from "./store";
+import { hasInternalTerm, toDate, type Data } from "./store";
 export type Snapshot = {
   issue_id: string;
   jira_key: string;
@@ -33,18 +33,6 @@ export type DeliveryDetails = {
   interval: number;
   version: number;
 };
-export const scenarios = [
-  ["normal", "正常開發", "Normal development"],
-  ["delayed", "開發延期", "Delayed"],
-  ["blocked", "工單受阻", "Blocked"],
-  ["testing", "待測試", "Ready for QA"],
-  ["done", "工單完成", "Done"],
-  ["failure", "同步失敗", "Sync failure"],
-  ["duplicate", "重複 Webhook", "Duplicate webhook"],
-  ["out_of_order", "亂序 Webhook", "Out-of-order webhook"],
-  ["rate_limit", "API 限流", "API rate limit"],
-  ["reopened", "重新開啟", "Reopened"],
-];
 const terms: Record<string, string[]> = {
   ok: ["同步成功", "Synced"],
   failed: ["同步失敗", "Failed"],
@@ -89,6 +77,11 @@ const terms: Record<string, string[]> = {
   feedback: ["技術回饋", "Feedback"],
   "verified-absent": ["已確認無工單", "Confirmed absent"],
   "reset-analysis": ["解除分析鎖定", "Analysis reset"],
+  "demo-load": ["載入工作區內容", "Workspace content loaded"],
+  "demo-repository": ["連結工作區儲存庫", "Workspace repository connected"],
+  "integration-sync": ["整合同步", "Integration sync"],
+  "integration-reset": ["重設整合資料", "Integration data reset"],
+  "analysis-superseded": ["分析已由新版本取代", "Analysis superseded"],
   summary: ["摘要", "Summary"],
   status: ["狀態", "Status"],
   assignee: ["工程負責人", "Assignee"],
@@ -100,12 +93,80 @@ const terms: Record<string, string[]> = {
   url: ["連結", "URL"],
 };
 export function term(k: string, en: boolean) {
-  return terms[k]?.[en ? 1 : 0] || k;
+  const known = terms[k]?.[en ? 1 : 0];
+  if (known) return known;
+  return hasInternalTerm(k) ? (en ? "System event" : "系統事件") : k;
+}
+// AI 分析失敗的固定代號（Analysis.error）轉為使用者看得懂的原因。
+const analysisReasons: Record<string, [string, string]> = {
+  provider_timeout: ["AI 服務回應逾時", "The AI service timed out"],
+  provider_unavailable: [
+    "AI 服務暫時無法使用",
+    "The AI service is temporarily unavailable",
+  ],
+  provider_rate_limited: [
+    "AI 服務忙碌中，請稍後再試",
+    "The AI service is busy. Try again shortly",
+  ],
+  provider_rejected: [
+    "AI 服務拒絕此要求",
+    "The AI service rejected the request",
+  ],
+  provider_disabled: ["AI 分析尚未啟用", "AI analysis isn't enabled"],
+  output_incomplete: ["AI 輸出不完整", "The AI output was incomplete"],
+  output_refused: [
+    "AI 服務拒絕回應此內容",
+    "The AI service declined this request",
+  ],
+  output_schema: [
+    "AI 輸出格式不符合規格",
+    "The AI output didn't match the expected format",
+  ],
+  output_invalid_json: [
+    "AI 輸出格式不符合規格",
+    "The AI output didn't match the expected format",
+  ],
+  criteria_format: [
+    "驗收條件需使用 Given / When / Then 格式",
+    "Acceptance criteria must use Given / When / Then",
+  ],
+  story_format: ["使用者故事格式不正確", "The user story format was invalid"],
+  section_missing: ["分析缺少必要段落", "A required section was missing"],
+  coverage_incomplete: [
+    "分析未涵蓋完整需求內容",
+    "The analysis didn't cover the whole request",
+  ],
+  untraceable_source: [
+    "分析引用的內容無法對應原文",
+    "A citation didn't match the original text",
+  ],
+  suggestion_as_fact: [
+    "建議內容被標示為原文陳述",
+    "A suggestion was labeled as a stated fact",
+  ],
+  fr_numbering: [
+    "功能需求編號不一致",
+    "Requirement numbering was inconsistent",
+  ],
+  invalid_item: ["分析項目格式不正確", "An analysis item was malformed"],
+  invalid_review_status: ["審核狀態不正確", "The review status was invalid"],
+  risk_fields: ["風險欄位不完整", "Risk details were incomplete"],
+  jira_preview: ["Jira 預覽內容不完整", "The Jira preview was incomplete"],
+  reserved_label: ["使用了系統保留的標籤", "A reserved label was used"],
+  cancelled: ["分析已取消", "The analysis was cancelled"],
+  superseded: ["已由較新的分析取代", "Replaced by a newer analysis"],
+  unexpected_error: ["發生未預期的錯誤", "An unexpected error occurred"],
+};
+export function analysisReason(code: unknown, en: boolean) {
+  if (typeof code !== "string" || !code) return "";
+  const known = analysisReasons[code];
+  if (known) return known[en ? 1 : 0];
+  return en ? "The analysis couldn't be completed" : "分析未能完成";
 }
 export function stamp(raw: string | null, short = false) {
   if (!raw) return "—";
-  const d = new Date(raw + "Z");
-  if (isNaN(d.valueOf())) return "—";
+  const d = toDate(raw);
+  if (!d) return "—";
   const out = d.toLocaleString("sv-SE", {
     dateStyle: "short",
     timeStyle: "short",

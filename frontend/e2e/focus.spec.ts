@@ -6,11 +6,12 @@ test("TPM daily workflow, four questions, project and bilingual report", async (
   await expect(p.locator(".focusNav a")).toHaveCount(3);
   await expect(p.locator(".focusCounts button")).toHaveCount(4);
   await expect(p.locator(".sampleLabel")).toHaveCount(0);
-  await expect(p.locator("body")).not.toContainText(
-    /Demo|Mock|範例|示範中心|MVP/i,
-  );
+  const banned =
+    /Demo|Mock|Sample|Simulat|Fake|Practice|Fictional|Dummy|模擬|虛構|練習|示範|範例|MVP/i;
+  await expect(p.locator("body")).not.toContainText(banned);
   await p.locator(".profile").click();
-  await expect(p.locator("dialog .sampleInfo")).toContainText("虛構資料");
+  await expect(p.locator("dialog .sampleInfo")).toContainText("SpecFlow");
+  await expect(p.locator("dialog")).not.toContainText(banned);
   await p.keyboard.press("Escape");
   await p.locator(".focusCounts .confirm").click();
   await expect(p.locator(".focusCounts .confirm")).toHaveAttribute(
@@ -37,7 +38,14 @@ test("TPM daily workflow, four questions, project and bilingual report", async (
   expect((await downloading).suggestedFilename()).toContain("both.txt");
   await p.keyboard.press("Escape");
   await p.locator(".profile").click();
-  await p.getByRole("link", { name: "設定與進階功能" }).click();
+  const menu = p.locator("dialog .accountNav");
+  await expect(menu.getByRole("link")).toHaveText(["設定", "整合中心"]);
+  await expect(p.locator("dialog")).not.toContainText("設定與進階功能");
+  await menu.getByRole("link", { name: "整合中心" }).click();
+  await expect(p.locator("main h1")).toHaveText("整合中心");
+  await expect(p.locator("body")).not.toContainText(banned);
+  // 次要頁面不在選單中，但舊連結仍可開啟。
+  await p.goto("/advanced");
   await expect(p.locator(".moreGrid a")).toHaveCount(3);
   await p.getByRole("button", { name: "查看所有工具" }).click();
   await expect(p.locator(".moreGrid")).toContainText("工作區資料");

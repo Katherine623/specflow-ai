@@ -15,6 +15,7 @@ import {
 } from "lucide-vue-next";
 import { useStore, type Data } from "../store";
 import { act, reason, focusItems, progress, projectLink } from "./brief";
+import HubDigest from "../hub/HubDigest.vue";
 const { data } = defineProps<{ data: Data }>();
 const s = useStore(),
   { t } = s;
@@ -325,52 +326,62 @@ function open(e: MouseEvent, name: string) {
           /></RouterLink>
         </footer>
       </section>
-      <section class="workList activeList">
-        <header>
-          <h2>{{ t("進行中的專案", "Active projects") }}</h2>
-          <RouterLink to="/projects"
-            >{{ t("查看全部", "View all") }}<ChevronRight
-          /></RouterLink>
-        </header>
-        <div v-if="!active.length" class="openSpace">
-          {{ t("尚無進行中的專案", "No active projects") }}
-        </div>
-        <RouterLink
-          v-for="p of active.slice(0, 5)"
-          :key="p.project_id"
-          :to="projectLink(p.name)"
-          class="dayProject"
-        >
-          <div>
-            <strong>{{ s.displayName(p.name) }}</strong>
-            <span v-if="p.waiting" class="pendingBadge">{{
-              t("待驗收", "Awaiting acceptance")
-            }}</span>
-            <span v-if="p.risk === 'High'" class="riskFlag">{{
-              t("高風險", "High risk")
-            }}</span>
+      <div class="dayAside">
+        <section class="workList activeList">
+          <header>
+            <h2>{{ t("進行中的專案", "Active projects") }}</h2>
+            <RouterLink to="/projects"
+              >{{ t("查看全部", "View all") }}<ChevronRight
+            /></RouterLink>
+          </header>
+          <div v-if="!active.length" class="openSpace">
+            {{ t("尚無進行中的專案", "No active projects") }}
           </div>
-          <div>
-            <small
-              >{{ p.owners.join(", ") || t("待指派", "Unassigned") }} ·
-              {{
-                p.due?.slice(5).replace("-", "/") || t("未排期", "Unscheduled")
-              }}</small
-            >
-            <span class="miniProg" v-if="p.units"
-              ><progress :value="p.finished" :max="p.units" /><template
-                v-if="p.waiting"
-                >{{ t("開發", "Dev ") }}</template
-              >{{ progress(p) }}%</span
-            ><small v-else>{{ t("尚未排程", "Unscheduled") }}</small>
-          </div>
-        </RouterLink>
-      </section>
+          <RouterLink
+            v-for="p of active.slice(0, 5)"
+            :key="p.project_id"
+            :to="projectLink(p.name)"
+            class="dayProject"
+          >
+            <div>
+              <strong>{{ s.displayName(p.name) }}</strong>
+              <span v-if="p.waiting" class="pendingBadge">{{
+                t("待驗收", "Awaiting acceptance")
+              }}</span>
+              <span v-if="p.risk === 'High'" class="riskFlag">{{
+                t("高風險", "High risk")
+              }}</span>
+            </div>
+            <div>
+              <small
+                >{{ p.owners.join(", ") || t("待指派", "Unassigned") }} ·
+                {{
+                  p.due?.slice(5).replace("-", "/") ||
+                  t("未排期", "Unscheduled")
+                }}</small
+              >
+              <span class="miniProg" v-if="p.units"
+                ><progress :value="p.finished" :max="p.units" /><template
+                  v-if="p.waiting"
+                  >{{ t("開發", "Dev ") }}</template
+                >{{ progress(p) }}%</span
+              ><small v-else>{{ t("尚未排程", "Unscheduled") }}</small>
+            </div>
+          </RouterLink>
+        </section>
+        <HubDigest />
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+.dayAside {
+  display: grid;
+  gap: 22px;
+  align-content: start;
+  min-width: 0;
+}
 .scopeNote {
   display: flex;
   flex-wrap: wrap;

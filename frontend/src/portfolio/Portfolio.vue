@@ -47,7 +47,7 @@ const views = computed(() => [
   t("專案追蹤", "Projects"),
 ]);
 const shown = computed(() =>
-  filterRecords(sample.records, metric.value, s.issueSearch(search.value)),
+  filterRecords(sample.records, metric.value, search.value),
 );
 const selected = ref<RecordItem>();
 const dialog = ref<HTMLDialogElement>();
@@ -121,7 +121,7 @@ function next(x: RecordItem) {
         <div>
           <h1>{{ views[tab] }}</h1>
           <p class="muted">
-            {{ t("虛構資料", "Fictional records") }} · {{ sample.date }}
+            {{ t("唯讀快照", "Read-only snapshot") }} · {{ sample.date }}
           </p>
         </div>
         <button class="primary" @click="inspect()">

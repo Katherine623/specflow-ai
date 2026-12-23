@@ -37,7 +37,7 @@ async function ask() {
   asking.value = true;
   answer.value = undefined;
   try {
-    const useModel = live.value;
+    const useModel = live.value && s.canEdit;
     live.value = false;
     const response = await s.api("/copilot", "POST", {
       question: q.value.trim(),
@@ -99,7 +99,7 @@ async function ask() {
           aria-label="Ask assistant"
           required
         />
-        <label v-if="s.me?.copilot_model"
+        <label v-if="s.me?.copilot_model && s.canEdit"
           ><input type="checkbox" v-model="live" />{{
             t(
               "同意由外部模型挑選查詢工具",

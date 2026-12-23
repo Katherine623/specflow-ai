@@ -842,38 +842,11 @@ progress::-webkit-progress-value {
 .enterprise .reviewTools {
   margin-bottom: 12px;
 }
-.enterprise .reviewPrimaryLinks,
-.enterprise .reviewEvidenceLinks {
+.enterprise .reviewPrimaryLinks {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 7px 19px;
-}
-.enterprise .reviewEvidence {
-  color: var(--purple);
-  font-size: 13px;
-  font-weight: 550;
-}
-.enterprise .reviewEvidence summary {
-  cursor: pointer;
-  list-style: none;
-}
-.enterprise .reviewEvidence summary::-webkit-details-marker {
-  display: none;
-}
-.enterprise .reviewEvidence summary::after {
-  content: "＋";
-  margin-left: 5px;
-}
-.enterprise .reviewEvidence[open] summary::after {
-  content: "−";
-}
-.enterprise .reviewEvidenceLinks {
-  margin-top: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--soft);
 }
 .enterprise .reviewMoreTabs {
   position: relative;

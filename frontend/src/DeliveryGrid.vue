@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useStore, numberId, date, initials, type Data } from "./store";
 import { deliveryColumns, defaults, savedColumns, stamp } from "./delivery";
+import { appPath, externalUrl } from "./links";
 import {
   ArrowUp,
   ArrowDown,
@@ -116,17 +117,26 @@ defineExpose({ customize });
             </template>
             <template v-else-if="k === 'jira_key' && row.issue_id">
               <a
-                v-if="row.jira_mode === 'Live'"
+                v-if="row.jira_mode === 'Live' && externalUrl(row.jira_url)"
                 class="link row"
-                :href="row.jira_url"
+                :href="externalUrl(row.jira_url)"
                 target="_blank"
                 rel="noopener noreferrer"
                 @click.stop
                 >{{ s.issueLabel(row.jira_key, row.jira_mode) }}<ExternalLink
               /></a>
-              <RouterLink v-else class="link" :to="row.jira_url" @click.stop>{{
-                s.issueLabel(row.jira_key, row.jira_mode)
-              }}</RouterLink>
+              <RouterLink
+                v-else
+                class="link"
+                :to="
+                  appPath(row.jira_url) ||
+                  dir(row) +
+                    '?tab=delivery&issue=' +
+                    encodeURIComponent(row.issue_id)
+                "
+                @click.stop
+                >{{ s.issueLabel(row.jira_key, row.jira_mode) }}</RouterLink
+              >
               <small v-if="row.jira_version !== row.version"
                 >{{ t("舊版本", "Earlier") }} v{{ row.jira_version }}</small
               >

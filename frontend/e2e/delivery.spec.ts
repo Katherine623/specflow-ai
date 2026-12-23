@@ -4,6 +4,7 @@ const button = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
 const tab = (p: Page, name: string) =>
   p.getByRole("tab", { name, exact: true });
+const issueKey = /^[A-Z][A-Z0-9_]*-\d+(-\d+)?$/;
 async function create(p: Page) {
   await p.goto("/new");
   await button(p, "套用需求範本").click();
@@ -22,22 +23,33 @@ async function create(p: Page) {
   await expect(p.locator(".review .badge")).toHaveText("已核准");
   await button(p, "建立 Jira 議題").click();
   await button(p, "確認").click();
-  await expect(p.locator(".hint")).toContainText(/工作區工單 #\d+-\d+/);
-  return (await p.locator(".hint b").innerText()).trim();
+  await expect(p.locator(".hint b")).toHaveText(issueKey);
+  const rid = new URL(p.url()).pathname.split("/requirements/")[1];
+  return { key: (await p.locator(".hint b").innerText()).trim(), rid };
 }
-async function scenario(p: Page, value: string) {
-  await p.getByLabel("Sync scenario").selectOption(value);
-  const response = p.waitForResponse(
-    (r) => r.url().endsWith("/sync") && r.request().method() === "POST",
+// 交付情境改由 API 準備（畫面上只保留正式的「立即同步」），再重讀快照。
+async function scenario(p: Page, rid: string, value: string) {
+  const headers = {
+    Authorization: "Bearer " + (await p.evaluate(() => sessionStorage.token)),
+  };
+  const details = await (
+    await p.request.get("/api/requirements/" + rid + "/delivery", { headers })
+  ).json();
+  const res = await p.request.post("/api/requirements/" + rid + "/sync", {
+    headers,
+    data: { issue_id: details.current.issue_id, scenario: value },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+  const reloaded = p.waitForResponse(
+    (r) => r.url().includes("/delivery") && r.request().method() === "GET",
   );
-  await button(p, "立即同步").click();
-  expect((await response).status()).toBe(200);
-  await expect(p.getByLabel("Sync scenario")).toHaveValue("");
+  await button(p, "重讀快照").click();
+  expect((await reloaded).status()).toBe(200);
 }
 test("AC-021 022 023 024 025 • progress, UAT, webhooks, version tabs and timeline", async ({
   page: p,
 }) => {
-  const key = await create(p);
+  const { key, rid } = await create(p);
   await button(p, "查看完整規格").click();
   await expect(p.getByRole("tab")).toHaveCount(3);
   await tab(p, "需求總覽").click();
@@ -49,26 +61,26 @@ test("AC-021 022 023 024 025 • progress, UAT, webhooks, version tabs and timel
   await button(p, "Close").click();
   await tab(p, "Jira 交付").click();
   await expect(p.locator(".ticketHead")).toContainText(key);
-  await scenario(p, "delayed");
+  await scenario(p, rid, "delayed");
   await expect(p.locator(".ticketHead")).toContainText("逾期 4 天");
-  await scenario(p, "blocked");
+  await scenario(p, rid, "blocked");
   await expect(p.locator(".ticketHead")).toContainText("Blocked");
-  await scenario(p, "done");
+  await scenario(p, rid, "done");
   await expect(p.locator(".ticketHead")).toContainText("Done");
   await expect(p.locator(".uatNotice")).toContainText("待獨立驗證");
   await expect(p.locator(".pageHead .badge")).toHaveText("已建單");
-  await scenario(p, "reopened");
+  await scenario(p, rid, "reopened");
   await button(p, "狀態歷史").click();
   await expect(p.locator(".records")).toContainText("Done → Reopened");
-  await scenario(p, "duplicate");
-  await scenario(p, "out_of_order");
+  await scenario(p, rid, "duplicate");
+  await scenario(p, rid, "out_of_order");
   await button(p, "Webhook 事件").click();
   await expect(p.locator(".records")).toContainText("去重 1");
   await expect(p.locator(".records")).toContainText("忽略舊資料");
   await button(p, "進度對帳").click();
   await button(p, "同步紀錄").click();
   await expect(p.locator(".record").first()).toContainText("資料一致");
-  await scenario(p, "rate_limit");
+  await scenario(p, rid, "rate_limit");
   await expect(p.locator(".deliveryPanel .warn")).toContainText("最早重試時間");
   await p.locator(".reviewMoreTabs summary").click();
   await tab(p, "活動時間軸").click();
@@ -87,7 +99,7 @@ test("AC-021 022 023 024 025 • progress, UAT, webhooks, version tabs and timel
 test("AC-026 027 028 • list filters, direct sync, drawer, error recovery, columns and tablet", async ({
   page: p,
 }) => {
-  const key = await create(p);
+  const { key, rid } = await create(p);
   await p.goto("/requirements");
   await expect(p.locator(".briefGrid")).toContainText("下一步");
   await button(p, "交付詳情").click();
@@ -104,12 +116,12 @@ test("AC-026 027 028 • list filters, direct sync, drawer, error recovery, colu
   await p.getByRole("searchbox").fill(key);
   await expect(p.locator("tbody tr")).toHaveCount(1);
   await p.locator('.gridTools button[aria-label^="Details"]').first().click();
-  await scenario(p, "delayed");
+  await scenario(p, rid, "delayed");
   await button(p, "Close").click();
   await button(p, "已逾期").click();
   await expect(p.locator("td[data-col=overdue_days]")).toHaveText("4");
   await p.locator('.gridTools button[aria-label^="Details"]').first().click();
-  await scenario(p, "failure");
+  await scenario(p, rid, "failure");
   await expect(p.locator("dialog .warn")).toContainText("保留最後有效資料");
   await button(p, "Close").click();
   await button(p, "同步異常").click();
@@ -126,9 +138,8 @@ test("AC-026 027 028 • list filters, direct sync, drawer, error recovery, colu
     await p.locator("dialog").evaluate((x) => x.scrollWidth <= x.clientWidth),
   ).toBeTruthy();
   await button(p, "Close").click();
-  const translatedKey = key.replace("工作區工單", "Local issue");
-  await p.getByText(translatedKey, { exact: true }).first().click();
-  await expect(p.locator(".ticketHead")).toContainText(translatedKey);
+  await p.getByText(key, { exact: true }).first().click();
+  await expect(p.locator(".ticketHead")).toContainText(key);
   await expect(tab(p, "Jira delivery")).toHaveAttribute(
     "aria-selected",
     "true",
@@ -137,7 +148,7 @@ test("AC-026 027 028 • list filters, direct sync, drawer, error recovery, colu
 test("AC-029 • viewer sees delivery without sync controls and cross-tenant access is rejected", async ({
   page: p,
 }) => {
-  const key = await create(p);
+  const { key } = await create(p);
   const url = p.url().split("?")[0] + "?tab=delivery";
   await button(p, "Profile").click();
   await p.locator(".switchWorkspace summary").click();

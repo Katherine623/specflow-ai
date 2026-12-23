@@ -308,13 +308,6 @@ body:has(dialog[open]) {
   font-size: 12px;
   margin-top: 20px;
 }
-.scenario {
-  margin: 18px 0;
-}
-.scenario svg {
-  width: 15px;
-  color: var(--purple);
-}
 .deliveryPanel .muted {
   font-size: 13px;
 }

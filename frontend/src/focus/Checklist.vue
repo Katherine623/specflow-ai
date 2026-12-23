@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useStore, type Data } from "../store";
+import { stamp } from "../delivery";
 const props = defineProps<{ rid: string }>(),
   s = useStore(),
   { t } = s,
@@ -69,8 +70,7 @@ async function mark(x: Data) {
           {{ x.code }} · {{ states[x.state][+s.en] }} · {{ x.content }}
         </summary>
         <div v-for="h of x.history" :key="h.id">
-          {{ h.actor }} · v{{ h.version }} ·
-          {{ new Date(h.created_at + "Z").toLocaleString() }} ·
+          {{ h.actor }} · v{{ h.version }} · {{ stamp(h.created_at) }} ·
           {{ states[h.state][+s.en] }} · {{ h.comment }} {{ h.evidence }}
           {{ h.reason }}
         </div>

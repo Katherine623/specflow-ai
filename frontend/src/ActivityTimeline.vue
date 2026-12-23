@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { History, RefreshCw, Layers, FileText } from "lucide-vue-next";
 import { useStore, type Data } from "./store";
-import { term, stamp, timeline } from "./delivery";
+import { analysisReason, term, stamp, timeline } from "./delivery";
 const props = defineProps<{ rid: string }>();
 const s = useStore(),
   { t } = s;
@@ -71,6 +71,9 @@ onMounted(load);
             >
             <template v-if="ev.details?.mode"
               >· {{ s.modeLabel(ev.details.mode) }}</template
+            ><template
+              v-if="ev.action === 'analysis-failed' && ev.details?.error"
+              >· {{ analysisReason(ev.details.error, s.en) }}</template
             ></small
           >
         </div>

@@ -140,13 +140,7 @@ const governance = (row: Data) => ({
           ><b>{{ s.displayName(c.item.title) }}</b
           ><small
             >{{ s.displayName(c.item.project) }} ·
-            {{ c.github ? "GitHub" : "Jira" }}
-            {{
-              (c.github ? c.item.github_sample : c.item.jira_sample) ||
-              c.item.demo
-                ? t("（模擬）", " (simulated)")
-                : ""
-            }}</small
+            {{ c.github ? "GitHub" : "Jira" }}</small
           ></span
         >
         <span :class="{ urgent: c.failed }">{{

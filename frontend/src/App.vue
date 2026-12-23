@@ -14,8 +14,9 @@ import {
   CircleHelp,
   CheckCircle2,
   LoaderCircle,
+  Plug,
 } from "lucide-vue-next";
-import { useStore, initials } from "./store";
+import { useStore, initials, ApiError } from "./store";
 import Modal from "./Modal.vue";
 import OwnerLogin from "./OwnerLogin.vue";
 import PublicShell from "./PublicShell.vue";
@@ -38,7 +39,6 @@ watch(
   { immediate: true },
 );
 const modal = ref(""),
-  token = ref(""),
   ownerEntry = computed(
     () =>
       route.query.owner === "1" ||
@@ -79,20 +79,26 @@ watch(
     modal.value = "";
   },
 );
-async function change(id?: string, signout = false, choose = false) {
-  if (signout && s.access.owner) {
-    if (route.path !== "/" && (await router.push("/"))) return;
-    try {
-      await s.api("/logout", "POST");
-    } catch {
-      // 即使工作區的登入已過期，也要鎖定擁有者入口。
-      if (choose) return;
-    }
-    sessionStorage.removeItem("token");
-    if (choose) {
-      location.replace("/presentation");
-      return;
-    }
+// 回到總覽；有未儲存的修改且使用者選擇留下時回傳 false。
+async function leaveCurrentPage() {
+  return route.path === "/" || !(await router.push("/"));
+}
+// 撤銷伺服器上的登入；無論成功與否，此分頁都會清除權杖與使用者。
+async function revokeSession() {
+  try {
+    await s.api("/logout", "POST");
+    return true;
+  } catch (e) {
+    return e instanceof ApiError && e.status === 401;
+  } finally {
+    s.endSession();
+  }
+}
+async function signOut() {
+  if (!(await leaveCurrentPage())) return;
+  modal.value = "";
+  const revoked = await revokeSession();
+  if (s.access.owner) {
     try {
       await lockOwner();
       clearPrivateSession();
@@ -105,22 +111,28 @@ async function change(id?: string, signout = false, choose = false) {
     }
     return;
   }
-  if (s.me) {
-    if (route.path !== "/" && (await router.push("/"))) return;
-    await s.api("/logout", "POST");
-    s.me = null;
-    sessionStorage.removeItem("token");
-    sessionStorage.signedOut = "1";
-    sessionStorage.removeItem("rcScenario");
-  }
+  sessionStorage.signedOut = "1";
+  s.error = revoked
+    ? ""
+    : t(
+        "已在此裝置登出，但無法連線到伺服器撤銷登入。",
+        "Signed out on this device, but the server couldn't be reached to revoke the session.",
+      );
+}
+async function presentationMenu() {
+  if (!(await leaveCurrentPage())) return;
+  await revokeSession();
+  location.replace("/presentation");
+}
+async function switchAccount(id: string) {
+  if (!(await leaveCurrentPage())) return;
   modal.value = "";
-  if (!signout) {
-    try {
-      await s.login(id, token.value);
-      token.value = "";
-    } catch {
-      return;
-    }
+  await revokeSession();
+  sessionStorage.signedOut = "1";
+  try {
+    await s.login(id);
+  } catch {
+    // 錯誤訊息由共用提示列顯示。
   }
 }
 </script>
@@ -132,7 +144,13 @@ async function change(id?: string, signout = false, choose = false) {
     role="alert"
   >
     <CheckCircle2 v-if="!s.error" />{{ s.error || s.notice
-    }}<button class="ghost" @click="s.error = s.notice = ''"><X /></button>
+    }}<button
+      class="ghost"
+      :aria-label="t('關閉提示', 'Dismiss')"
+      @click="s.error = s.notice = ''"
+    >
+      <X />
+    </button>
   </div>
   <div v-if="!s.ready" class="center">
     <LoaderCircle class="spin" />
@@ -164,7 +182,9 @@ async function change(id?: string, signout = false, choose = false) {
               <Sparkles /><span>{{ t("AI 助手", "AI Assistant") }}</span>
             </button>
 
-            <span class="org"><span>{{ s.me.org }}</span></span>
+            <span class="org"
+              ><span>{{ s.displayName(s.me.org) }}</span></span
+            >
             <span class="divider"></span
             ><button class="ghost" aria-label="Language" @click="s.en = !s.en">
               <Globe2 />{{ s.en ? "EN" : "繁中" }}
@@ -235,39 +255,35 @@ async function change(id?: string, signout = false, choose = false) {
       :title="t('帳號與組織', 'Account & organization')"
       @close="modal = ''"
     >
-      <p class="muted">{{ s.me.name }} · {{ s.me.org }} · {{ s.me.role }}</p>
+      <p class="muted">
+        {{ s.me.name }} · {{ s.displayName(s.me.org) }} · {{ s.me.role }}
+      </p>
       <p v-if="s.me.owner_bedrock" class="sampleInfo">
         {{
           t(
-            "工作區含虛構資料。確認後才送至東京 Amazon Bedrock，按用量計費。Jira 為模擬來源。",
-            "Fictional records. Amazon Bedrock in Tokyo runs only after confirmation and is billed per use. Jira is simulated.",
+            "AI 分析需確認後才會送至東京區 Amazon Bedrock，按用量計費。工單由 SpecFlow 內建工單追蹤管理。",
+            "AI analysis runs on Amazon Bedrock (Tokyo) only after you confirm and is billed per use. Issues are managed in the SpecFlow issue tracker.",
           )
         }}
       </p>
       <p v-else-if="s.me.demo || s.access.single_user" class="sampleInfo">
         {{
           t(
-            "這個工作區使用虛構資料，操作不會寫入外部系統。",
-            "This workspace uses fictional records. Actions stay within the workspace.",
+            "工單與同步都在 SpecFlow 內處理，不會寫入外部系統。",
+            "Issues and sync stay in SpecFlow. Nothing is written to external systems.",
           )
         }}
       </p>
       <div class="col accountNav">
-        <RouterLink v-if="s.me.demo" to="/demo" @click="modal = ''">{{
-          t("管理工作區資料", "Manage workspace data")
-        }}</RouterLink>
-        <button v-if="s.access.owner" @click="change(undefined, true, true)">
+        <RouterLink to="/settings" @click="modal = ''"
+          ><Settings2 />{{ t("設定", "Settings") }}</RouterLink
+        >
+        <RouterLink to="/integrations" @click="modal = ''"
+          ><Plug />{{ t("整合中心", "Integrations") }}</RouterLink
+        >
+        <button v-if="s.access.owner" @click="presentationMenu">
           <Presentation />{{ t("私人展示選單", "Presentation menu") }}
         </button>
-        <RouterLink to="/advanced" @click="modal = ''"
-          ><Settings2 />{{ t("設定與進階功能", "Settings & more") }}</RouterLink
-        >
-        <RouterLink
-          v-if="s.me.role === 'Admin'"
-          to="/users"
-          @click="modal = ''"
-          >{{ t("成員與角色", "Users and roles") }}</RouterLink
-        >
         <button aria-label="Theme" @click="dark = !dark">
           <Sun v-if="dark" /><Moon v-else />{{
             t("切換明暗模式", "Switch theme")
@@ -277,21 +293,24 @@ async function change(id?: string, signout = false, choose = false) {
           <CircleHelp />{{ t("使用指南", "Quick guide") }}
         </button>
       </div>
-      <details class="switchWorkspace" v-if="s.me.demo">
+      <details
+        class="switchWorkspace"
+        v-if="s.me.demo && s.accounts.length > 1"
+      >
         <summary>
-          {{ t("切換工作區與角色", "Switch workspace and role") }}
+          {{ t("切換帳號", "Switch account") }}
         </summary>
         <button
           v-for="a in s.accounts"
           :key="a.id"
           class="option"
           :disabled="a.id === s.me.id || !!s.busy"
-          @click="change(a.id)"
+          @click="switchAccount(a.id)"
         >
-          {{ a.org }} · {{ a.name }} <b>{{ a.role }}</b>
+          {{ s.displayName(a.org) }} · {{ a.name }} <b>{{ a.role }}</b>
         </button>
       </details>
-      <button class="mt-4" @click="change(undefined, true)">
+      <button class="mt-4" @click="signOut">
         <LogOut />{{ t("登出", "Sign out") }}
       </button></Modal
     >

@@ -83,6 +83,7 @@ test("Private workspace with invitation, assignment, updates and logout", async 
   await button(p, "登入工作區").click();
   await expect(p.locator(".teamPulse")).toContainText("已完成");
   await p.goto("/meetings");
-  await expect(p.getByLabel("Meeting mode")).toHaveValue("Manual");
+  await expect(p.getByLabel("Meeting source")).toHaveCount(0);
+  await expect(p.locator(".rc form textarea")).toBeVisible();
   await expect(p.locator("body")).not.toContainText("Delegation");
 });

@@ -9,7 +9,7 @@ import {
   releaseLabel,
 } from "./brief";
 import { computed, ref, onMounted } from "vue";
-import { useStore, type Data } from "../store";
+import { useStore, toDate, type Data } from "../store";
 import { label } from "../rc/shared";
 import Modal from "../Modal.vue";
 import DelayImpact from "./DelayImpact.vue";
@@ -112,7 +112,7 @@ async function submit(path: string, body: Data, method = "POST") {
 function age(time: string) {
   const mins = Math.max(
     0,
-    Math.floor((Date.now() - Date.parse(time + "Z")) / 60000),
+    Math.floor((Date.now() - (toDate(time)?.valueOf() ?? Date.now())) / 60000),
   );
   return new Intl.RelativeTimeFormat(s.en ? "en" : "zh-TW").format(
     -Math.floor(mins < 60 ? mins : mins < 1440 ? mins / 60 : mins / 1440),
@@ -536,23 +536,6 @@ function schedule(w: Data) {
               <small v-else-if="x.synced"
                 >{{ t("更新於 ", "Updated ") }}{{ age(x.synced) }}</small
               >
-              <button
-                v-if="
-                  s.canEdit &&
-                  s.me?.demo &&
-                  x.demo?.startsWith('report-access') &&
-                  x.stage !== 'done'
-                "
-                :disabled="!!s.busy"
-                @click="
-                  submit('/requirements/' + x.id + '/sync', {
-                    issue_id: x.issue_id,
-                    scenario: 'done',
-                  })
-                "
-              >
-                {{ t("模擬開發完成", "Simulate Done") }}
-              </button>
             </div>
             <RouterLink class="link" :to="'/github?rid=' + x.id"
               >GitHub ·
@@ -582,10 +565,7 @@ function schedule(w: Data) {
                 rel="noopener noreferrer"
                 >{{ link.repo }} ↗</a
               >
-              <span v-else
-                >{{ t("模擬資料", "Simulated") }} ·
-                {{ s.displayName(link.repo) }}</span
-              >
+              <span v-else>{{ s.displayName(link.repo) }}</span>
               <span v-if="link.pr">
                 · #{{ link.pr }} {{ link.title }} ·
                 {{ label(link.state || "—", s.en) }}</span

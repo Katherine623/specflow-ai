@@ -59,7 +59,7 @@ export const menu = [
   ["/risks", "風險中心", "Risk center", ShieldAlert, 4],
   ["/knowledge", "知識庫", "Knowledge base", BookOpen, 4],
   ["/meetings", "會議整理", "Meeting intelligence", Mic, 4],
-  ["/integrations", "整合服務", "Integrations", Plug, 5],
+  ["/integrations", "整合中心", "Integrations", Plug, 5],
   ["/users", "成員與角色", "Users and roles", Users, 5],
   ["/audit", "稽核紀錄", "Audit logs", ScrollText, 5],
   ["/evaluation", "AI 評估", "AI evaluation", ChartNoAxesCombined, 5],
@@ -74,8 +74,14 @@ export function allowed(path: string, role: string, demo: boolean) {
   if (path === "/demo" || path === "/evaluation") return demo;
   return true;
 }
+// 次要頁面不放在導覽中，但保留網址供既有連結使用。
 export const routes = menu
-  .filter((x) => !["/", "/requirements", "/new", "/settings"].includes(x[0]))
+  .filter(
+    (x) =>
+      !["/", "/requirements", "/new", "/settings", "/integrations"].includes(
+        x[0],
+      ),
+  )
   .map(([path]) => ({
     path,
     component:

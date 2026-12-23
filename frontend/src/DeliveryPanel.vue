@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useStore } from "./store";
-import { term, stamp, scenarios, type DeliveryDetails } from "./delivery";
+import { term, stamp, type DeliveryDetails } from "./delivery";
+import { appPath, externalUrl } from "./links";
 import ProgressPill from "./ProgressPill.vue";
 import {
   Layers,
@@ -10,7 +11,6 @@ import {
   History,
   Clock3,
   ShieldCheck,
-  FlaskConical,
   Inbox,
   LoaderCircle,
   ListChecks,
@@ -24,7 +24,6 @@ const emit = defineEmits(["synced"]);
 const s = useStore(),
   { t } = s,
   details = ref<DeliveryDetails>(),
-  scenario = ref(""),
   working = ref(false),
   error = ref("");
 const path = "/requirements/" + props.rid;
@@ -58,7 +57,6 @@ const attrs = computed(() =>
 );
 async function load(id?: string) {
   working.value = true;
-  scenario.value = "";
   error.value = "";
   try {
     details.value = await s.api(
@@ -78,10 +76,8 @@ async function sync(reconcile = false) {
   try {
     details.value = await s.api(path + "/sync", "POST", {
       issue_id: d.value.issue_id,
-      scenario: reconcile ? null : scenario.value || null,
       reconcile,
     });
-    scenario.value = "";
     if (d.value?.sync_state === "ok")
       s.success(t("已核對 Jira 進度", "Jira delivery checked"));
     emit("synced");
@@ -114,7 +110,9 @@ function changes(keys: string[]) {
           <div class="row">
             <Layers class="accent" />
             <h2>{{ t("Jira 交付", "Jira delivery") }}</h2>
-            <span class="modeLabel">{{ d.jira_mode }}</span>
+            <span class="modeLabel">{{
+              d.jira_mode === "Live" ? "Jira Cloud" : t("內建工單", "Built-in")
+            }}</span>
           </div>
           <select
             v-if="details.items.length > 1"
@@ -148,14 +146,20 @@ function changes(keys: string[]) {
         </p>
         <div class="ticketHead">
           <a
-            v-if="d.jira_mode === 'Live'"
+            v-if="d.jira_mode === 'Live' && externalUrl(d.jira_url)"
             class="link row"
-            :href="d.jira_url"
+            :href="externalUrl(d.jira_url)"
             target="_blank"
             rel="noopener noreferrer"
             >{{ s.issueLabel(d.jira_key, d.jira_mode) }} <ExternalLink
           /></a>
-          <RouterLink v-else class="link row" :to="d.jira_url"
+          <RouterLink
+            v-else
+            class="link row"
+            :to="
+              appPath(d.jira_url) ||
+              path + '?tab=delivery&issue=' + encodeURIComponent(d.issue_id)
+            "
             >{{ s.issueLabel(d.jira_key, d.jira_mode) }} · v{{
               d.jira_version
             }}</RouterLink
@@ -230,29 +234,6 @@ function changes(keys: string[]) {
           }}
         </p>
         <template v-if="s.canEdit && details.enabled">
-          <label v-if="d.jira_mode === 'Mock'" class="scenario"
-            ><span class="row"
-              ><FlaskConical />{{
-                t("模擬同步情境", "Simulated sync scenario")
-              }}</span
-            >
-            <select
-              v-model="scenario"
-              aria-label="Sync scenario"
-              :disabled="working"
-            >
-              <option value="">
-                {{ t("讀取目前工單", "Read current issue") }}
-              </option>
-              <option
-                v-for="[key, cn, en] in scenarios"
-                :key="key"
-                :value="key"
-              >
-                {{ t(cn, en) }}
-              </option>
-            </select></label
-          >
           <div class="row wrap">
             <button :disabled="working" class="primary" @click="sync()">
               <RefreshCw :class="{ spin: working }" />{{
@@ -298,7 +279,7 @@ function changes(keys: string[]) {
         <template v-if="history === 'history'"
           ><div v-for="(x, n) in details.history" :key="n" class="record">
             <small
-              >{{ x.key }} · v{{ x.number }} ·
+              >{{ s.issueLabel(x.key, d.jira_mode) }} · v{{ x.number }} ·
               {{ stamp(x.remote_updated_at) }}</small
             ><b>{{ x.previous || "—" }} → {{ x.status }}</b>
           </div></template

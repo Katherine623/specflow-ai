@@ -2,6 +2,7 @@
 import BedrockAdvice from "../focus/BedrockAdvice.vue";
 import { computed, ref } from "vue";
 import { useStore, type Data } from "../store";
+import { stamp } from "../delivery";
 import Modal from "../Modal.vue";
 const navigator = window.navigator;
 const props = defineProps<{ expanded: boolean; doc: Data; dirty: boolean }>(),
@@ -189,8 +190,7 @@ function follow() {
           {{ t("已保存的決策", "Saved decisions") }} · {{ records.length }}
         </summary>
         <p v-for="x in records" :key="x.id">
-          v{{ x.version }} · {{ x.actor }} ·
-          {{ new Date(x.created_at + "Z").toLocaleString() }} ·
+          v{{ x.version }} · {{ x.actor }} · {{ stamp(x.created_at) }} ·
           {{ options.find((a) => a[0] === x.option)?.[1] }} · {{ x.proposal }} ·
           {{ x.reason }}
         </p>

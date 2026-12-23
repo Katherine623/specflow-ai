@@ -3,9 +3,8 @@ test("跨國企業報表權限 · 提案、重審、相依性、逐條驗收及�
   page: p,
 }) => {
   const button = (name: string) => p.getByRole("button", { name, exact: true });
-  await p.goto("/");
-  await p.locator(".profile").click();
-  await p.getByRole("link", { name: "管理工作區資料" }).click();
+  // 工作區資料頁不在選單中，以網址開啟。
+  await p.goto("/demo");
   await button("開啟報表權限案例").click();
   await expect(p.locator(".review .badge")).toHaveText("待釐清");
   await button("產生客戶追問").click();
@@ -51,10 +50,7 @@ test("跨國企業報表權限 · 提案、重審、相依性、逐條驗收及�
   await p.locator(".projectMoreTabs summary").click();
   await p.getByRole("tab", { name: "交付證據", exact: true }).click();
   await expect(p.locator(".projectDetail")).toContainText("交付證據");
-  if (await button("模擬開發完成").count()) {
-    await button("模擬開發完成").click();
-    await expect(p.locator(".projectDetail")).toContainText(/更新於|Done|完成/);
-  }
+  await expect(p.locator(".projectDetail")).not.toContainText(/模擬|Simulat/);
   await p.locator(".projectMoreTabs summary").click();
   await p.getByRole("tab", { name: "發布準備", exact: true }).click();
   await expect(p.locator(".readinessSummary")).toContainText(/目前不可發布|等待確認|可以發布/);

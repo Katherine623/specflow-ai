@@ -1,6 +1,22 @@
 import { test, expect, type Page } from "@playwright/test";
 const btn = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
+const issueKey = /^[A-Z][A-Z0-9_]*-\d+(-\d+)?$/;
+// 失敗與逾時等情境不在畫面上提供，改以 API 準備資料後再檢查畫面。
+async function post(p: Page, path: string, data: object) {
+  const headers = {
+    Authorization: "Bearer " + (await p.evaluate(() => sessionStorage.token)),
+  };
+  const rid = new URL(p.url()).pathname.split("/requirements/")[1];
+  const doc = await (
+    await p.request.get("/api/requirements/" + rid, { headers })
+  ).json();
+  const res = await p.request.post("/api/requirements/" + rid + path, {
+    headers,
+    data: { revision: doc.revision, ...data },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+}
 const confirm = async (p: Page) => {
   await p.locator("dialog .primary").click();
   await expect(p.locator("dialog")).toHaveCount(0);
@@ -70,11 +86,12 @@ test("AC-001 002 003 004 005 006 007 008 009 014 016 017 018 019 020 • review 
   expect(submits).toBe(0);
   await btn(p, "建立 Jira 議題").click();
   await p.locator("dialog .primary").dblclick();
-  await expect(p.locator(".hint")).toContainText(/工作區工單 #\d+-\d+/);
+  await expect(p.locator(".hint b")).toHaveText(issueKey);
+  await expect(p.locator(".hint")).toContainText("內建工單");
   await expect(btn(p, "建立 Jira 議題")).toBeDisabled();
   expect(submits).toBe(1);
   await p.reload();
-  await expect(p.locator(".hint")).toContainText(/工作區工單 #\d+-\d+/);
+  await expect(p.locator(".hint b")).toHaveText(issueKey);
 });
 test("AC-010 011 015 • organizations, roles, KPI and filters", async ({
   page: p,
@@ -118,37 +135,39 @@ test("AC-012 013 • failure preservation and reconciliation", async ({
   page: p,
 }) => {
   await start(p, 3, true);
-  await p.locator(".original summary").first().click();
-  await btn(p, "模擬分析失敗").click();
-  await expect(p.locator(".warn")).toContainText("原文已保存");
+  await expect(p.getByText(/模擬|Simulat/)).toHaveCount(0);
+  await post(p, "/analyze", { answers: {}, simulate_failure: true });
   await p.reload();
+  await expect(p.locator(".warn")).toContainText("原文已保存");
   await expect(p.locator(".quote")).toContainText("離職");
   await btn(p, "AI 分析").click();
   await answer(p);
   await approve(p);
   await btn(p, "建立 Jira 議題").click();
-  await expect(p.locator("dialog")).toContainText("不會送至 Jira");
-  await p.getByLabel("Scenario").selectOption("timeout");
-  await confirm(p);
+  await expect(p.locator("dialog")).toContainText("不會送至外部 Jira");
+  await expect(p.locator("dialog select")).toHaveCount(0);
+  await btn(p, "取消").click();
+  await post(p, "/jira", { confirm: true, scenario: "timeout" });
+  await p.reload();
   await expect(p.locator(".review .badge")).toHaveText("建單待確認");
-  await expect(p.locator(".review")).toContainText("建單逾時，請先對帳");
+  await expect(p.locator(".review")).toContainText("請先核對結果");
   await p.reload();
   await expect(btn(p, "建立 Jira 議題")).toBeDisabled();
   await btn(p, "對帳").click();
   await btn(p, "確認工作區未建單").click();
-  await expect(p.locator("dialog")).toContainText("不會送至 Jira");
+  await expect(p.locator("dialog")).toContainText("不會送至外部 Jira");
   await confirm(p);
   await expect(p.locator(".hint")).toContainText("1 次嘗試");
   await expect(btn(p, "建立 Jira 議題")).toBeEnabled();
 });
 for (const n of [2, 3, 4, 5]) {
-  test("Mock example " + n + " through Jira", async ({ page: p }) => {
+  test("Template " + n + " through Jira", async ({ page: p }) => {
     await start(p, n);
     await answer(p);
     await approve(p);
     await btn(p, "建立 Jira 議題").click();
     await confirm(p);
-    await expect(p.locator(".hint")).toContainText(/工作區工單 #\d+-\d+/);
+    await expect(p.locator(".hint b")).toHaveText(issueKey);
   });
 }
 test("tablet language switch and administrator", async ({ page: p }) => {
@@ -169,8 +188,10 @@ test("tablet language switch and administrator", async ({ page: p }) => {
   await expect(p.locator(".profile")).toContainText("Admin");
   await p.goto("/settings");
   await expect(p.locator(".member")).toHaveCount(4);
-  await btn(p, "Check local workflow").click();
-  await expect(p.getByRole("alert")).toContainText("Jira is not connected");
+  await btn(p, "Check issue settings").click();
+  await expect(p.getByRole("alert")).toContainText(
+    "No external Jira is connected",
+  );
   expect(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBeTruthy();

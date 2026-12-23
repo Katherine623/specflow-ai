@@ -51,7 +51,7 @@ export async function schedule(p: Page, name?: string, rid?: string) {
         confirm: true,
       });
     }
-    expect(doc.issue.key).toMatch(/^MOCK/);
+    expect(doc.issue.key).toMatch(/^[A-Z][A-Z0-9_]*-\d+(-\d+)?$/);
   }
   const row = rid ? (await get("trace?rid=" + rid)).rows[0] : null;
   const project = row?.project || name;

@@ -38,7 +38,7 @@ const suggestions = [
 async function ask() {
   if (!q.value.trim()) return;
   const question = q.value;
-  const use_model = consent.value && !tool.value;
+  const use_model = consent.value && !tool.value && s.canEdit;
   consent.value = false;
   try {
     const a = await s.api("/copilot", "POST", {
@@ -149,7 +149,7 @@ const detail = ref<Data>();
             )
           "
         />
-        <label v-if="s.me?.copilot_model && !tool"
+        <label v-if="s.me?.copilot_model && s.canEdit && !tool"
           ><input type="checkbox" v-model="consent" />{{
             t(
               "僅本次允許將白名單關鍵詞交由 OpenAI 選擇工具，可能計費",
