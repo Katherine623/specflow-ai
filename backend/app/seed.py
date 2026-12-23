@@ -4,10 +4,27 @@ from sqlalchemy import select
 
 from .ai import PROMPT, MockProvider, examples, validate
 from .auth import bootstrap
-from .db import DEMO, Analysis, Issue, Member, Org, Session, Usage, env, now
+from .db import DEMO, Analysis, Issue, Member, Org, Session, Usage, Version, env, now
 from .jira import mock_key
 from .requests import Input, insert, record
 from .workflow import decision
+
+REVISION = "（依客戶回饋修訂）"
+LEGACY_REVISION = "（示範修訂）"
+
+
+def refresh_wording(s):
+    """舊版種子在內建工作區的修訂摘要結尾寫入舊用語，啟動時改為現行用語；其他工作區不處理。"""
+    versions = s.scalars(
+        select(Version).join(Org, Org.id == Version.organization_id).where(Org.slug.in_(["a", "b"]))
+    )
+    for v in versions:
+        summary = v.result.get("summary") if isinstance(v.result, dict) else None
+        content = summary.get("content") if isinstance(summary, dict) else None
+        if isinstance(content, str) and content.endswith(LEGACY_REVISION):
+            content = content.removesuffix(LEGACY_REVISION) + REVISION
+            v.result = {**v.result, "summary": {**summary, "content": content}}
+    s.commit()
 
 
 def seed(s, org):
@@ -114,7 +131,7 @@ def seed(s, org):
             v = record(s, m, r, "analysis", result.model_dump(), a.id, at + timedelta(minutes=2))
             if state in ("Approved", "Jira Created"):
                 if index % 6 == 1:
-                    result.summary.content += "（依客戶回饋修訂）"
+                    result.summary.content += REVISION
                     result.summary.review_status = "edited"
                     v = record(s, m, r, "edit", result.model_dump(), a.id, at + timedelta(minutes=3))
                 when = min(
@@ -156,6 +173,7 @@ if __name__ == "__main__":
                 create_samples(s)
             for org in s.scalars(select(Org).where(Org.slug.in_(["a", "b"]), Org.counter == 0)):
                 seed(s, org)
+            refresh_wording(s)
         from .sync import backfill
 
         backfill(s)

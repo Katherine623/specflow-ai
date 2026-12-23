@@ -125,3 +125,40 @@ def test_local_workspace_records_are_non_demo(monkeypatch):
             == "Local"
         )
     engine.dispose()
+
+
+def test_seed_refreshes_legacy_revision_wording_in_builtin_workspaces_only():
+    from app import seed
+    from app.db import Version
+    from app.requests import Input, insert, record
+
+    engine = create_db_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    legacy = "供應商請款通知（示範修訂）"
+    with Session(bind=engine) as s:
+        auth.bootstrap(s)
+        sample = workday.create_samples(s)
+        versions = []
+        for org_id in (s.scalar(select(Org.id).where(Org.slug == "a")), sample.id):
+            m = s.scalar(select(Member).filter_by(organization_id=org_id, role="PM"))
+            body = Input(
+                title="供應商請款通知",
+                customer="曜嶺製造",
+                project="ERP",
+                original="請在請款完成後通知供應商。",
+                source="Email",
+            )
+            r = insert(s, m, body)
+            result, *_ = seed.MockProvider().generate({**body.model_dump(), "answers": {}})
+            result.summary.content = legacy
+            v = record(s, m, r, "edit", result.model_dump())
+            versions.append(v.id)
+        s.commit()
+        seed.refresh_wording(s)
+        seed.refresh_wording(s)
+        s.expire_all()
+        builtin, other = (s.get(Version, vid).result["summary"] for vid in versions)
+        assert builtin["content"] == "供應商請款通知（依客戶回饋修訂）"
+        assert builtin["id"] == "SUM"
+        assert other["content"] == legacy
+    engine.dispose()
