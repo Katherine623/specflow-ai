@@ -29,11 +29,12 @@ from ..jira_read import read_mock, stage_for, today
 from ..requests import scoped
 from ..sync import apply_read, lock_linked, unavailable
 from .common import utc
-from .connectors import update
+from .connectors import builtin, update
 from .knowledge import embedding, index_document, similar
 from .models import Chunk, Document, Link, Repo, Report, RepoSync, Scenario, Source
 from .readiness import FAILURES
 from .sources import CASE_ID, PAGE_TITLE, page_source, page_text, sync_crm
+from .state import label
 from .workspace import EXAMPLES, provision, repository
 from .workspace import scenario as load_scenario
 
@@ -45,6 +46,28 @@ CYCLE = ("delayed", "blocked", "testing", "done", "reopened")
 NOTHING = "Nothing new to sync"
 CASE_STATUS = {"New": "新建", "Working": "處理中", "Escalated": "已升級", "Closed": "已結案"}
 CASE_PRIORITY = {"High": "高", "Medium": "中", "Low": "低"}
+# CI 流程、工作與結果在中文動態中的名稱；未列出的名稱保留原文。
+WORKFLOWS = {"Managed project CI": "專案 CI 流程"}
+JOBS = {
+    "build": "建置",
+    "test": "測試",
+    "tests": "測試",
+    "unit": "單元測試",
+    "integration": "整合測試",
+    "e2e": "端對端測試",
+    "lint": "程式檢查",
+    "security": "安全掃描",
+    "deploy": "部署",
+    "job": "工作",
+}
+RESULTS = {
+    "failure": "執行失敗",
+    "timed_out": "執行逾時",
+    "cancelled": "執行已取消",
+    "action_required": "等待核准",
+    "startup_failure": "無法啟動",
+    "stale": "結果已過期",
+}
 READ_ERRORS = {
     "rate_limited": ("服務限流，稍後自動重試", "Rate limited. Retrying automatically."),
     "network": ("連線中斷，稍後自動重試", "Connection lost. Retrying automatically."),
@@ -83,8 +106,8 @@ SNAPSHOT = (
 )
 
 
-def builtin(m):
-    return DEMO and m.demo
+def job_name(name):
+    return JOBS.get(name.casefold(), name)
 
 
 def reset_at(s, m):
@@ -100,8 +123,13 @@ def after(value, cutoff):
     return bool(value) and (not cutoff or value > cutoff)
 
 
+def switchable(m):
+    """可在工作區設定開關內建工單追蹤，與設定頁顯示開關的條件相同。"""
+    return DEMO and m.demo
+
+
 def connected(s, m, key):
-    if not builtin(m):
+    if not builtin(s, m):
         return False
     return key != "jira" or s.get(Org, m.organization_id).jira_enabled
 
@@ -319,13 +347,13 @@ def describe(run, change, current, day, name):
         return None
     if run.trigger == "created":
         status = current.status if current else (change.status if change else "—")
-        return (f"Jira 工單已建立：{name}", f"Jira issue created: {name}"), (status, status)
+        return (f"Jira 工單已建立：{name}", f"Jira issue created: {name}"), (label(status), status)
     if current and current.stage != "done" and current.due_date and current.due_date < day:
         late = (day - current.due_date).days
         return (
             (f"Jira 交期延誤：{name}", f"Jira issue overdue: {name}"),
             (
-                f"{current.status} · 已逾期 {late} 天（到期 {current.due_date}）",
+                f"{label(current.status)} · 已逾期 {late} 天（到期 {current.due_date}）",
                 f"{current.status} · " + plural(late, "day") + f" overdue (due {current.due_date})",
             ),
         )
@@ -333,31 +361,32 @@ def describe(run, change, current, day, name):
         stage = stage_for(
             change.status, {"Done": "done", "In Progress": "indeterminate"}.get(change.category, "new")
         )
-        move = f"{change.previous or '—'} → {change.status}"
+        zh = f"{label(change.previous) or '—'} → {label(change.status)}"
+        en = f"{change.previous or '—'} → {change.status}"
         if stage == "done":
             return (
                 (f"Jira 工單已完成：{name}", f"Jira issue done: {name}"),
                 (
-                    move + " · 開發完成，仍需業務驗收才算交付",
-                    move + " · Development done; UAT still required",
+                    zh + " · 開發完成，仍需業務驗收才算交付",
+                    en + " · Development done; UAT still required",
                 ),
             )
         if stage == "blocked":
             return (
                 (f"Jira 工單受阻：{name}", f"Jira issue blocked: {name}"),
-                (move + " · 請確認阻礙與負責人", move + " · Confirm the blocker and owner"),
+                (zh + " · 請確認阻礙與負責人", en + " · Confirm the blocker and owner"),
             )
         if stage == "testing":
             return (
                 (f"Jira 工單待測試：{name}", f"Jira issue ready for QA: {name}"),
-                (move + " · 請安排測試", move + " · Schedule testing"),
+                (zh + " · 請安排測試", en + " · Schedule testing"),
             )
         if change.status.casefold() == "reopened":
             return (
                 (f"Jira 工單重新開啟：{name}", f"Jira issue reopened: {name}"),
-                (move + " · 請重新確認交期", move + " · Confirm the new due date"),
+                (zh + " · 請重新確認交期", en + " · Confirm the new due date"),
             )
-        return (f"Jira 狀態更新：{name}", f"Jira status changed: {name}"), (move, move)
+        return (f"Jira 狀態更新：{name}", f"Jira status changed: {name}"), (zh, en)
     if "due_date" in (run.changes or []):
         due = str(current.due_date) if current and current.due_date else "—"
         return (
@@ -483,21 +512,32 @@ def github(s, m, day):
             broken = [j.get("name") or "job" for j in jobs if j.get("result") in FAILURES]
             pr = run.get("pr") or []
             ref = f"PR #{pr[0]}" if pr else (run.get("sha") or "")[:7]
-            label = run.get("name") or "CI"
+            name = run.get("name") or "CI"
+            zh = f"{WORKFLOWS.get(name, name)} · {ref}"
+            en = f"{name} · {ref}"
             if run.get("result") in FAILURES or broken:
+                result = run.get("result") or ""
                 title = (f"CI 失敗：{repo.name}", f"CI failed: {repo.name}")
+                names = "、".join(map(job_name, broken))
                 detail = (
-                    f"{label} · {ref} · {'、'.join(broken) or run.get('result')} 未通過，發版檢查已阻擋",
-                    f"{label} · {ref} · {', '.join(broken) or run.get('result')} failed; release is blocked",
+                    zh
+                    + " · "
+                    + (
+                        names + (" " if names[-1].isascii() else "") + "未通過"
+                        if broken
+                        else RESULTS.get(result, result)
+                    )
+                    + "，發版檢查已阻擋",
+                    en + f" · {', '.join(broken) or result} failed; release is blocked",
                 )
             elif run.get("status") != "completed":
                 title = (f"CI 執行中：{repo.name}", f"CI running: {repo.name}")
-                detail = (f"{label} · {ref}", f"{label} · {ref}")
+                detail = (zh, en)
             elif run.get("result") == "success":
                 title = (f"CI 通過：{repo.name}", f"CI passed: {repo.name}")
                 detail = (
-                    f"{label} · {ref} · {len(jobs)} 項工作全部通過",
-                    f"{label} · {ref} · all " + plural(len(jobs), "job") + " passed",
+                    zh + f" · {len(jobs)} 項工作全部通過",
+                    en + " · all " + plural(len(jobs), "job") + " passed",
                 )
             else:
                 continue
@@ -563,7 +603,7 @@ def hub(s: DB, m: Actor):
         if not active:
             summary = (
                 ("Jira 已在工作區設定中停用", "Jira is turned off in workspace settings")
-                if key == "jira" and builtin(m)
+                if key == "jira" and switchable(m)
                 else OFFLINE[key]
             )
         systems.append(
@@ -693,20 +733,34 @@ def sync_jira(s, m):
 
 
 def candidates(s, m):
-    """依建單時間由新到舊，列出已建立內建 Jira 工單的需求。"""
+    """依時間由新到舊，列出已建立內建 Jira 工單的需求；未啟用 Jira 的工作區改用已核准的需求。"""
     oid = m.organization_id
-    rows = s.execute(
-        select(Requirement, Version)
-        .join(Version, (Version.requirement_id == Requirement.id) & (Version.organization_id == oid))
-        .join(Issue, (Issue.version_id == Version.id) & (Issue.organization_id == oid))
-        .where(
-            Requirement.organization_id == oid,
-            Issue.mode == "Mock",
-            Issue.status == "Jira Created",
-            Issue.key.is_not(None),
+    if s.get(Org, oid).jira_enabled:
+        query = (
+            select(Requirement, Version)
+            .join(Version, (Version.requirement_id == Requirement.id) & (Version.organization_id == oid))
+            .join(Issue, (Issue.version_id == Version.id) & (Issue.organization_id == oid))
+            .where(
+                Requirement.organization_id == oid,
+                Issue.mode == "Mock",
+                Issue.status == "Jira Created",
+                Issue.key.is_not(None),
+            )
+            .order_by(Issue.created_at.desc(), Issue.id)
         )
-        .order_by(Issue.created_at.desc(), Issue.id)
-    ).all()
+    else:
+        query = (
+            select(Requirement, Version)
+            .join(
+                Version,
+                (Version.requirement_id == Requirement.id)
+                & (Version.number == Requirement.version)
+                & (Version.organization_id == oid),
+            )
+            .where(Requirement.organization_id == oid, Requirement.status == "Approved")
+            .order_by(Requirement.created_at.desc(), Requirement.id)
+        )
+    rows = s.execute(query).all()
     seen = set()
     for r, v in rows:
         if r.id not in seen:
@@ -753,7 +807,8 @@ def sync_github(s, m):
             s.commit()
             return pick(s, m, "github", newest_run(repo))
     check(not any(True for _ in candidates(s, m)), NOTHING, 409)
-    check(s.get(Org, m.organization_id).jira_enabled, "Create a Jira issue first", 409)
+    # 未啟用 Jira 時只追蹤已核准的需求，沒有可追蹤的需求即表示沒有新動態。
+    check(s.get(Org, m.organization_id).jira_enabled, NOTHING, 409)
     rid = load_scenario("failure", s, m)["id"]
     r = s.scalar(scoped(Requirement, m).where(Requirement.id == rid))
     _, repo = repository_for(s, m, r)
@@ -773,7 +828,7 @@ RUNNERS = {
 def sync(system: str, s: DB, m: Editor):
     check(system in SYSTEMS, "Not found", 404)
     if not connected(s, m, system):
-        jira_off = system == "jira" and builtin(m)
+        jira_off = system == "jira" and switchable(m)
         raise HTTPException(
             409, "Turn on Jira in workspace settings first" if jira_off else "Integration not connected"
         )
@@ -922,7 +977,7 @@ def reset_github(s, m):
 @router.post("/hub/reset")
 def reset(s: DB, m: Admin):
     """移除內建連線產生的資料，讓下一次同步從第一步開始；使用者建立的需求保留。"""
-    check(builtin(m), "Integration not connected", 409)
+    check(builtin(s, m), "Integration not connected", 409)
     s.scalar(select(Org).where(Org.id == m.organization_id).with_for_update())
     removed = {
         "salesforce": reset_salesforce(s, m),

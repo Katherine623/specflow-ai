@@ -115,16 +115,27 @@ if env("WEB_ROOT"):
     web_root = Path(env("WEB_ROOT"))
     app.mount("/assets", StaticFiles(directory=web_root / "assets"), name="assets")
 
+    # 與 frontend/nginx.conf 及 CloudFront 回應標頭政策相同，單一映像與本機預覽也有相同保護。
+    page_headers = {
+        "Cache-Control": "no-cache",
+        "Content-Security-Policy": (
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
+            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        ),
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Strict-Transport-Security": "max-age=31536000",
+    }
+
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
         if path == "api" or path.startswith("api/"):
             raise HTTPException(404, "Not found")
         return FileResponse(
             web_root / ("logo.svg" if path == "logo.svg" else "index.html"),
-            headers={
-                "Cache-Control": "no-cache",
-                "X-Frame-Options": "DENY",
-                "Referrer-Policy": "no-referrer",
-                "X-Content-Type-Options": "nosniff",
-            },
+            headers=page_headers,
         )

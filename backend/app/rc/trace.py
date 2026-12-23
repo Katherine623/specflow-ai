@@ -45,6 +45,37 @@ from .models import (
 from .readiness import ci_evidence
 
 router = APIRouter()
+# 追溯缺口的顯示名稱（中文, 英文），供後端組成的說明文字使用。
+GAPS = {
+    "unlinked_jira": ("未建單", "No Jira issue"),
+    "sync_error": ("Jira 同步待核對", "Jira sync needs review"),
+    "jira_incomplete": ("Jira 尚未完成", "Jira not done"),
+    "jira_stale": ("Jira 資料已過期", "Jira data outdated"),
+    "missing_code": ("缺開發證據", "No code evidence"),
+    "ci_failed": ("CI 失敗", "CI failed"),
+    "ci_expired": ("CI 結果已過期", "CI result expired"),
+    "ci_policy": ("尚未設定必要的 CI 流程", "Required CI workflows not set"),
+    "ci_unverified": ("CI 尚待確認", "CI not verified"),
+    "github_sync_error": ("GitHub 同步異常", "GitHub sync error"),
+    "github_stale": ("GitHub 資料已過期", "GitHub data outdated"),
+    "report_failed": ("報告失敗", "Test report failed"),
+    "missing_criteria": ("缺驗收條件", "No acceptance criteria"),
+    "missing_case": ("缺案例", "No test case"),
+    "defect": ("缺陷未解", "Open defect"),
+    "failed": ("測試失敗", "Failed tests"),
+    "stale": ("證據過期", "Evidence outdated"),
+    "incomplete": ("待執行", "Tests not run"),
+    "revalidate": ("需重新驗證", "Needs revalidation"),
+    "acceptance_pending": ("逐條驗收未完成", "Acceptance checks pending"),
+    "sit": ("缺 SIT", "SIT pending"),
+    "uat": ("待 UAT", "UAT pending"),
+    "closed_without_evidence": ("已完成但缺證據", "Done without evidence"),
+}
+
+
+def gap_names(gaps, en=False):
+    names = [GAPS.get(g, (g, g))[int(en)] for g in sorted(gaps)]
+    return (", " if en else "、").join(names)
 
 
 def index(items, key):

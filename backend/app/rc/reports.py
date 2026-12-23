@@ -227,7 +227,7 @@ def report(s, m, start, end, project, customer, owner, kind, en):
             if en
             else f"高風險 {counts['High']} · 中風險 {counts['Medium']}"
         ),
-        "delivery": f"Jira Done {len(done)}/{len(jira)}",
+        "delivery": f"Jira Done {len(done)}/{len(jira)}" if en else f"Jira 完成 {len(done)}/{len(jira)}",
         "uat": f"UAT {coverage['uat']['numerator']}/{n}",
         "impact": f"{len(changed)} " + ("revised" if en else "筆已修改"),
         "weekly": str(start) + " – " + str(until),

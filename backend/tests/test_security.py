@@ -242,3 +242,49 @@ def test_login_and_request_limits(client, monkeypatch):
     ]
     assert rotating == [401] * 5 + [429]
     assert client.get("/api/me", headers={"X-Forwarded-For": "203.0.113.51"}).status_code == 401
+
+
+def test_email_forms_match_across_invite_activation_and_sign_in(client):
+    from app.owner_password import email_digest
+
+    admin = workspace(client)
+    invited = {"name": "Lee", "email": "  Straße.Lee@Exa\u0308mple.ORG ", "role": "Engineer"}
+    code = client.post("/api/members", headers=admin, json=invited).json()["token"]
+    with Session() as s:
+        stored = s.get(User, s.get(Member, member_id(code)).user_id).email
+    assert stored == "strasse.lee@exämple.org"
+    again = client.post(
+        "/api/members", headers=admin, json={**invited, "email": "STRASSE.LEE@EXÄMPLE.org"}
+    )
+    assert again.status_code == 409
+    password = str(uuid4())
+    form = {"email": "STRASSE.LEE@exämple.org", "invitation": code, "password": password}
+    assert client.post("/api/access/activate", json=form).status_code == 200
+    fullwidth = {"email": "ｓｔｒａｓｓｅ.lee@ＥＸÄＭＰＬＥ.org", "password": password}
+    assert client.post("/api/access/sign-in", json=fullwidth).status_code == 200
+    assert email_digest("ＯＷＮＥＲ@Example.test ") == email_digest("owner@example.test")
+    assert email_digest("Ünï@example.test") is None
+
+
+def test_single_image_pages_send_browser_security_headers(tmp_path, monkeypatch):
+    import importlib.util
+    import re
+    from pathlib import Path
+
+    from fastapi.testclient import TestClient
+
+    import app.main
+
+    nginx = Path(__file__).resolve().parents[2] / "frontend/nginx.conf"
+    if not nginx.is_file():
+        pytest.skip("frontend/nginx.conf is not part of this checkout")
+    expected = dict(re.findall(r'add_header (\S+) "([^"]+)" always;', nginx.read_text(encoding="utf-8")))
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    monkeypatch.setenv("WEB_ROOT", str(tmp_path))
+    spec = importlib.util.spec_from_file_location("app.page_server", app.main.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    page = TestClient(module.app).get("/projects/deep/link")
+    assert page.status_code == 200 and page.text == "<!doctype html>"
+    assert {name: page.headers.get(name) for name in expected} == expected

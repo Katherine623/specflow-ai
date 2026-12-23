@@ -15,6 +15,44 @@ from ..jira_read import today
 from ..requests import scoped
 from .models import Dependency, Task
 
+# 後端組成的中文文字使用的狀態名稱；未列出的值（例如團隊自訂的 Jira 狀態）保留原文。
+LABELS = {
+    "Draft": "草稿",
+    "Analyzing": "分析中",
+    "Pending Clarification": "待釐清",
+    "Pending Review": "待審核",
+    "Approved": "已核准",
+    "Rejected": "已退回",
+    "Jira Creating": "建單中",
+    "Jira Created": "已建單",
+    "Jira Failed": "建單失敗",
+    "Jira Unknown": "建單待確認",
+    "Historical": "歷史版本",
+    "To Do": "待處理",
+    "In Progress": "進行中",
+    "Done": "已完成",
+    "Blocked": "受阻",
+    "On Hold": "受阻",
+    "Testing": "測試中",
+    "In Testing": "測試中",
+    "In QA": "測試中",
+    "Ready for QA": "測試中",
+    "Ready for Test": "測試中",
+    "Reopened": "重新開啟",
+}
+ACCEPTANCE = {"Passed": "驗收通過", "Pending": "待驗收", "Stale": "驗收已過期", "Rejected": "驗收退回"}
+
+
+def label(value, en=False):
+    """英文輸出保留原值，中文輸出換成對應名稱。"""
+    return value if en or not value else LABELS.get(value, value)
+
+
+def acceptance(value, en=False):
+    if en or not value:
+        return "UAT " + value if value else ""
+    return ACCEPTANCE.get(value, "驗收 " + value)
+
 
 @dataclass(frozen=True)
 class State:

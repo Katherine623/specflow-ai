@@ -17,9 +17,20 @@ from ..requests import scoped
 from . import providers as p
 from .common import Body, Target, Text, add, get, public, version
 from .models import Link, Repo, RepoSync
+from .work import single_user_preview
 
 router = APIRouter()
 NAME = r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$"
+
+
+def builtin(s, m):
+    """可使用內建連線的工作區：展示帳號，或本機單人預覽的工作區（只在開發環境）。"""
+    if DEMO and m.demo:
+        return True
+    return (
+        single_user_preview()
+        and s.scalar(select(Org.slug).where(Org.id == m.organization_id)) == "workspace"
+    )
 
 
 def refs(value):
@@ -154,7 +165,7 @@ def self_repo(name):
 
 @router.post("/repos")
 def create(body: Create, s: DB, m: Editor):
-    check(body.mode != "Mock" or m.demo, "Not available in this workspace")
+    check(body.mode != "Mock" or m.demo or builtin(s, m), "Not available in this workspace")
     name = body.name.lower()
     check(re.fullmatch(NAME, name), "Invalid repository", 422)
     if body.mode == "Live":

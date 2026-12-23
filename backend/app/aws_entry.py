@@ -190,6 +190,17 @@ def grant_runtime(engine, password):
         raw.execute("GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO specflow_runtime")
 
 
+def fresh(engine):
+    """沒有 Alembic 版本也沒有任何資料表，才是首次建立的資料庫。"""
+    from alembic.migration import MigrationContext
+    from sqlalchemy import inspect
+
+    with engine.connect() as conn:
+        return MigrationContext.configure(conn).get_current_revision() is None and not (
+            inspect(conn).get_table_names()
+        )
+
+
 def migrate(event, context):
     if isinstance(event, dict) and event.get("action") in ("inspect-schema", "upgrade-schema"):
         if os.getenv("DB_SECRET_ARN") != "iam" or not os.getenv("ADMIN_SECRET_ARN"):
@@ -209,6 +220,10 @@ def migrate(event, context):
     from .db import Session, engine
     from .sync import backfill
 
+    # 只初始化全新的資料庫。既有站台的結構升級必須走 inspect-schema／upgrade-schema 審核流程，
+    # 也不得重跑帳號初始化、資料回填或密碼設定。
+    if not fresh(engine):
+        raise RuntimeError("Existing database requires the reviewed upgrade")
     config = Config("alembic.ini")
     command.upgrade(config, "head")
     command.check(config)

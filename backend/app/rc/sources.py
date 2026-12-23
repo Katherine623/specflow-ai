@@ -11,16 +11,20 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
+from sqlalchemy import select
 
 from ..auth import DB, Actor, Admin, Editor, check, log
-from ..db import Org, env, now
+from ..db import Customer, Org, Project, Requirement, env, now
 from ..requests import Input, insert, scoped
 from . import providers as p
 from .common import Body, add, get, public
+from .connectors import builtin
 from .knowledge import index_document
 from .models import Source
 
 router = APIRouter()
+# 轉成需求的客訴案件，客戶尚無既有需求時歸入的專案。
+CASE_PROJECT = "客戶案件"
 
 
 def settings(s, m):
@@ -178,7 +182,7 @@ def crm(s: DB, m: Actor):
 
 @router.post("/crm/sync")
 def sync_crm(s: DB, m: Editor, mode: Literal["Mock", "Live"] = "Mock", full: bool = False):
-    check(mode != "Mock" or m.demo, "Not available in this workspace")
+    check(mode != "Mock" or m.demo or builtin(s, m), "Not available in this workspace")
     existing = {
         x.external: x
         for x in s.scalars(scoped(Source, m).where(Source.provider == "Salesforce", Source.mode == mode))
@@ -212,6 +216,28 @@ def sync_crm(s: DB, m: Editor, mode: Literal["Mock", "Live"] = "Mock", full: boo
     return {"changes": changes, "seen": len(cases)}
 
 
+def case_project(s, m, customer):
+    """同一客戶最近一筆需求所屬的專案；沒有紀錄時歸入「客戶案件」。
+
+    舊版轉入的需求放在名為 Salesforce 的專案，不再沿用。
+    """
+    oid = m.organization_id
+    name = s.scalar(
+        select(Project.name)
+        .select_from(Requirement)
+        .join(Customer, (Customer.id == Requirement.customer_id) & (Customer.organization_id == oid))
+        .join(Project, (Project.id == Requirement.project_id) & (Project.organization_id == oid))
+        .where(
+            Requirement.organization_id == oid,
+            Customer.name == customer,
+            Project.name != "Salesforce",
+        )
+        .order_by(Requirement.created_at.desc(), Requirement.number.desc())
+        .limit(1)
+    )
+    return name or CASE_PROJECT
+
+
 @router.post("/crm/{sid}/draft")
 def draft(sid: UUID, s: DB, m: Editor, confirm: bool = False):
     check(confirm, "Confirmation required", 422)
@@ -219,13 +245,14 @@ def draft(sid: UUID, s: DB, m: Editor, confirm: bool = False):
     check(x.provider == "Salesforce", "Not found", 404)
     d = x.data
     if not x.requirement_id:
+        customer = (d["account"] or "Salesforce")[:200]
         r = insert(
             s,
             m,
             Input(
                 title=(d["title"] or d["number"])[:200],
-                customer=(d["account"] or "Salesforce")[:200],
-                project="Salesforce",
+                customer=customer,
+                project=case_project(s, m, customer),
                 original=(d["description"] or d["title"] or d["number"])
                 + "\nSalesforce · "
                 + x.external,
@@ -332,7 +359,7 @@ def page_source(mode, page):
 
 @router.post("/knowledge/confluence")
 def confluence(body: Page, s: DB, m: Editor):
-    check(body.mode != "Mock" or m.demo, "Not available in this workspace")
+    check(body.mode != "Mock" or m.demo or builtin(s, m), "Not available in this workspace")
     if body.mode == "Live":
         authorized(s, m, "CONFLUENCE")
         title, content, revision = ConfluenceAdapter().page(body.page)
@@ -358,8 +385,6 @@ def confluence(body: Page, s: DB, m: Editor):
 
 @router.get("/audit")
 def audit(s: DB, m: Admin):
-    from sqlalchemy import select
-
     from ..db import Audit, User
 
     rows = s.execute(

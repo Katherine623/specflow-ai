@@ -42,6 +42,10 @@ def analyze(original, title="每週銷售報表", **extra):
     return result, inputs
 
 
+def kinds(result):
+    return [n.content.split(" · ")[0] for n in result.nonfunctional]
+
+
 def digest(result):
     text = json.dumps(result.model_dump(), ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(text.encode()).hexdigest()[:16]
@@ -74,6 +78,11 @@ def test_custom_request_is_analysed_by_topic():
     ]
     performance = result.nonfunctional[0]
     assert performance.content.startswith("Performance") and performance.source_reference == complaint
+    assert kinds(result) == ["Performance", "Security", "Availability", "Scalability", "Privacy"]
+    assert not any("待確認" in n.content for n in result.nonfunctional)
+    scale = result.nonfunctional[3]
+    assert "門市數" in scale.content and scale.source_reference == "報表要能依門市篩選"
+    assert result.nonfunctional[4].source_reference == "財務部門希望匯出成 Excel"
     questions = {q.id: (q.priority, q.content) for q in result.questions}
     assert [p for p, _ in questions.values()].count("Blocking") == 1
     blocking = questions["Q-1"][1]
@@ -107,6 +116,8 @@ def test_english_request_gets_english_analysis():
     result, _ = analyze(SALES_EN, title="Weekly sales report")
     assert len(result.functional) == 3
     assert result.nonfunctional[0].source_reference.startswith("Since the last release")
+    assert kinds(result) == ["Performance", "Security", "Availability", "Scalability", "Privacy"]
+    assert not any("confirmed" in n.content for n in result.nonfunctional)
     assert result.story.content.startswith("As a Regional manager\nI want to receive last week's")
     contents = [q.content for q in result.questions]
     assert any("time zone" in q for q in contents) and any("Besides store" in q for q in contents)
@@ -138,9 +149,41 @@ def test_approval_limits_and_outage_complaint():
     )
     assert [f.id for f in result.functional] == ["FR-001", "FR-002"]
     assert result.nonfunctional[0].content.startswith("Availability · Users report outages")
+    assert kinds(result) == ["Availability", "Security"]
     boundary = [c.content for c in result.criteria if c.category == "boundary"]
     assert "2-day approval deadline" in boundary[1]
     assert any("duplicate charges" in q.content for q in result.questions)
+
+
+@pytest.mark.parametrize(
+    ("original", "expected"),
+    [
+        ("員工提交意見。", "只有授權角色可以提交意見"),
+        ("Employees submit feedback.", "Only authorised roles can submit the feedback"),
+        ("主管可以查詢員工的請假紀錄。", "主管只能存取授權範圍內的紀錄"),
+    ],
+)
+def test_request_without_quality_hints_gets_one_relevant_nfr(original, expected):
+    result, _ = analyze(original)
+    assert len(result.nonfunctional) == 1
+    assert result.nonfunctional[0].content.startswith("Security · " + expected)
+    assert result.nonfunctional[0].source_reference == original.rstrip("。.")
+
+
+def test_nfrs_follow_what_the_request_mentions():
+    result, _ = analyze("客服人員要能在手機上查看客戶的電話號碼與地址。畫面需要支援英文與日文。")
+    assert kinds(result) == ["Privacy", "Accessibility"]
+    assert "電話號碼、地址" in result.nonfunctional[0].content
+    assert result.nonfunctional[1].source_reference == "畫面需要支援英文與日文"
+    result, _ = analyze(
+        "Warehouse staff need to import thousands of stock records from CSV every night."
+    )
+    assert kinds(result) == ["Availability", "Scalability"]
+    assert "processed exactly once" in result.nonfunctional[0].content
+    assert "record volumes" in result.nonfunctional[1].content
+    result, _ = analyze("Only HR can export salary data. The system stores everything for 7 years.")
+    assert kinds(result) == ["Security", "Privacy"]
+    assert result.nonfunctional[0].content.startswith("Security · HR can only reach")
 
 
 def test_vague_request_and_embedded_instructions():

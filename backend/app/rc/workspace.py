@@ -13,7 +13,7 @@ from ..jira_client import target
 from ..requests import Input, current, find, insert, modes, record, scoped
 from ..sync import apply_read
 from .common import add
-from .connectors import update
+from .connectors import builtin, update
 from .knowledge import index_document
 from .models import Repo, Scenario
 
@@ -104,7 +104,7 @@ def provision(s, m, r, v, code, trigger="seed"):
 
 @router.post("/demo/{code}")
 def scenario(code: str, s: DB, m: Editor, copy_id: UUID | None = None):
-    check(DEMO and m.demo)
+    check(builtin(s, m))
     check(code in EXAMPLES, "Not found", 404)
     org = s.scalar(select(Org).where(Org.id == m.organization_id).with_for_update())
     identifier = code if not copy_id else f"{code}-{copy_id}"
@@ -215,7 +215,7 @@ def scenario(code: str, s: DB, m: Editor, copy_id: UUID | None = None):
 
 @router.post("/demo/{rid}/repository")
 def repo_demo(rid: UUID, s: DB, m: Editor):
-    check(DEMO and m.demo)
+    check(builtin(s, m))
     r = find(s, m, rid)
     item = s.scalar(scoped(Scenario, m).where(Scenario.requirement_id == r.id))
     check(item and r.status == "Jira Created", "Create a Jira issue first", 409)

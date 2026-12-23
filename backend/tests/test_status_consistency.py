@@ -103,6 +103,17 @@ def test_unaccepted_overdue_request_is_late_everywhere(client):
     assert "逾期 1 筆" in x["report"]["summary"]
     assert x["assistant"]
 
+    # 後端組成的中文說明使用中文狀態名稱，英文維持原值。
+    def evidence(en):
+        items = client.get(f"/api/risks?en={en}", headers=h).json()["items"]
+        return next(r["evidence"] for r in items if r["requirement_id"] == rid and r["automatic"])
+
+    assert "已核准" in evidence("false") and "Approved" not in evidence("false")
+    assert "Approved" in evidence("true")
+    answer = client.post("/api/copilot", headers=h, json={"question": "專案狀態"}).json()
+    assert answer["tool"] == "get_project_status"
+    assert next(x["detail"] for x in answer["sources"] if rid in x["url"]) == "已核准 · 待驗收"
+
 
 def test_finished_work_waits_for_acceptance_without_jira(client):
     h, _ = workspace(client)

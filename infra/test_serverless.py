@@ -41,9 +41,15 @@ from alembic import command
 from alembic.config import Config
 from app.aws_schema import PREVIOUS, TARGET
 os.environ.update(DB_SECRET_ARN="iam", ADMIN_SECRET_ARN="test")
-command.upgrade(Config("alembic.ini"), PREVIOUS)
-with db.engine.begin() as c:
-    c.exec_driver_sql("CREATE ROLE specflow_runtime LOGIN")
+def refused(event):
+    try:
+        entry.migrate(event,None)
+    except RuntimeError as e:
+        return str(e)=="Existing database requires the reviewed upgrade"
+    return False
+assert entry.migrate({"action":"migrate"},None)["migrated"]
+assert refused({"action":"migrate"})
+command.downgrade(Config("alembic.ini"), PREVIOUS)
 probe={"action":"inspect-schema"}
 upgrade={"action":"upgrade-schema","from":PREVIOUS,"to":TARGET}
 assert entry.migrate(probe,None)=={"revision":PREVIOUS,"changed":False}
@@ -70,8 +76,7 @@ with db.engine.connect() as c:
         assert c.exec_driver_sql(f"SELECT has_table_privilege('specflow_runtime','project_decisions','{perm}')").scalar()
     assert not c.exec_driver_sql("SELECT has_table_privilege('specflow_runtime','project_decisions','DELETE')").scalar()
 assert entry.migrate(upgrade,None)==entry.migrate(probe,None)=={"revision":TARGET,"changed":False}
-for _ in range(2):
-    assert entry.migrate({"action":"migrate"},None)["migrated"]
+assert refused({"action":"migrate"})
 db.engine.dispose()
 db.engine=db.create_db_engine("postgresql+psycopg://specflow_runtime:"+app_password+"@db/specflow")
 db.Session.configure(bind=db.engine)
@@ -105,7 +110,7 @@ msg={"messageId":"1","eventSourceARN":"local-queue","body":out.pop()}
 assert entry.analyze_batch({"Records":[msg,msg]},None)=={"batchItemFailures":[]}
 assert call("GET",path)["version"]==2
 assert entry.synchronize({"action":"sync"},None)=={"jira":0}
-print("PASS: ZIP, guarded upgrade, drift rollback, migrations x2, restricted runtime, token exchange, HTTP, async job, duplicate, schedule")
+print("PASS: ZIP, fresh bootstrap once, existing database refused, guarded upgrade, drift rollback, restricted runtime, token exchange, HTTP, async job, duplicate, schedule")
 """
 
 

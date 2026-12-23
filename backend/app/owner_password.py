@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
+from .emails import normalize_email
+
 STAGE = "SPECFLOW_OWNER"
 hasher = PasswordHasher()
 
@@ -37,10 +39,15 @@ class Record:
 
 def email_digest(value):
     """只接受指定信箱。保留點號與加號，避免自動擴大可登入的帳號。"""
-    if not isinstance(value, str) or not value.isascii():
+    if not isinstance(value, str):
         return None
-    email = value.strip().lower()
-    if len(email) > 254 or not re.fullmatch(r"[^@\s]{1,64}@[^@\s]+\.[^@\s]+", email):
+    # 與工作區帳號相同的正規化；ASCII 信箱的摘要與既有紀錄一致。
+    email = normalize_email(value)
+    if (
+        not email.isascii()
+        or len(email) > 254
+        or not re.fullmatch(r"[^@\s]{1,64}@[^@\s]+\.[^@\s]+", email)
+    ):
         return None
     return hashlib.sha256(email.encode("ascii")).hexdigest()
 

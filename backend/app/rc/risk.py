@@ -11,8 +11,9 @@ from ..jira_read import today
 from ..requests import find, scoped
 from .common import Body, Long, Text, add, get, public, utc
 from .models import Link, Policy, Raid, Repo
+from .state import label
 from .state import states as derive_states
-from .trace import matrix
+from .trace import gap_names, matrix
 
 router = APIRouter()
 
@@ -199,12 +200,15 @@ def risks(s, m, rows, en=False, states=None):
                     "due": st.due or row["due"],
                     "status": "Open",
                     "evidence": " · ".join(
-                        [
-                            f"REQ-{row['number']:04}",
-                            row["jira"] or row["status"],
-                            row["jira_status"] or "",
-                            ", ".join(sorted(g)),
-                        ]
+                        filter(
+                            None,
+                            [
+                                f"REQ-{row['number']:04}",
+                                row["jira"] or label(row["status"], en),
+                                label(row["jira_status"], en),
+                                gap_names(g, en),
+                            ],
+                        )
                     ),
                     "updated_at": row["synced"] or row["changed"],
                 }

@@ -20,9 +20,24 @@ from .delay import ADVICE
 from .impact import analyze
 from .knowledge import search
 from .risk import RULE_LABELS, risks
+from .state import acceptance, label
 from .trace import matrix, pct
 
 router = APIRouter()
+# 影響分析的面向與判定在中文回答中的名稱。
+DIMENSIONS = {
+    "Business": "業務",
+    "Frontend": "前端",
+    "Backend": "後端",
+    "Database": "資料庫",
+    "API": "API",
+    "Security": "安全",
+    "Integration": "整合",
+    "Testing": "測試",
+    "Schedule": "時程",
+    "Dependency": "相依",
+}
+CLASSES = {"Confirmed": "已確認", "Inferred": "推論", "Unknown": "待確認"}
 
 
 class Term(NamedTuple):
@@ -330,7 +345,15 @@ def dispatch(s, m, body):
             "label": f"REQ-{x['number']:04} · " + x["title"],
             "url": "/requirements/" + x["rid"],
             "detail": " · ".join(
-                filter(None, [x["status"], x["jira"], x["jira_status"], "UAT " + x["uat"]])
+                filter(
+                    None,
+                    [
+                        label(x["status"], en),
+                        x["jira"],
+                        label(x["jira_status"], en),
+                        acceptance(x["uat"], en),
+                    ],
+                )
             ),
             "at": x["synced"] or x["changed"],
         }
@@ -577,14 +600,24 @@ def dispatch(s, m, body):
                 for x in dim["components"][:3]:
                     docs.append(
                         {
-                            "label": dim["dimension"] + " · " + dim["classification"],
+                            "label": t(
+                                DIMENSIONS.get(dim["dimension"], dim["dimension"])
+                                + " · "
+                                + CLASSES.get(dim["classification"], dim["classification"]),
+                                dim["dimension"] + " · " + dim["classification"],
+                            ),
                             "url": x["source"],
                             "detail": x["component"],
                             "at": mapping[str(rid)]["changed"],
                         }
                     )
             missing = (
-                ", ".join(x["dimension"] for x in result["dimensions"] if not x["components"]) or missing
+                t("、", ", ").join(
+                    t(DIMENSIONS.get(x["dimension"], x["dimension"]), x["dimension"])
+                    for x in result["dimensions"]
+                    if not x["components"]
+                )
+                or missing
             )
     elif tool == "get_open_risks":
         out = risks(s, m, rows, en)["items"]
@@ -652,7 +685,7 @@ def dispatch(s, m, body):
                 )
                 + f" {len(requests)} · "
                 + (
-                    f"Jira Done {sum(x['stage'] == 'done' for x in requests)}"
+                    t("Jira 完成 ", "Jira Done ") + str(sum(x["stage"] == "done" for x in requests))
                     if any(x["jira"] for x in requests)
                     else t("未關聯 Jira", "No linked Jira issues")
                 )

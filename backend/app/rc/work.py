@@ -24,6 +24,7 @@ from ..auth import (
     start_session,
 )
 from ..db import DEMO, Member, Org, Project, Requirement, User, env, now, uuid
+from ..emails import EmailAddress
 from ..jira_read import today
 from ..requests import find, scoped
 from .common import Body, Text, add, get, public
@@ -64,7 +65,7 @@ def options(s: DB):
 
 class Credentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    email: str = Field(pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$", max_length=200)
+    email: EmailAddress
     password: SecretStr = Field(min_length=12, max_length=128)
 
 
@@ -76,7 +77,7 @@ class Signup(Credentials):
 @router.post("/access/create")
 def create_workspace(body: Signup, s: DB):
     check(signup_allowed(), "Signup disabled")
-    email = body.email.casefold()
+    email = body.email
     check(not s.scalar(select(User.id).where(User.email == email)), "Account unavailable", 409)
     password_hash = passwords.hash(body.password.get_secret_value())
     org = Org(slug="work-" + uuid(), name=body.organization, jira_enabled=False)
@@ -106,7 +107,7 @@ def activate(body: Activate, s: DB):
                 Org.slug.startswith("work-")
                 | ((Org.slug == "primary") & (User.email != "admin@primary.example"))
             ),
-            User.email == body.email.casefold(),
+            User.email == body.email,
             Member.token_hash == digest(body.invitation.get_secret_value()),
         )
         .with_for_update(of=Member)
@@ -154,7 +155,7 @@ def password_login(body: Credentials, s: DB):
             (LocalAccount.member_id == Member.id)
             & (LocalAccount.organization_id == Member.organization_id),
         )
-        .where(User.email == body.email.casefold(), Member.demo.is_(False))
+        .where(User.email == body.email, Member.demo.is_(False))
     ).first()
     if not entry and single_user_preview():
         check(
@@ -167,7 +168,7 @@ def password_login(body: Credentials, s: DB):
             name=env("LOCAL_ORG_NAME", "Northstar Commerce"),
             jira_enabled=False,
         )
-        user = User(name=env("LOCAL_OWNER_NAME", "Program Owner"), email=body.email.casefold())
+        user = User(name=env("LOCAL_OWNER_NAME", "Program Owner"), email=body.email)
         s.add_all([org, user])
         s.flush()
         m = Member(organization_id=org.id, user_id=user.id, role="Admin", demo=False)

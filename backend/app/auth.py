@@ -12,6 +12,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .db import DEMO, Audit, Member, Org, Token, User, env, now, session
+from .emails import EmailAddress
 
 router = APIRouter()
 DB = Annotated[Session, Depends(session)]
@@ -202,12 +203,12 @@ class Change(BaseModel):
 
 class Invite(Change):
     name: str = Field(min_length=1, max_length=80, pattern=r"\S")
-    email: str = Field(pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$", max_length=200)
+    email: EmailAddress
 
 
 @router.post("/members")
 def invite(body: Invite, s: DB, m: Admin):
-    email = body.email.lower()
+    email = body.email
     check(not s.scalar(select(User).where(User.email == email)), "Account unavailable", 409)
     user = User(name=body.name, email=email)
     s.add(user)

@@ -256,7 +256,8 @@ def excerpt(original, hint, limit=MAX_TEXT):
     return (best or original)[:limit]
 
 
-SENTENCE = re.compile(r"[^。；;！？!?\n]+[。；;！？!?\n]?")
+# 句點後接空白才視為英文斷句，避免切開 3.5、e.g 之類的寫法。
+SENTENCE = re.compile(r"(?:[^。；;！？!?.\n]|\.(?=\S))+[。；;！？!?.\n]?")
 
 
 def _bigrams(text):

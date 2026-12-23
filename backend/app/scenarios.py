@@ -3,6 +3,7 @@
 SCENARIOS 是五份參考需求的驗收條件，索引對應 ai.EXAMPLES，不代表客戶已確認的條件。
 analyze() 以固定規則分析其他需求：逐句擷取角色、動作與對象，品質抱怨歸入非功能需求，
 依偵測到的主題提出澄清問題，並為每項功能需求產生五類 Given/When/Then。
+其他非功能需求只在原文提到相關情境時列出，完全沒有線索時才依主要動作補上一項。
 輸出可重現，所有引文都逐字取自原文或客戶答覆。
 """
 
@@ -182,7 +183,8 @@ EN_ROLES = frozenset(
 )
 FILLERS = (
     "我們希望", "我們需要", "我們想要", "我們要", "客戶希望", "客戶要求", "客戶需要", "我希望",
-    "我想要", "希望", "另外", "此外", "同時", "目前", "並且", "而且", "允許", "可讓", "讓",
+    "我想要", "希望", "另外", "此外", "同時", "目前", "並且", "而且", "允許", "可讓", "讓", "只有",
+    "僅限", "只限", "唯有",
 )  # fmt: skip
 # 單字助動詞與前後字組成一般詞彙時不當作助動詞，例如「財會」「功能」。
 COMMON_WORDS = frozenset(
@@ -288,7 +290,7 @@ EN_OBJECTS = re.compile(
         r"|sessions?|files?|documents?|attachments?|pages?|tickets?|cases?|inventory|stock"
         r"|announcements?|bookings?|reservations?|devices?|contracts?|quotes?|records?|forms?"
         r"|products?|subscriptions?|notifications?|passwords?|contacts?|alerts?|timesheets?"
-        r"|expenses?|payments?|data)\b"
+        r"|expenses?|payments?|feedback|data)\b"
     ),
     re.IGNORECASE,
 )
@@ -749,7 +751,7 @@ FOR_ROLE = re.compile(r"\bfor\s+(?:the\s+|our\s+)?([A-Za-z]+(?:\s+[A-Za-z]+)?)",
 LIMIT_ROLE = re.compile(
     r"限(?:定|於)?\s*([A-Za-z][A-Za-z ]{0,30}?|[\u4e00-\u9fff]{1,8})(?=[，。,.;；]|$)"
 )
-DETERMINER = re.compile(r"^(?:the|our|all|each|every|any|some|their)\s+", re.IGNORECASE)
+DETERMINER = re.compile(r"^(?:only|the|our|all|each|every|any|some|their)\s+", re.IGNORECASE)
 TIME_ENDS = ("前", "後", "時", "起", "內", "以前", "之後", "以後")
 
 
@@ -1066,26 +1068,91 @@ REQUEST_NFR = {
     "Usability": ("需要更容易使用，改善範圍與衡量方式待確認", "Easier use requested; scope and success measures to be confirmed"),
     "Security": ("需要加強安全性，防護範圍待確認", "Stronger security requested; scope of controls to be confirmed"),
 }  # fmt: skip
-STANDARD_NFR = (
-    ("Performance", ("report", "filter", "export"),
-     ("報表查詢與匯出的回應時間目標（待確認）", "Response-time target for queries and exports (to be confirmed)"),
-     ("回應時間與尖峰負載（待確認）", "Response time and peak load (to be confirmed)")),
-    ("Security", ("access",),
-     ("依角色限制資料範圍並保留存取稽核（待確認）", "Role-based data scope with an access audit trail (to be confirmed)"),
-     ("授權與稽核（待確認）", "Authorisation and audit (to be confirmed)")),
-    ("Availability", ("schedule", "integration", "notify"),
-     ("排程、同步或通知失敗時的重試與告警（待確認）",
-      "Retries and alerts when scheduled jobs, syncs or notifications fail (to be confirmed)"),
-     ("中斷容許時間（待確認）", "Acceptable downtime (to be confirmed)")),
-    ("Scalability", ("report", "integration"),
-     ("資料量與使用人數成長時的處理時間（待確認）", "Processing time as data volume and users grow (to be confirmed)"),
-     ("成長量（待確認）", "Expected growth (to be confirmed)")),
-    ("Privacy", ("privacy", "export", "identity"),
-     ("顯示與匯出時的個資遮蔽與保存期限（待確認）",
-      "Masking and retention of personal data in screens and exports (to be confirmed)"),
-     ("個資保留（待確認）", "Personal data retention (to be confirmed)")),
-    ("Accessibility", (), ("", ""),
-     ("鍵盤操作與螢幕閱讀器支援（待確認）", "Keyboard and screen-reader support (to be confirmed)")),
+# 非功能需求只在原文提到相關情境時列出。中文直接比對，英文以單字邊界比對，
+# 避免 deadline、address the issue、the system stores 這類字面誤判。
+NFR_SIGNALS = {
+    "Performance": (r"秒|即時|快速|載入|回應時間|等待|尖峰|效能|延遲|卡頓"
+                    r"|\b(?:seconds?|real-?time|fast(?:er)?|load(?:ing)? times?|response times?|latency|peak|performance)\b"),
+    "Security": (r"權限|授權|角色|帳號|密碼|登入|稽核|停權|管理員|存取|禁止|不得|不允許|僅限|只有[^，。,.]{0,10}(?:可以|才能|能)"
+                 r"|\b(?:permissions?|roles?|user accounts?|passwords?|log ?ins?|sign ?ins?|audit\w*|admin\w*|access"
+                 r"|authori[sz]\w*|must not|not allowed|prohibited|forbidden|only (?:\w+ ){0,3}(?:can|may|are allowed to))\b"),
+    "schedule": (r"排程|定期|自動寄|自動收|每週|每周|每天|每日|每月"
+                 r"|\b(?:schedul\w*|daily|weekly|monthly|nightly|every (?:day|week|month|morning|evening|night"
+                 r"|monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b"),
+    "integration": r"同步|整合|串接|\b(?:sync\w*|integrat\w*|crm|erp|sap|salesforce|api|webhooks?|slack)\b",
+    "notify": r"通知|推播|提醒|簡訊|告警|\b(?:notif\w*|alerts?|reminders?|push messages?|sms)\b",
+    "Scalability": (r"大量|批次|筆數|資料量|分店|分公司|門市|據點|上千|上萬|數千|數萬|千筆|萬筆|百萬|併發|擴充|擴展"
+                    r"|同時(?:上線|使用|登入|在線|操作)"
+                    r"|\b(?:volumes?|bulk|batch(?:es)?|thousands?|millions?|concurren\w*|simultaneous\w*"
+                    r"|scal(?:e|ing|able|ability)|branches|branch offices?"
+                    r"|(?:by|per|each|every|all|across|multiple|many|\d+) (?:stores?|branch(?:es)?|locations?|sites?))\b"),
+    "Privacy": (r"個資|個人資料|客戶資料|會員資料|客戶名單|聯絡人|電話號碼|手機號碼|聯絡電話|地址|身分證|薪資|姓名|生日|遮蔽|隱私"
+                r"|\b(?:personal (?:data|information|details)|customer (?:data|records?|information|details|names?)"
+                r"|contact (?:details|information|lists?)|phone numbers?|(?:home|mailing|postal|street|shipping|billing) address(?:es)?"
+                r"|salar(?:y|ies)|privacy|pii|gdpr|mask(?:ed|ing)?)\b"),
+    "Accessibility": (r"畫面|頁面|使用者介面|操作介面|按鈕|表單|手機(?!號碼)|平板|網頁|語言|語系|翻譯|日文|英文|繁中|多語|鍵盤|無障礙"
+                      r"|\b(?:screens?|pages?|ui|user interface|buttons?|forms?(?! of)|mobile(?! numbers?)|tablets?"
+                      r"|web ?(?:pages?|sites?|app)|website|languages?|translat\w*|japanese|keyboard|accessib\w*)\b"),
+}  # fmt: skip
+NFR_SIGNAL = {kind: re.compile(pattern, re.IGNORECASE) for kind, pattern in NFR_SIGNALS.items()}
+NFR_TEXT = {
+    "Performance": ("{o}的載入與回應時間需訂定可量測目標（例如 95% 在 3 秒內）",
+                    "Set a measurable load and response-time target for the {o} (for example 95% within 3 seconds)"),
+    "identity": ("帳號停用或權限變更須立即生效，既有工作階段一併失效並保留稽核紀錄",
+                 "Account deactivation and permission changes take effect immediately, revoke existing sessions and are audited"),
+    "Security": ("{who}只能存取授權範圍內的{o}，越權請求一律拒絕並保留稽核紀錄",
+                 "{who} can only reach the {o} within their authorised scope; other requests are denied and audited"),
+    "scoped": ("{a}只能存取{scope}的{o}，越權請求一律拒絕並保留稽核紀錄",
+               "{a} can only reach the {o} within their permitted scope; other requests are denied and audited"),
+    "schedule": ("排程執行失敗時自動重試並告警，同一期間的{o}只{done}一次",
+                 "Failed scheduled runs retry automatically and raise an alert; each period's {o} is {done} exactly once"),
+    "integration": ("同步中斷時保留待處理紀錄並告警，恢復後自動補送且不重複寫入",
+                    "If a sync fails, pending changes are kept and alerted, then replayed once without duplicates"),
+    "notify": ("通知失敗時依規則重送並記錄結果，不遺漏也不重複通知",
+               "Failed notifications are retried and logged, without losing or duplicating alerts"),
+    "Scalability": ("{unit}增加時，{o}的處理時間仍維持在約定目標內",
+                    "Processing time for the {o} stays within the agreed target as {unit} grow"),
+    "export": ("{v}的{o}若含個資須遮蔽或移除相關欄位，並訂定檔案保存期限",
+               "{done} {o} files mask or drop personal data and follow a retention period"),
+    "Privacy": ("{terms}等個資只開放授權角色查看，並訂定保存期限與存取紀錄",
+                "Personal data such as {terms} is visible only to authorised roles, with retention limits and access logs"),
+    "masking": ("個資只開放授權角色查看，畫面與匯出須遮蔽敏感欄位，並訂定保存期限與存取紀錄",
+                "Personal data is visible only to authorised roles, masked on screens and exports, with retention limits and access logs"),
+    "i18n": ("各語系畫面須完整顯示文字，並支援鍵盤操作與螢幕閱讀器",
+             "Every language version shows complete text and supports keyboard and screen-reader use"),
+    "Accessibility": ("相關畫面須支援鍵盤操作、螢幕閱讀器與行動裝置版面",
+                      "The affected screens support keyboard and screen-reader use and mobile layouts"),
+    "fallback": ("只有授權角色可以{v}{o}，所有異動保留稽核紀錄",
+                 "Only authorised roles can {v} the {o}, and every change is audited"),
+    "vague": ("{feature}的改善成果需以完成時間或錯誤率衡量",
+              "Measure the improvement to {feature} by task time or error rate"),
+}  # fmt: skip
+# 規模單位：（比對字, 中文, 英文）。
+SCALE_UNITS = (
+    ("門市", "門市數與資料量", "stores and data volume"),
+    ("分店", "分店數與資料量", "branches and data volume"),
+    ("分公司", "分公司數與資料量", "branches and data volume"),
+    ("據點", "據點數與資料量", "sites and data volume"),
+    ("store", "門市數與資料量", "stores and data volume"),
+    ("branch", "分店數與資料量", "branches and data volume"),
+    ("同時", "同時使用人數", "concurrent users"),
+    ("筆", "資料筆數", "record volumes"),
+    ("thousand", "資料筆數", "record volumes"),
+    ("million", "資料筆數", "record volumes"),
+    ("批次", "批次資料量", "batch sizes"),
+    ("batch", "批次資料量", "batch sizes"),
+    ("concurren", "同時使用人數", "concurrent users"),
+    ("simultaneous", "同時使用人數", "concurrent users"),
+)
+# 個資提示詞本身（遮蔽、隱私）不是資料項目，列舉時略過。
+PRIVACY_TERMS = re.compile(
+    (
+        r"個人資料|客戶資料|會員資料|客戶名單|聯絡人|電話號碼|手機號碼|聯絡電話|地址|身分證字號|身分證|薪資|姓名|生日"
+        r"|\b(?:personal (?:data|information|details)|customer (?:data|records?|information|details|names?)"
+        r"|contact (?:details|information|lists?)|phone numbers?|(?:home|mailing|postal|street|shipping|billing) address(?:es)?"
+        r"|salar(?:y|ies))\b"
+    ),
+    re.IGNORECASE,
 )  # fmt: skip
 NFR_TOPICS = {
     "Performance": ("Performance", "Performance"), "Availability": ("Availability", "Availability"),
@@ -1195,6 +1262,107 @@ def _criterion(c, category, zh, defaults):
         pair = DELEGATED
     text = (pair[0] if zh else pair[1]).format(**_slots(c, zh, defaults))
     return _spaced(text) if zh else text
+
+
+def _relevant_nfr(zh, clauses, features, topics, covered, defaults, actors, fallback):
+    """只列出原文提到的非功能需求，回傳（類別、內容、引文）。fallback=True 時至少補上一項。"""
+    clauses = [c for c in clauses if c["kind"] != "injection"]
+    lead = next((c for c in features if c["verb"] != "generic"), features[0] if features else None)
+    lead = lead or {"verb": "generic", "text": "", "quote": None}
+    chosen = []
+
+    def hit(signal, pool=clauses):
+        return next((c for c in pool if NFR_SIGNAL[signal].search(c["text"])), None)
+
+    def add(kind, variant, c, **extra):
+        c = c or lead
+        slots = _slots(
+            c if c.get("object") or not lead.get("object") else {**c, "object": lead["object"]},
+            zh,
+            defaults,
+        )
+        text = NFR_TEXT[variant][0 if zh else 1].format(**slots, **extra)
+        chosen.append((kind, _spaced(text) if zh else text[:1].upper() + text[1:], c["quote"]))
+
+    if "Performance" not in covered and (c := hit("Performance")):
+        add("Performance", "Performance", c)
+    if "Security" not in covered:
+        scoped = next((c for c in features if c.get("scope") and c.get("actor")), None)
+        managed = next(
+            (c for c in features if any(m in (c.get("actor") or "").lower() for m in MANAGERS)), None
+        )
+        c = hit("Security") or scoped or managed
+        if scoped:
+            add("Security", "scoped", scoped)
+        elif c or "identity" in topics:
+            who = ("與" if zh else " and ").join(actors[:2]) or ("使用者" if zh else "users")
+            add("Security", "identity" if "identity" in topics else "Security", c, who=who)
+    if "Availability" not in covered:
+        options = (
+            (
+                "schedule",
+                next((c for c in features if c.get("schedule")), None) or hit("schedule", features),
+            ),
+            (
+                "integration",
+                next((c for c in features if c["verb"] == "sync"), None) or hit("integration"),
+            ),
+            (
+                "notify",
+                next((c for c in features if c["verb"] in ("deliver", "notify")), None) or hit("notify"),
+            ),
+        )
+        variant, c = next(((v, c) for v, c in options if c), (None, None))
+        if c:
+            sent = c.get("verb") in ("deliver", "notify")
+            add(
+                "Availability",
+                variant,
+                c,
+                done=("送出" if sent else "處理") if zh else ("sent" if sent else "processed"),
+            )
+    if "Scalability" not in covered and (c := hit("Scalability")):
+        low = c["text"].lower()
+        unit = next(
+            (u for u in SCALE_UNITS if u[0] in low), (None, "資料量與使用人數", "data volume and users")
+        )
+        add("Scalability", "Scalability", c, unit=unit[1] if zh else unit[2])
+    if "privacy" not in covered:
+        exported = next((c for c in features if c["verb"] == "export"), None)
+        c = hit("Privacy")
+        terms = list(dict.fromkeys(m.lower() for m in PRIVACY_TERMS.findall(c["text"]))) if c else []
+        if exported:
+            v = _slots(exported, zh, defaults)["v"]
+            add(
+                "Privacy",
+                "export",
+                exported,
+                done=v[:1].upper() + v[1:] + ("d" if v.endswith("e") else "ed"),
+            )
+        elif terms:
+            joined = "、".join(terms[:3]) if zh else " and ".join(terms[:2])
+            add("Privacy", "Privacy", c, terms=joined)
+        elif c:
+            add("Privacy", "masking", c)
+    stated = [c for c in clauses if c["kind"] != "quality"]
+    if "Accessibility" not in covered and (c := hit("Accessibility", stated)):
+        languages = next(
+            (x for x in stated if any(w in x["text"].lower() for w in TOPIC_WORDS["i18n"])), None
+        )
+        add("Accessibility", "i18n" if languages else "Accessibility", languages or c)
+    if not chosen and fallback:
+        verb = lead["verb"]
+        if verb in ("view", "search", "filter", "check"):
+            add("Performance", "Performance", lead)
+        elif verb == "import":
+            add("Scalability", "Scalability", lead, unit="資料量" if zh else "data volumes")
+        elif verb in ("deliver", "notify"):
+            add("Availability", "notify", lead)
+        elif verb == "vague":
+            add("Usability", "vague", lead)
+        else:
+            add("Security", "fallback", lead)
+    return chosen
 
 
 def analyze(inputs):
@@ -1559,13 +1727,12 @@ def analyze(inputs):
             nonfunctional.append(
                 item(f"NFR-{len(nonfunctional) + 1}", text, "explicit", value[:MAX_TEXT])
             )
-    for kind, triggers, tailored, generic in STANDARD_NFR:
-        if kind not in covered and len(nonfunctional) < 30:
-            fit = any(x in topics for x in triggers)
-            text = f"{kind} · " + t(*(tailored if fit else generic))
-            nonfunctional.append(
-                item(f"NFR-{len(nonfunctional) + 1}", text, "proposed" if fit else "unknown")
-            )
+    covered |= {topic for topic, _ in clarified if topic in NFR_TOPICS}
+    relevant = _relevant_nfr(zh, clauses, features, topics, covered, defaults, actors, not nonfunctional)
+    for kind, text, quote in relevant[: 30 - len(nonfunctional)]:
+        nonfunctional.append(
+            item(f"NFR-{len(nonfunctional) + 1}", f"{kind} · {text}", "proposed", quote or ref)
+        )
 
     systems = "、".join(x for x in SYSTEMS if x.lower() in low) or t("外部系統", "external system")
     keys = set(verbs) | topics
@@ -1678,8 +1845,9 @@ def analyze(inputs):
     if "schedule" in topics:
         reasons.append(t("影響定期作業", "recurring operations depend on it"))
     reasons = reasons or [t("核心流程待釐清", "the core flow still needs clarification")]
+    zh_value = {"Must Have": "必要", "Should Have": "應有", "Could Have": "可有"}[value]
     priority = t(
-        f"建議 {value}：{'、'.join(reasons)}。商業急迫性仍需 PM 判斷。",
+        f"建議優先度「{zh_value}」：{'、'.join(reasons)}。商業急迫性仍需 PM 判斷。",
         f"Suggested {value}: {', '.join(reasons)}. Business urgency still needs a PM decision.",
     )
 

@@ -140,3 +140,27 @@ def test_lambda_connection(monkeypatch):
     engine = create_db_engine("sqlite://")
     assert isinstance(engine.pool, NullPool)
     engine.dispose()
+
+
+def test_full_migration_only_initializes_empty_database(client, monkeypatch, tmp_path):
+    from alembic import command
+
+    from app import auth, db, sync
+
+    steps = []
+    monkeypatch.setattr(aws_entry, "configure", lambda: None)
+    monkeypatch.setattr(aws_entry, "secret", lambda key, **kw: json.dumps({"password": "x"}))
+    monkeypatch.setattr(command, "upgrade", lambda config, rev: steps.append("upgrade " + rev))
+    monkeypatch.setattr(command, "check", lambda config: steps.append("check"))
+    monkeypatch.setattr(aws_entry, "grant_runtime", lambda engine, password: steps.append("grant"))
+    monkeypatch.setattr(auth, "bootstrap", lambda s: steps.append("bootstrap"))
+    monkeypatch.setattr(sync, "backfill", lambda s: steps.append("backfill"))
+    # 既有資料庫（已有資料表）必須走審核過的升級流程，不得重跑完整遷移與初始化。
+    with pytest.raises(RuntimeError, match="reviewed upgrade"):
+        aws_entry.migrate({"action": "migrate"}, None)
+    assert steps == []
+    empty = create_db_engine("sqlite:///" + str(tmp_path / "empty.db"))
+    monkeypatch.setattr(db, "engine", empty)
+    assert aws_entry.migrate({"action": "migrate"}, None) == {"migrated": True}
+    assert steps == ["upgrade head", "check", "grant", "bootstrap", "backfill"]
+    empty.dispose()

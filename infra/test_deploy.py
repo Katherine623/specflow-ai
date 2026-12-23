@@ -223,32 +223,34 @@ class TemplateTests(TestCase):
         data = template("serverless.yaml")
         names = set(data["Parameters"]) | set(data["Resources"])
         conditions = set(data["Conditions"])
-        missing = []
+        missing, used = [], set()
 
         def visit(node):
             if isinstance(node, dict):
                 for key, value in node.items():
+                    refs = []
                     if key == "Ref" and not value.startswith("AWS::"):
-                        missing.extend([value] if value not in names else [])
+                        refs = [value]
                     elif key == "Fn::GetAtt":
-                        target = value[0] if isinstance(value, list) else value.split(".")[0]
-                        missing.extend([target] if target not in names else [])
+                        refs = [value[0] if isinstance(value, list) else value.split(".")[0]]
                     elif key == "Fn::Sub":
                         text = value if isinstance(value, str) else value[0]
-                        for ref in re.findall(r"\$\{([^}!]+)\}", text):
-                            base = ref.split(".")[0]
-                            if not base.startswith("AWS::") and base not in names:
-                                missing.append(base)
+                        found = re.findall(r"\$\{([^}!]+)\}", text)
+                        refs = [x.split(".")[0] for x in found if not x.startswith("AWS::")]
                     elif key in ("Fn::If", "Condition") and isinstance(value, (str, list)):
                         label = value[0] if isinstance(value, list) else value
                         missing.extend([label] if label not in conditions else [])
+                    used.update(refs)
+                    missing.extend(x for x in refs if x not in names)
                     visit(value)
             elif isinstance(node, list):
                 for item in node:
                     visit(item)
 
-        visit({k: data[k] for k in ("Globals", "Resources", "Outputs")})
+        visit({k: data[k] for k in ("Conditions", "Globals", "Resources", "Outputs")})
         self.assertEqual(missing, [])
+        # 每個參數都要接到資源；只有 ViewerIPv4 為既有堆疊相容而保留。
+        self.assertEqual(set(data["Parameters"]) - used, {"ViewerIPv4"})
         # 未填通知信箱時不建立預算，既有堆疊沿用原參數即可更新。
         self.assertEqual(data["Parameters"]["BudgetEmail"]["Default"], "")
         self.assertEqual(data["Resources"]["CostBudget"]["Condition"], "Budget")
@@ -256,3 +258,36 @@ class TemplateTests(TestCase):
             data["Conditions"]["Budget"],
             {"Fn::Not": [{"Fn::Equals": [{"Ref": "BudgetEmail"}, ""]}]},
         )
+        # Bedrock 設定只能由範本參數提供，預設不啟用，sam deploy 不會悄悄清掉線上值。
+        for name in ("OwnerBedrockEnabled", "BedrockModelId", "BedrockBridgeArn"):
+            self.assertIn(data["Parameters"][name]["Default"], ("", "false"))
+        variables = {
+            key: set(data["Resources"][key]["Properties"]["Environment"]["Variables"])
+            for key in ("Http", "Analysis")
+        }
+        self.assertLessEqual({"OWNER_BEDROCK_ENABLED", "BEDROCK_MODEL_ID"}, variables["Http"])
+        self.assertLessEqual(
+            {"OWNER_BEDROCK_ENABLED", "BEDROCK_MODEL_ID", "BEDROCK_BRIDGE_ARN"}, variables["Analysis"]
+        )
+
+    def test_cloudfront_sends_nginx_security_headers(self):
+        import re
+
+        nginx = (Path(__file__).parents[1] / "frontend/nginx.conf").read_text(encoding="utf-8")
+        expected = dict(re.findall(r'add_header (\S+) "([^"]+)" always;', nginx))
+        data = template("serverless.yaml")
+        config = data["Resources"]["SecurityHeaders"]["Properties"]["ResponseHeadersPolicyConfig"]
+        security = config["SecurityHeadersConfig"]
+        sent = {
+            "Content-Security-Policy": security["ContentSecurityPolicy"]["ContentSecurityPolicy"],
+            "X-Content-Type-Options": "nosniff" if "ContentTypeOptions" in security else None,
+            "X-Frame-Options": security["FrameOptions"]["FrameOption"],
+            "Referrer-Policy": security["ReferrerPolicy"]["ReferrerPolicy"],
+            "Strict-Transport-Security": "max-age="
+            + str(security["StrictTransportSecurity"]["AccessControlMaxAgeSec"]),
+            **{x["Header"]: x["Value"] for x in config["CustomHeadersConfig"]["Items"]},
+        }
+        self.assertEqual(sent, expected)
+        distribution = data["Resources"]["Distribution"]["Properties"]["DistributionConfig"]
+        for behavior in [distribution["DefaultCacheBehavior"], *distribution["CacheBehaviors"]]:
+            self.assertEqual(behavior["ResponseHeadersPolicyId"], {"Ref": "SecurityHeaders"})

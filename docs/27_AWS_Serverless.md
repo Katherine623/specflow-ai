@@ -63,6 +63,7 @@ flowchart LR
 - 確認來源密鑰後，Lambda 以 CloudFront 附加在 `X-Forwarded-For` 末端的連線位址作為使用者來源，忽略使用者自帶的前段位址及 API Gateway 附加的節點位址。`/api/owner/unlock` 每個來源位址每分鐘最多 10 次，各容器分別計算，超過時回 429 並附 `Retry-After: 60`。
 - 應用程式登入端點（含 `/api/access/token`）每個來源位址每分鐘 20 次，與一般請求分開計數。一般請求同時依工作階段（`API_REQUESTS_PER_MINUTE`，預設 600）及來源位址（`API_IP_REQUESTS_PER_MINUTE`，預設為前者的五倍）限制。
 - 管理員金鑰與邀請碼須先以 `POST /api/access/token` 換發 12 小時工作階段，原值不能直接呼叫 API。邀請碼自簽發起 72 小時內有效，逾期需由管理員重新產生（`POST /api/members/{id}/invite`）。停用成員（`DELETE /api/members/{id}`）會撤銷工作階段、邀請碼與密碼登入，名單保留原角色並標示已停用。
+- CloudFront 的頁面與 API 回應套用 `SecurityHeaders` 回應標頭政策，內容與 `frontend/nginx.conf` 相同：`Content-Security-Policy`、`Strict-Transport-Security`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`Permissions-Policy` 及 `Cross-Origin-Opener-Policy`。範本變更須依下文手動 `sam deploy` 才會生效。
 
 ## 先在本機驗證
 
@@ -76,7 +77,7 @@ uvx --from cfn-lint cfn-lint --regions ap-northeast-1 --template infra/serverles
 backend/.venv/Scripts/python.exe infra/test_serverless.py
 ```
 
-產物為 .local/serverless/lambda.zip 和 frontend/dist。驗證程式使用全新的 Docker 內部網路及記憶體資料庫，不開放主機埠。以本機替身傳遞金鑰和佇列，執行兩次遷移，使用權限受限帳號驗證登入、分析、重複訊息及排程。沒有驗證 AWS IAM、實際 TLS 連線或帳單。
+產物為 .local/serverless/lambda.zip 和 frontend/dist。驗證程式使用全新的 Docker 內部網路及記憶體資料庫，不開放主機埠。以本機替身傳遞金鑰和佇列，全新資料庫只初始化一次並確認既有資料庫不能再次初始化，使用權限受限帳號驗證登入、分析、重複訊息及排程。沒有驗證 AWS IAM、實際 TLS 連線或帳單。
 
 ## 經授權後的雲端程序
 
@@ -95,7 +96,7 @@ $stack = 'specflow-private'
 $common = @('--template-file','infra/serverless.yaml','--stack-name',$stack,'--resolve-s3','--capabilities','CAPABILITY_IAM','--confirm-changeset','--region','ap-northeast-1')
 ```
 
-2. 先保持入口與排程關閉。SAM 可能建立部署用 S3 儲存桶。審閱變更集，不接受不明的刪除或取代。先確認遷移成功再上傳純靜態資產。管理員登入金鑰僅由獲授權人員在 Secrets Manager 讀取，不輸出至終端紀錄或對話。
+2. 先保持入口與排程關閉。SAM 可能建立部署用 S3 儲存桶。審閱變更集，不接受不明的刪除或取代。先確認遷移成功再上傳純靜態資產。管理員登入金鑰僅由獲授權人員在 Secrets Manager 讀取，不輸出至終端紀錄或對話。`{"action":"migrate"}` 只初始化沒有任何資料表的全新資料庫；既有資料庫會回錯誤且不變更，結構升級一律改用 `infra/upgrade_backend.py`。
 
 ```powershell
 uvx --from aws-sam-cli sam deploy @common --parameter-overrides "EngineVersion=$version" "ViewerIPv4=$viewer" EnableSite=false EnableSchedule=false
@@ -143,7 +144,34 @@ Aurora 設定 0 至 2 ACU，無連線五分鐘後可休眠。首次喚醒通常�
 4. 短期身分直接授權更新指定 Lambda 程式及站台檔案。可寫入 main 的人會影響實際服務。合併前請審查程式、工作流程和相依套件。網站登入密碼不提供給 CI。部署後應以乾淨瀏覽器確認公開預覽、擁有者登入與登出。
 5. 暫停後續部署時，將儲存庫 Settings → Secrets and variables → Actions → Variables 的 `SPECFLOW_DEPLOY` 改為 `disabled`，設回 `enabled` 即可恢復下次推送。已開始的執行不會因此中止。發生更新錯誤時會在同一工作內嘗試回復已變動的入口和 Lambda。若工作遭中斷、逾時或回復不完整，需檢查各函式版本和站台入口。經核准後可用 `git revert` 還原造成問題的程式，再推送到 main。GitHub Actions 和 AWS 用量可能產生費用。
 
-GitHub Actions 只更新三個 Lambda 的程式及網站靜態檔，不會套用 `infra/serverless.yaml` 的變更。範本調整（例如加上預算警示）須由管理員在本機手動執行 `sam deploy`：先以 main 目前通過的版本重新打包，以 `aws cloudformation describe-stacks --stack-name specflow-showcase` 查回並逐一沿用所有現有參數值，再加上 `BudgetEmail=<通知信箱>`。執行前審閱變更集，只應新增 `CostBudget`，不得出現資源替換或刪除。
+GitHub Actions 只更新三個 Lambda 的程式及網站靜態檔，不會套用 `infra/serverless.yaml` 的變更。預算警示、CloudFront 安全標頭與 Bedrock 參數等範本調整，須由管理員在本機手動執行 `sam deploy`。部署會以範本內容覆寫 Http 與 Analysis 的環境變數，因此先讀回線上值，部署時逐一傳入，部署後再核對：
+
+```powershell
+$stack = 'specflow-showcase'
+$fn = @{}
+(aws cloudformation describe-stack-resources --stack-name $stack --query 'StackResources[?ResourceType==`AWS::Lambda::Function`].[LogicalResourceId,PhysicalResourceId]' --output json | ConvertFrom-Json) | ForEach-Object { $fn[$_[0]] = $_[1] }
+$before = @{}
+foreach ($name in 'Http','Analysis') {
+  $before[$name] = aws lambda get-function-configuration --function-name $fn[$name] --query 'Environment.Variables' --output json | ConvertFrom-Json
+}
+$before.Http.OWNER_BEDROCK_ENABLED; $before.Http.BEDROCK_MODEL_ID; $before.Analysis.BEDROCK_BRIDGE_ARN
+aws cloudformation describe-stacks --stack-name $stack --query 'Stacks[0].Parameters' --output table
+```
+
+1. 以 main 目前通過的版本執行 `./infra/package-serverless.ps1` 重新打包，避免範本指向較舊的 ZIP。
+2. 執行 `uvx --from aws-sam-cli sam deploy --template-file infra/serverless.yaml --stack-name $stack --resolve-s3 --capabilities CAPABILITY_IAM --confirm-changeset --region ap-northeast-1 --parameter-overrides ...`。參數須包含上表查回的所有現有值，再加上線上的 Bedrock 值：`OwnerBedrockEnabled=true`、`BedrockModelId=amazon.nova-lite-v1:0`、`"BedrockBridgeArn=$($before.Analysis.BEDROCK_BRIDGE_ARN)"`。線上未啟用 Bedrock 時保留預設值。需要預算警示時另加 `BudgetEmail=<通知信箱>`。
+3. 審閱變更集：應新增 `SecurityHeaders`（填入信箱時另有 `CostBudget`），並修改 `Distribution`、`Http`、`Analysis`；重新打包後其他函式也可能顯示程式更新。不得出現資源替換或刪除，否則取消。
+4. 部署後逐項比對環境變數及回應標頭，有差異時立即以原值重新部署：
+
+```powershell
+foreach ($name in 'Http','Analysis') {
+  $after = aws lambda get-function-configuration --function-name $fn[$name] --query 'Environment.Variables' --output json | ConvertFrom-Json
+  $diff = Compare-Object ($before[$name].PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) ($after.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" })
+  if ($diff) { $diff; throw "$name 環境變數與部署前不同" }
+}
+$site = aws cloudformation describe-stacks --stack-name $stack --query "Stacks[0].Outputs[?OutputKey=='SiteUrl'].OutputValue" --output text
+curl.exe -sI $site | Select-String 'content-security-policy|strict-transport-security|x-frame-options|permissions-policy'
+```
 
 
 ## 既有站台的交期欄位升級
@@ -165,6 +193,7 @@ GitHub Actions 只更新三個 Lambda 的程式及網站靜態檔，不會套用
 
 - 私人站的 PM 或管理員在主要工作區可使用 Amazon Nova Lite，舊連結及擁有者登入機制不變。未登入、唯讀角色、其他租戶及未明確確認的請求均無法使用此付費路徑。Jira 繼續模擬。工作區先查出可見紀錄，助手、今日優先順序、風險與延期、提案及版本影響、中英文週報、追問信與測試案例可在預覽內容後使用 Bedrock。週報一次生成兩種語言。開啟頁面、切換日期、查詢工作區資料與取消預覽都不推論。
 - 系統保留全域 `AI_MODE=mock`。只對東京區受保護的私人站啟用 `OWNER_BEDROCK_ENABLED=true` 和 `BEDROCK_MODEL_ID=amazon.nova-lite-v1:0`。Http 須具備擁有者驗證與佇列設定，Analysis 另需 `BEDROCK_BRIDGE_ARN`。前端不接觸 AWS 金鑰。一般開發環境不會觸發此路徑。
+- 上述三項 Bedrock 設定已改為範本參數 `OwnerBedrockEnabled`、`BedrockModelId`、`BedrockBridgeArn`，預設不啟用。每次手動 `sam deploy` 都須依「GitHub 自動更新私用站」的步驟傳入線上值，否則部署會移除這些設定。
 - [東京區模型](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html)由獨立、無公開網址的 Lambda 使用 Converse 呼叫。分析工作經 [Lambda 雙堆疊端點](https://docs.aws.amazon.com/general/latest/gr/lambda-service.html)同步呼叫此函式。只有分析角色取得新增的呼叫權限。推論角色只允許指定模型，不讀網站資料庫。沒有新增常駐 NAT 或公開 API。
 - SpecFlow AI 無每日推論次數上限，使用者逐次確認，依實際使用量計費，費用無固定上限。保留來源驗證、權限檢查、輸入長度、短時間流量保護和逾時。模型不再存取 SSM 計數器，既有歷史參數保持原狀。逾時或格式不符時仍可能計費，背景工作不自動再次請求推論。
 - 本機執行 `python infra/render_bedrock.py .local/owner-bedrock.yaml` 產生含程式碼的 CloudFormation 範本，輸出必須使用新檔名。部署獨立推論堆疊時使用產出檔及目前的 AnalysisRole，避免直接套用未填入程式的來源範本。一般網站部署不會更新這個獨立堆疊，應另外核對模型與提示版本。

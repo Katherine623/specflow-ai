@@ -14,6 +14,11 @@ BANNED = re.compile(
     r"模擬|虛構|練習|示範|範例|mock|demo|sample|simulat|fake|practice|fictional|dummy", re.IGNORECASE
 )
 SYSTEM_KEYS = {"key", "name", "status", "last_sync", "summary", "summary_en"}
+# 中文欄位不應直接顯示英文狀態、流程或工作名稱。
+RAW = re.compile(
+    r"To Do|In Progress|\bDone\b|Blocked|On Hold|Ready for QA|Testing|Reopened|Managed project CI"
+    r"|\b(?:build|test)\b"
+)
 EVENT_KEYS = {"id", "system", "title", "title_en", "detail", "detail_en", "at", "action"}
 
 
@@ -80,9 +85,20 @@ def test_story_events_and_order(client):
         assert word in title
     done = seen[-3]
     assert "UAT" in done["detail_en"] and done["action"]["href"].endswith("?tab=delivery")
+    jira = seen[-6:]
+    assert jira[0]["detail"].startswith("進行中 · 已逾期") and jira[0]["detail_en"].startswith(
+        "In Progress"
+    )
+    assert jira[1]["detail"].startswith("進行中 → 受阻") and jira[1]["detail_en"].startswith(
+        "In Progress →"
+    )
+    assert jira[3]["detail"].startswith("測試中 → 已完成")
+    assert not any(RAW.search(x["title"] + x["detail"]) for x in jira)
 
     failed = sync("github")
     assert failed["title"].startswith("CI 失敗") and "view=readiness" in failed["action"]["href"]
+    assert "測試未通過" in failed["detail"] and not RAW.search(failed["detail"])
+    assert "test failed" in failed["detail_en"]
     assert sync("github")["title"].startswith("CI 通過")
     assert sync("github", 409) == "Nothing new to sync"
 
@@ -198,3 +214,95 @@ def test_reset_handles_records_without_snapshot(client):
     current = client.get(f"/api/requirements/{rid}/delivery", headers=pm).json()["current"]
     assert current["jira_status"] == "Done"
     assert "交期延誤" in client.post("/api/hub/jira/sync", headers=pm).json()["event"]["title"]
+
+
+def test_converted_case_joins_the_customer_project(client):
+    (pm,) = team("PM")
+    (fresh,) = team("PM")
+    known = {
+        "title": "門市報表權限",
+        "customer": "澄光零售",
+        "project": "營運報表交付",
+        "original": "門市主管只能下載所屬門市的報表。",
+        "source": "Email",
+    }
+    assert client.post("/api/requirements", headers=pm, json=known).status_code == 201
+
+    def convert(h):
+        event = client.post("/api/hub/salesforce/sync", headers=h).json()["event"]
+        rid = client.post(event["action"]["path"], headers=h).json()["id"]
+        return client.get("/api/requirements/" + rid, headers=h).json()["input"]
+
+    joined = convert(pm)
+    assert joined["customer"] == "澄光零售" and joined["project"] == "營運報表交付"
+    assert convert(fresh)["project"] == "客戶案件"
+
+
+def preview_admin():
+    """本機單人預覽的工作區（代號 workspace），Jira 依預設停用。"""
+    from sqlalchemy import select
+
+    with Session() as s:
+        org = s.scalar(select(Org).where(Org.slug == "workspace"))
+        if not org:
+            org = Org(name="Northstar Commerce", slug="workspace")
+            s.add(org)
+        org.jira_enabled = False
+        s.flush()
+        user = User(name="Program Owner", email=uuid4().hex + "@northstar.test")
+        s.add(user)
+        s.flush()
+        member = Member(organization_id=org.id, user_id=user.id, role="Admin", demo=False)
+        s.add(member)
+        s.flush()
+        token = start_session(s, member, "sign-in")["token"]
+        return org.id, {"Authorization": "Bearer " + token}
+
+
+def test_local_preview_uses_builtin_connectors(client, monkeypatch):
+    from app.rc.workday import create_samples
+
+    monkeypatch.setenv("LOCAL_SINGLE_USER", "true")
+    monkeypatch.setenv("LOCAL_PREVIEW_DATA", "true")
+    oid, admin = preview_admin()
+    with Session() as s:
+        create_samples(s, local=True, org=s.get(Org, oid))
+    hub = clean(client.get("/api/hub", headers=admin).json())
+    assert [x["status"] for x in hub["systems"]] == ["active", "active", "not_configured", "active"]
+    # 預覽工作區的設定頁沒有工單追蹤開關，Jira 依工作區設定維持未連線。
+    assert hub["systems"][2]["summary"] == "此工作區尚未連線 Jira"
+    assert client.post("/api/hub/jira/sync", headers=admin).json()["detail"] == (
+        "Integration not connected"
+    )
+    for system in ("salesforce", "confluence", "github"):
+        response = client.post(f"/api/hub/{system}/sync", headers=admin)
+        assert response.status_code == 200, response.text
+        clean(response.json())
+    assert client.post("/api/crm/sync", headers=admin).status_code == 200
+
+    org = client.get("/api/me", headers=admin).json()["org"]
+    switch = {"name": org, "jira_enabled": True}
+    assert client.patch("/api/organization", headers=admin, json=switch).status_code == 200
+    jira = client.post("/api/hub/jira/sync", headers=admin)
+    assert jira.status_code == 200 and "交期延誤" in clean(jira.json())["event"]["title"]
+    assert client.post("/api/hub/reset", headers=admin).status_code == 200
+
+    # 其他租戶不受預覽設定影響。
+    h, _ = workspace(client)
+    assert {x["status"] for x in client.get("/api/hub", headers=h).json()["systems"]} == {
+        "not_configured"
+    }
+    assert client.post("/api/crm/sync", headers=h).status_code == 403
+
+
+def test_preview_connectors_stay_closed_in_production(client, monkeypatch):
+    monkeypatch.setenv("LOCAL_SINGLE_USER", "true")
+    monkeypatch.setenv("LOCAL_PREVIEW_DATA", "true")
+    _, admin = preview_admin()
+    monkeypatch.setenv("APP_ENV", "production")
+    hub = clean(client.get("/api/hub", headers=admin).json())
+    assert [x["status"] for x in hub["systems"]] == ["not_configured"] * 4
+    response = client.post("/api/hub/salesforce/sync", headers=admin)
+    assert response.status_code == 409 and response.json()["detail"] == "Integration not connected"
+    assert client.post("/api/hub/reset", headers=admin).status_code == 409
+    assert client.post("/api/crm/sync", headers=admin).status_code == 403

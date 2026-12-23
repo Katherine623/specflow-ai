@@ -36,6 +36,21 @@ Parameters:
     Default: 10
     MinValue: 1
     Description: Monthly cost budget in USD for the whole account
+  OwnerBedrockEnabled:
+    Type: String
+    AllowedValues: ['true','false']
+    Default: 'false'
+    Description: Owner-confirmed Amazon Nova analysis on the private site; pass the live value on every stack update
+  BedrockModelId:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|amazon\.nova-lite-v1:0)'
+    Description: Bedrock model for owner analysis (Http and Analysis); empty leaves it unset
+  BedrockBridgeArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|arn:aws:lambda:ap-northeast-1:[0-9]{12}:function:specflow-showcase-bedrock-Model-[A-Za-z0-9_-]+)'
+    Description: Inference bridge function used by Analysis; empty leaves it unset
 Conditions:
   Express: !Equals [!Ref ExpressDatabase, 'true']
   Standard: !Equals [!Ref ExpressDatabase, 'false']
@@ -43,6 +58,9 @@ Conditions:
   Publish: !Equals [!Ref EnableSite, 'true']
   Schedule: !Equals [!Ref EnableSchedule, 'true']
   Budget: !Not [!Equals [!Ref BudgetEmail, '']]
+  OwnerBedrock: !Equals [!Ref OwnerBedrockEnabled, 'true']
+  BedrockModel: !Not [!Equals [!Ref BedrockModelId, '']]
+  BedrockBridge: !Not [!Equals [!Ref BedrockBridgeArn, '']]
 Globals:
   Function:
     Runtime: python3.12
@@ -226,6 +244,8 @@ Resources:
           SITE_ENABLED: !Ref EnableSite
           SYNC_SCHEDULED: !Ref EnableSchedule
           ANALYSIS_QUEUE_URL: !Ref AnalysisQueue
+          OWNER_BEDROCK_ENABLED: !If [OwnerBedrock, 'true', !Ref 'AWS::NoValue']
+          BEDROCK_MODEL_ID: !If [BedrockModel, !Ref BedrockModelId, !Ref 'AWS::NoValue']
       Policies:
         - AWSLambdaVPCAccessExecutionRole
         - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref RuntimeSecret}
@@ -256,6 +276,9 @@ Resources:
         Variables:
           DB_SECRET_ARN: !Ref RuntimeSecret
           QUEUE_ARN: !GetAtt AnalysisQueue.Arn
+          OWNER_BEDROCK_ENABLED: !If [OwnerBedrock, 'true', !Ref 'AWS::NoValue']
+          BEDROCK_MODEL_ID: !If [BedrockModel, !Ref BedrockModelId, !Ref 'AWS::NoValue']
+          BEDROCK_BRIDGE_ARN: !If [BedrockBridge, !Ref BedrockBridgeArn, !Ref 'AWS::NoValue']
       Policies:
         - AWSLambdaVPCAccessExecutionRole
         - AWSSecretsManagerGetSecretValuePolicy: {SecretArn: !Ref RuntimeSecret}
@@ -375,6 +398,24 @@ Resources:
           }
           return r;
         }
+  SecurityHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub '${AWS::StackName}-security-headers'
+        Comment: Same browser security headers as frontend/nginx.conf
+        SecurityHeadersConfig:
+          StrictTransportSecurity: {AccessControlMaxAgeSec: 31536000, Override: true}
+          ContentTypeOptions: {Override: true}
+          FrameOptions: {FrameOption: DENY, Override: true}
+          ReferrerPolicy: {ReferrerPolicy: no-referrer, Override: true}
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        CustomHeadersConfig:
+          Items:
+            - {Header: Permissions-Policy, Value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()', Override: true}
+            - {Header: Cross-Origin-Opener-Policy, Value: same-origin, Override: true}
   Distribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -400,6 +441,7 @@ Resources:
           ViewerProtocolPolicy: https-only
           Compress: true
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: !Ref SecurityHeaders
           FunctionAssociations:
             - {EventType: viewer-request, FunctionARN: !GetAtt Viewer.FunctionARN}
         CacheBehaviors:
@@ -409,6 +451,7 @@ Resources:
             AllowedMethods: [GET, HEAD, OPTIONS, PATCH, PUT, POST, DELETE]
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
             FunctionAssociations:
               - {EventType: viewer-request, FunctionARN: !GetAtt Viewer.FunctionARN}
   ReadAssets:
