@@ -231,5 +231,13 @@
 - 規則分析引擎改寫：抱怨歸入非功能需求，依主題提出待確認問題，驗收條件改為具體情境；五個既有範本輸出不變。評估報告加入不用規則的對照基準，改以回歸檢查定位，不作為 AI 品質證據。
 - 安全與費用：修正驗收條件格式檢查的 ReDoS；永久金鑰改為換發 12 小時 session；邀請碼 72 小時失效且可重發；可停用成員；限流改用真實來源 IP 並分開登入計數；AWS 無擁有者 Cookie 的請求不讀 Secrets Manager，擁有者紀錄快取 60 秒，可選月預算告警（需手動 `sam deploy`）。
 - 前端：nginx 轉送來源 IP、gzip、資產快取與 CSP 等安全標頭；ECharts 改為延遲載入，首頁不再預先下載。
-- 實測：SQLite 與隔離 PostgreSQL 16 各 252 項 pytest 通過；Vitest 44 項、Playwright Chromium 33 項、基礎設施 11 項通過；Ruff、格式、ESLint、TypeScript、正式建置通過；Alembic 在全新資料庫上無新遷移。以 Chromium 巡覽 29 個頁面的中英文介面，PM 與管理員身分皆未出現上述字眼，並實際走完整合中心故事線與重設。
+- 第二輪修正：
+  - 部署範本補上 Bedrock 開關、模型與橋接參數，以及 CloudFront 安全標頭；手動 `sam deploy` 前先讀回 Lambda 現有設定並於部署後比對，避免覆蓋私人站的 Bedrock 設定。
+  - FastAPI 直接提供前端時也回傳 CSP 等安全標頭。AWS 啟動只在全新資料庫建立初始資料。
+  - 電子郵件統一正規化（NFKC、去空白、不分大小寫）。CI 測試工作的 Actions 固定到 commit SHA。
+  - 整合中心的 Jira、CI 狀態與風險證據完成中文化。Salesforce 客訴轉成需求時，改掛到該客戶最近的專案。
+  - 本機預覽也能使用整合中心；正式環境仍顯示未設定。
+  - 非功能需求只在內容相關時提出。本機模型加入輸入過長檢查。
+  - 優先度、風險等列舉值改由 `enums.ts` 統一翻譯。鍵盤焦點外框改為不透明顏色。Jira 交付頁使用自己的頁面說明。
+- 實測：SQLite 與隔離 PostgreSQL 16 各 267 項 pytest 通過；Vitest 48 項、Playwright Chromium 33 項、基礎設施 12 項通過（含以真實 Lambda 套件跑的打包測試）；Ruff、格式、ESLint、TypeScript、正式建置通過；Alembic 在全新資料庫上無新遷移。以 Chromium 巡覽中英文介面共 41 個頁面，未出現上述字眼，中文介面也沒有未翻譯的英文列舉值。
 - 未變更資料表與遷移檔，未推送遠端，未更新 AWS。

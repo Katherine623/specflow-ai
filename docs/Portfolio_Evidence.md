@@ -14,9 +14,9 @@
 
 | 項目 | 實測結果 |
 |---|---|
-| pytest | 2026-12-23 SQLite 252 項通過，隔離 PostgreSQL 16 重跑同一套 252 項通過 |
+| pytest | 2026-12-23 SQLite 267 項通過，隔離 PostgreSQL 16 重跑同一套 267 項通過；基礎設施測試 12 項通過 |
 | 資料庫升級 | Alembic upgrade、check 通過，舊環境前後保留 168 筆需求、344 筆版本、50 筆工單、97 筆核准 |
-| 前端 | 2026-12-23 Vitest 44 項、Playwright Chromium 33 項通過。Ruff、格式、ESLint、TypeScript 與 Vite 建置通過 |
+| 前端 | 2026-12-23 Vitest 48 項、Playwright Chromium 33 項通過。Ruff、格式、ESLint、TypeScript 與 Vite 建置通過 |
 | 瀏覽器檢查 | 29 個已登入頁面 × 1440×900、1280×720、768×1024、390×844。116 次檢查未偵測到空白頁、文件超寬、空連結或主控台錯誤，另抽看主要頁面截圖 |
 | 雲端實測 | CloudFormation、Lambda、SQS、Aurora PostgreSQL 17.9、S3、CloudFront、API Gateway。兩個獨立瀏覽器工作階段讀回同一筆示範需求。第二個示範組織提交分析，收到 202 並更新版本 |
 | 存取限制 | CloudFront 提供公開登入入口，未登入只回傳 owner-lock 狀態；工作區資料仍由擁有者 Cookie、會員角色和租戶隔離保護。匿名 S3 與直接 API 實測回 403，跨租戶查詢回 404 |
