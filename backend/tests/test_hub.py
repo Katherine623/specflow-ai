@@ -63,9 +63,13 @@ def test_story_events_and_order(client):
     hub = clean(client.get("/api/hub", headers=pm).json())
     assert [x["key"] for x in hub["systems"]] == SYSTEMS
     assert all(set(x) == SYSTEM_KEYS and x["status"] == "active" for x in hub["systems"])
-    assert not hub["events"]
+    assert all(x["last_sync"] for x in hub["systems"])
+    # 第一次開啟時四個系統各自動同步一次，外部動態不是空白。
+    assert sorted(x["system"] for x in hub["events"]) == sorted(SYSTEMS)
+    first = {x["system"]: x for x in hub["events"]}
+    assert client.get("/api/hub", headers=pm).json()["events"] == hub["events"]
 
-    case = sync("salesforce")
+    case = first["salesforce"]
     assert case["title"] == "新客訴案件：代理主管下載報表（澄光零售）"
     assert case["action"]["kind"] == "post" and case["action"]["label_en"] == "Create requirement"
     assert sync("salesforce")["title"].startswith("客訴案件更新")
@@ -73,29 +77,31 @@ def test_story_events_and_order(client):
     created = client.post(case["action"]["path"], headers=pm).json()
     assert client.get("/api/requirements/" + created["id"], headers=pm).status_code == 200
 
-    page = sync("confluence")
+    page = first["confluence"]
     assert "第 1 版" in page["title"] and "3 days" in page["detail_en"]
     change = sync("confluence")
     assert "第 2 版" in change["title"] and "三天改為七天" in change["detail"]
     assert change["action"]["href"] == "/requirements/" + created["id"]
     assert sync("confluence", 409) == "Nothing new to sync"
 
-    titles = [sync("jira")["title"] for _ in range(6)]
-    for title, word in zip(titles, ["交期延誤", "受阻", "待測試", "已完成", "重新開啟", "交期延誤"]):
+    delayed = first["jira"]
+    assert "交期延誤" in delayed["title"]
+    assert delayed["detail"].startswith("進行中 · 已逾期") and delayed["detail_en"].startswith(
+        "In Progress"
+    )
+    titles = [sync("jira")["title"] for _ in range(5)]
+    for title, word in zip(titles, ["受阻", "待測試", "已完成", "重新開啟", "交期延誤"]):
         assert word in title
     done = seen[-3]
     assert "UAT" in done["detail_en"] and done["action"]["href"].endswith("?tab=delivery")
-    jira = seen[-6:]
-    assert jira[0]["detail"].startswith("進行中 · 已逾期") and jira[0]["detail_en"].startswith(
-        "In Progress"
-    )
-    assert jira[1]["detail"].startswith("進行中 → 受阻") and jira[1]["detail_en"].startswith(
+    jira = seen[-5:]
+    assert jira[0]["detail"].startswith("進行中 → 受阻") and jira[0]["detail_en"].startswith(
         "In Progress →"
     )
-    assert jira[3]["detail"].startswith("測試中 → 已完成")
-    assert not any(RAW.search(x["title"] + x["detail"]) for x in jira)
+    assert jira[2]["detail"].startswith("測試中 → 已完成")
+    assert not any(RAW.search(x["title"] + x["detail"]) for x in [delayed, *jira])
 
-    failed = sync("github")
+    failed = first["github"]
     assert failed["title"].startswith("CI 失敗") and "view=readiness" in failed["action"]["href"]
     assert "測試未通過" in failed["detail"] and not RAW.search(failed["detail"])
     assert "test failed" in failed["detail_en"]
@@ -106,11 +112,22 @@ def test_story_events_and_order(client):
     events = hub["events"]
     assert 0 < len(events) <= 30
     assert [x["at"] for x in events] == sorted((x["at"] for x in events), reverse=True)
-    assert {x["id"] for x in seen[-8:]} <= {x["id"] for x in events}
+    assert {x["id"] for x in seen} <= {x["id"] for x in events}
     systems = {x["key"]: x for x in hub["systems"]}
     assert systems["salesforce"]["summary"] == "1 筆客訴案件 · 1 筆已轉成需求"
     assert systems["confluence"]["summary_en"] == "1 page · latest version 2"
     assert all(systems[x]["last_sync"] for x in SYSTEMS)
+
+
+def test_first_visit_syncs_once_as_the_workspace_pm(client):
+    viewer, pm = team("Viewer", "PM")
+    hub = clean(client.get("/api/hub", headers=viewer).json())
+    assert sorted(x["system"] for x in hub["events"]) == sorted(SYSTEMS)
+    # 查看者先開啟時，自動同步建立的需求仍由 PM 負責；之後開啟不會再同步。
+    href = next(x for x in hub["events"] if x["system"] == "jira")["action"]["href"]
+    rid = href.split("/")[2].split("?")[0]
+    assert client.get("/api/requirements/" + rid, headers=pm).json()["owner"] == "PM"
+    assert client.get("/api/hub", headers=pm).json()["events"] == hub["events"]
 
 
 def test_roles_tenants_and_unknown_systems(client):
@@ -124,7 +141,7 @@ def test_roles_tenants_and_unknown_systems(client):
     case = client.post("/api/hub/salesforce/sync", headers=pm).json()["event"]
     assert mine["id"] in {x["id"] for x in client.get("/api/hub", headers=viewer).json()["events"]}
     other = clean(client.get("/api/hub", headers=outsider).json())
-    assert not other["events"]
+    assert {mine["id"], case["id"]}.isdisjoint({x["id"] for x in other["events"]})
     assert client.post(case["action"]["path"], headers=outsider).status_code == 404
 
 
@@ -176,17 +193,18 @@ def test_reset_restarts_story_and_keeps_user_data(client):
     assert "integration-reset" in client.get("/api/audit", headers=admin).text
 
     hub = clean(client.get("/api/hub", headers=pm).json())
-    assert not hub["events"] and all(x["last_sync"] is None for x in hub["systems"])
+    # 重設後再開啟會重新自動同步一次：故事從第一步開始，動態不是空白。
+    again = {x["system"]: x for x in hub["events"]}
+    assert len(hub["events"]) == 4 and sorted(again) == sorted(SYSTEMS)
+    assert [again[x]["title"] for x in SYSTEMS] == [x["title"] for x in first]
+    assert {x["id"] for x in again.values()}.isdisjoint({x["id"] for x in first})
     summary = {x["key"]: x["summary"] for x in hub["systems"]}
-    assert summary["salesforce"] == "尚未同步客訴案件" and summary["confluence"] == "尚未匯入規格頁"
-    assert summary["github"] == "尚未連結儲存庫"
-    # 整合中心建立的需求與工單保留，工單還原為故事開始前的狀態。
-    assert summary["jira"] == "1 張工單 · 逾期 0 · 開發完成 1"
+    assert summary["salesforce"] == "1 筆客訴案件 · 0 筆已轉成需求"
+    assert summary["confluence"] == "1 份規格頁 · 最新第 1 版"
+    assert summary["github"] == "1 個儲存庫 · CI 失敗 1"
+    # 整合中心建立的需求與工單保留，工單從故事開始前的狀態重新推進。
+    assert summary["jira"] == "1 張工單 · 逾期 1 · 開發完成 0"
     assert client.get("/api/requirements/" + created, headers=pm).status_code == 200
-
-    again = story(pm)
-    assert [x["title"] for x in again] == [x["title"] for x in first]
-    assert {x["id"] for x in again}.isdisjoint({x["id"] for x in first})
     assert client.get("/api/hub", headers=other).json() == untouched
 
 

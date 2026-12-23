@@ -251,8 +251,9 @@ POST /api/requirements/{rid}/analyze 仍要求 PM 或 Admin 與當前 revision�
 ## 2026-12-23 正式系統化改版
 
 **整合中心**
-- `GET /api/hub`（所有成員）回傳 `systems`（依 salesforce、confluence、jira、github 排序，含 `status` 為 `active` 或 `not_configured`、`last_sync`、中英文摘要）及最近 30 筆 `events`。事件由既有資料表推導，不新增資料表。
+- `GET /api/hub`（所有成員）回傳 `systems`（依 salesforce、confluence、jira、github 排序，含 `status` 為 `active` 或 `not_configured`、`last_sync`、中英文摘要）及最近 30 筆 `events`。事件由既有資料表推導，不新增資料表。內建連線的工作區第一次開啟，或重設後再開啟時，會以該工作區的 PM 或 Admin 身分對四個系統各同步一次，並記錄 `integration-init`，動態不會是空白。
 - `POST /api/hub/{system}/sync`（PM、Admin）推進該系統的內建連線並回傳 `{"event"}`。沒有新資料時回 409「Nothing new to sync」，未連線回 409「Integration not connected」，其他角色回 403。
+- `POST /api/hub/reset`（Admin）清除整合中心產生的客訴案件、規格頁、工單同步紀錄與儲存庫，已轉成的需求保留，回傳各系統移除筆數。下一次開啟整合中心或首頁時會重新自動同步一次。
 - 事件的 `action` 為 `{"kind":"link","href",...}` 或 `{"kind":"post","path",...}`。post 成功後若回傳 `id`，前端導向該需求。
 
 **登入與成員**

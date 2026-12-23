@@ -81,6 +81,7 @@ const terms: Record<string, string[]> = {
   "demo-load": ["載入工作區內容", "Workspace content loaded"],
   "demo-repository": ["連結工作區儲存庫", "Workspace repository connected"],
   "integration-sync": ["整合同步", "Integration sync"],
+  "integration-init": ["首次同步外部系統", "Initial integration sync"],
   "integration-reset": ["重設整合資料", "Integration data reset"],
   "analysis-superseded": ["分析已由新版本取代", "Analysis superseded"],
   summary: ["摘要", "Summary"],

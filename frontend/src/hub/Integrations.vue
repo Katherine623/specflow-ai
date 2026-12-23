@@ -339,8 +339,8 @@ async function reset() {
       <p>
         {{
           t(
-            "這會清除整合中心同步產生的客訴案件、規格頁、工單同步紀錄與儲存庫，讓四個系統回到尚未同步的狀態。已轉成需求的項目會保留。確定要重設嗎？",
-            "This clears the cases, spec pages, issue sync history and repositories created by integration syncs and returns all four systems to their initial state. Requirements already created are kept. Reset now?",
+            "這會清除整合中心同步產生的客訴案件、規格頁、工單同步紀錄與儲存庫，四個系統再重新同步一次，故事從頭開始。已轉成需求的項目會保留。確定要重設嗎？",
+            "This clears the cases, spec pages, issue sync history and repositories created by integration syncs, then syncs all four systems once so the story starts over. Requirements already created are kept. Reset now?",
           )
         }}
       </p>

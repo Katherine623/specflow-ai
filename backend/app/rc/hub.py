@@ -18,6 +18,7 @@ from ..db import (
     Audit,
     Delivery,
     Issue,
+    Member,
     Org,
     Project,
     Requirement,
@@ -593,6 +594,7 @@ FEEDS = {"salesforce": salesforce, "confluence": confluence, "jira": jira, "gith
 
 @router.get("/hub")
 def hub(s: DB, m: Actor):
+    autostart(s, m)
     day = today()
     cutoff = reset_at(s, m)
     systems, events = [], []
@@ -822,6 +824,58 @@ RUNNERS = {
     "jira": sync_jira,
     "github": sync_github,
 }
+# 上次重設後已有這些同步紀錄，就不再自動同步。
+STARTED = (
+    "integration-init",
+    "integration-sync",
+    "crm-sync",
+    "wiki-import",
+    "repo-connect",
+    "repo-sync",
+)
+
+
+def starter(s, m):
+    """首次同步以 PM 或管理員的身分建立資料，查看者先開啟時也不會成為需求負責人。"""
+    if m.role in ("PM", "Admin"):
+        return m
+    return s.scalar(
+        select(Member)
+        .where(Member.organization_id == m.organization_id, Member.role.in_(("PM", "Admin")))
+        .order_by(Member.created_at, Member.id)
+        .limit(1)
+    )
+
+
+def autostart(s, m):
+    """內建連線的工作區第一次開啟（或重設後再開啟）時，四個系統各自動同步一次，外部動態不會一片空白。"""
+    if not builtin(s, m):
+        return
+
+    def started():
+        query = scoped(Audit, m).with_only_columns(Audit.id).where(Audit.action.in_(STARTED))
+        cutoff = reset_at(s, m)
+        if cutoff:
+            query = query.where(Audit.created_at > cutoff)
+        return s.scalar(query.limit(1))
+
+    if started():
+        return
+    s.scalar(select(Org).where(Org.id == m.organization_id).with_for_update())
+    actor = starter(s, m)
+    if started() or not actor:
+        s.rollback()
+        return
+    # 先寫入紀錄再同步，同時開啟的其他請求就不會重複執行。
+    log(s, actor, "integration-init")
+    s.commit()
+    for system in SYSTEMS:
+        if not connected(s, actor, system):
+            continue
+        try:
+            RUNNERS[system](s, actor)
+        except HTTPException:
+            s.rollback()
 
 
 @router.post("/hub/{system}/sync")

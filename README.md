@@ -9,7 +9,7 @@ AI-Powered Technical Project Management Assistant · TPM 工作區
 
 本機先開啟[獨立預覽](http://127.0.0.1:5188/)。尚未啟動時依[本機預覽步驟](docs/Workday_UX.md#本機預覽)執行。首次登入會建立本機工作區並載入虛構的交付資料。工作總覽會顯示目前工作區的風險、待辦與下一步。
 
-使用內建連線時，不需要 Jira、Salesforce、Confluence 或 GitHub 帳號。從右上角帳號選單開啟「整合中心」，依序對 Salesforce、Confluence、Jira、GitHub 按「立即同步」，可以看到新客訴、規格改版、交期延誤與 CI 失敗如何反映到需求和專案。這些外部資料由 SpecFlow 內建連線產生，只保存在該工作區，不會連到真實系統。介面一律使用正式系統的用語，展示時請說明資料為虛構情境。工單完成後仍須獨立驗收。
+使用內建連線時，不需要 Jira、Salesforce、Confluence 或 GitHub 帳號。工作區第一次開啟時，四個系統會自動同步一次，首頁「外部動態」會出現新客訴、規格頁、交期延誤與 CI 失敗。從右上角帳號選單開啟「整合中心」，再對各系統按「立即同步」，可以看到案件更新、規格改版、工單狀態變化與 CI 修復如何反映到需求和專案。這些外部資料由 SpecFlow 內建連線產生，只保存在該工作區，不會連到真實系統。介面一律使用正式系統的用語，展示時請說明資料為虛構情境。工單完成後仍須獨立驗收。
 
 一般開發環境使用 `docker compose up --build`，開啟 [工作總覽](http://localhost:5173/)。AWS 站台提供公開空白預覽，只有擁有者能登入私人工作區。推送到 main 且測試和版本核對通過後會[自動部署](docs/27_AWS_Serverless.md#github-自動更新私用站)。詳見[登入與現場展示](docs/27_AWS_Serverless.md#登入與現場展示)。
 
@@ -59,7 +59,7 @@ docker compose up --build
 5. API 由 [OpenAI Structured Outputs 文件](https://developers.openai.com/api/docs/guides/structured-outputs) 與 [Atlassian Jira Cloud v3](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/) 設計。[API 規格](docs/07_API_Specification.md) 含連線與對帳依據。正式 SaaS 試點前仍須強化企業認證、憑證輪替、租戶級配置、TLS、資料保留與監控。
 ## Sprint 7–8 交付追蹤
 - 既有環境請先備份 PostgreSQL。執行 `docker compose up --build -d --wait` 會套用 Alembic 並為已建單版本補快照。沿用原有資料庫與 volumes，不需清空資料。
-- 在 [需求清單](http://localhost:5173/requirements) 選「開發中」或「已逾期」，點列尾的詳情按鈕查看 Jira。使用 PM 或 Admin 到「整合中心」對 Jira 按「立即同步」，會依序出現交期延誤、受阻、測試中、完成與重新開啟，再到需求的「活動時間軸」核對轉換。這些操作會在本機新增同步紀錄。
+- 在 [需求清單](http://localhost:5173/requirements) 選「開發中」或「已逾期」，點列尾的詳情按鈕查看 Jira。使用 PM 或 Admin 到「整合中心」對 Jira 按「立即同步」，會接著自動同步產生的交期延誤，依序出現受阻、測試中、完成與重新開啟，再到需求的「活動時間軸」核對轉換。這些操作會在本機新增同步紀錄。
 - 清單預設顯示最近成功建單的版本。需求審核、Jira 開發和使用者驗收各自判讀。背景工作預設每 15 分鐘讀取，每次更新清單按重新整理即可查看新快照。Live 讀取及外部 Webhook 預設關閉。
 - 在根目錄執行 `docker compose exec -T backend python -m app.jira_probe` 可離線檢查。詳見[操作手冊](docs/17_User_Manual.md)、[唯讀沙箱驗證](docs/21_Jira_Delivery.md)及[本次檔案清單](docs/22_Sprint_7_8_Changes.md)。
 ## 專案與分工

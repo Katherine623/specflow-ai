@@ -34,6 +34,8 @@ test("整合中心依序顯示四個系統，同步後可從動態建立需求�
   ]);
   await expect(p.locator("main")).not.toContainText(banned);
   await expect(p.locator(".hubReset")).toHaveCount(0);
+  // 第一次開啟就已自動同步，最新動態不是空白。
+  await expect(p.locator(".hubEvents li").first()).toBeVisible();
   const salesforce = cards.filter({ hasText: "Salesforce" });
   await expect(salesforce).toContainText("已連線");
   const synced = p.waitForResponse(
@@ -69,13 +71,13 @@ test("整合中心依序顯示四個系統，同步後可從動態建立需求�
   await expect(p.locator("button.hubAction")).toHaveCount(0);
   await expect(p.locator(".hubReset")).toHaveCount(0);
 
-  // 管理員可重設整合資料，四個系統回到尚未同步的狀態。
+  // 管理員可重設整合資料，四個系統重新同步一次，故事從第一步開始。
   await useAccount(p, "Ternion Digital", "Admin");
   await p.goto("/integrations");
   await expect(p.locator(".hubEvents li").first()).toBeVisible();
   await p.getByRole("button", { name: "重設整合資料" }).click();
   const dialog = p.getByRole("dialog");
-  await expect(dialog).toContainText("已轉成需求的項目會保留");
+  await expect(dialog).toContainText("故事從頭開始");
   const reset = p.waitForResponse(
     (r) =>
       r.url().endsWith("/api/hub/reset") && r.request().method() === "POST",
@@ -84,7 +86,10 @@ test("整合中心依序顯示四個系統，同步後可從動態建立需求�
   expect((await reset).status()).toBe(200);
   await expect(p.getByRole("alert")).toContainText("已重設整合資料");
   await expect(dialog).toHaveCount(0);
-  await expect(p.locator(".hubEvents li")).toHaveCount(0);
-  await expect(cards.locator("dd")).toHaveText(Array(4).fill("尚未同步"));
+  await expect(
+    p.locator(".hubEvents li").filter({ hasText: "新客訴案件" }),
+  ).toHaveCount(1);
+  for (const synced of await cards.locator("dd").all())
+    await expect(synced).not.toHaveText("尚未同步");
   await expect(p.locator("main")).not.toContainText(banned);
 });

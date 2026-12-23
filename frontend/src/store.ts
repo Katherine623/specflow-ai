@@ -243,6 +243,7 @@ const neutral: Record<string, [string, string]> = {
   "demo-repository": ["連結工作區儲存庫", "Workspace repository connected"],
   "demo-login": ["登入", "Signed in"],
   "integration-sync": ["整合同步", "Integration sync"],
+  "integration-init": ["首次同步外部系統", "Initial integration sync"],
   "integration-reset": ["重設整合資料", "Integration data reset"],
   "AI 尚未啟用，請設定 OpenAI 或 Amazon Bedrock。": [
     "AI 尚未啟用，請設定 OpenAI 或 Amazon Bedrock。",
