@@ -77,7 +77,7 @@ uvx --from cfn-lint cfn-lint --regions ap-northeast-1 --template infra/serverles
 backend/.venv/Scripts/python.exe infra/test_serverless.py
 ```
 
-產物為 .local/serverless/lambda.zip 和 frontend/dist。驗證程式使用全新的 Docker 內部網路及記憶體資料庫，不開放主機埠。以本機替身傳遞金鑰和佇列，全新資料庫只初始化一次並確認既有資料庫不能再次初始化，使用權限受限帳號驗證登入、分析、重複訊息及排程。沒有驗證 AWS IAM、實際 TLS 連線或帳單。
+產物為 .local/serverless/lambda.zip 和 frontend/dist。驗證程式使用全新的 Docker 內部網路及記憶體資料庫，不開放主機埠。以本機替身傳遞金鑰和佇列，執行兩次遷移，使用權限受限帳號驗證登入、分析、重複訊息及排程。沒有驗證 AWS IAM、實際 TLS 連線或帳單。
 
 ## 經授權後的雲端程序
 
@@ -96,7 +96,7 @@ $stack = 'specflow-private'
 $common = @('--template-file','infra/serverless.yaml','--stack-name',$stack,'--resolve-s3','--capabilities','CAPABILITY_IAM','--confirm-changeset','--region','ap-northeast-1')
 ```
 
-2. 先保持入口與排程關閉。SAM 可能建立部署用 S3 儲存桶。審閱變更集，不接受不明的刪除或取代。先確認遷移成功再上傳純靜態資產。管理員登入金鑰僅由獲授權人員在 Secrets Manager 讀取，不輸出至終端紀錄或對話。`{"action":"migrate"}` 只初始化沒有任何資料表的全新資料庫；既有資料庫會回錯誤且不變更，結構升級一律改用 `infra/upgrade_backend.py`。
+2. 先保持入口與排程關閉。SAM 可能建立部署用 S3 儲存桶。審閱變更集，不接受不明的刪除或取代。先確認遷移成功再上傳純靜態資產。管理員登入金鑰僅由獲授權人員在 Secrets Manager 讀取，不輸出至終端紀錄或對話。
 
 ```powershell
 uvx --from aws-sam-cli sam deploy @common --parameter-overrides "EngineVersion=$version" "ViewerIPv4=$viewer" EnableSite=false EnableSchedule=false

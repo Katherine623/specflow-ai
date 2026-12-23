@@ -142,10 +142,10 @@ def test_lambda_connection(monkeypatch):
     engine.dispose()
 
 
-def test_full_migration_only_initializes_empty_database(client, monkeypatch, tmp_path):
+def test_full_migration_can_rerun_on_existing_database(client, monkeypatch):
     from alembic import command
 
-    from app import auth, db, sync
+    from app import auth, sync
 
     steps = []
     monkeypatch.setattr(aws_entry, "configure", lambda: None)
@@ -155,12 +155,7 @@ def test_full_migration_only_initializes_empty_database(client, monkeypatch, tmp
     monkeypatch.setattr(aws_entry, "grant_runtime", lambda engine, password: steps.append("grant"))
     monkeypatch.setattr(auth, "bootstrap", lambda s: steps.append("bootstrap"))
     monkeypatch.setattr(sync, "backfill", lambda s: steps.append("backfill"))
-    # 既有資料庫（已有資料表）必須走審核過的升級流程，不得重跑完整遷移與初始化。
-    with pytest.raises(RuntimeError, match="reviewed upgrade"):
-        aws_entry.migrate({"action": "migrate"}, None)
-    assert steps == []
-    empty = create_db_engine("sqlite:///" + str(tmp_path / "empty.db"))
-    monkeypatch.setattr(db, "engine", empty)
-    assert aws_entry.migrate({"action": "migrate"}, None) == {"migrated": True}
-    assert steps == ["upgrade head", "check", "grant", "bootstrap", "backfill"]
-    empty.dispose()
+    # 標準模式的結構升級與首次初始化失敗後的重試，都要能在已有資料表的資料庫上重跑。
+    for _ in range(2):
+        assert aws_entry.migrate({"action": "migrate"}, None) == {"migrated": True}
+    assert steps == ["upgrade head", "check", "grant", "bootstrap", "backfill"] * 2

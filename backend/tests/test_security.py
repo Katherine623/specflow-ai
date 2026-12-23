@@ -266,6 +266,21 @@ def test_email_forms_match_across_invite_activation_and_sign_in(client):
     assert email_digest("Ünï@example.test") is None
 
 
+def test_oversized_email_is_rejected_without_normalizing(client):
+    from time import perf_counter
+
+    from app.owner_password import email_digest
+
+    # U+FDFA 經 NFKC 會展開成 18 個字元；超長輸入應直接由長度檢查拒絕。
+    huge = "\ufdfa" * 600_000 + "@example.org"
+    started = perf_counter()
+    response = client.post("/api/access/sign-in", json={"email": huge, "password": "x" * 12})
+    assert response.status_code == 422
+    assert email_digest(huge) is None
+    assert perf_counter() - started < 1
+    assert email_digest("Owner@Example.test") == email_digest("owner@example.test")
+
+
 def test_single_image_pages_send_browser_security_headers(tmp_path, monkeypatch):
     import importlib.util
     import re
