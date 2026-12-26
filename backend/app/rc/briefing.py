@@ -131,7 +131,10 @@ def priority(x):
 def summarize(s, m):
     day = today()
     rows = matrix(s, m)
-    reqs = {x["rid"]: x for x in rows}
+    reqs = {}
+    for row in rows:
+        entry = reqs.setdefault(row["rid"], {**row, "gaps": set()})
+        entry["gaps"].update(row["gaps"])
     jira_on = s.get(Org, m.organization_id).jira_enabled
     tasks = defaultdict(list)
     records = task_rows(s, m)
@@ -297,6 +300,19 @@ def summarize(s, m):
                     if k in x
                 },
                 "sync_failed": "sync_error" in x["gaps"],
+                "evidence_checks": [
+                    code
+                    for code, required in (
+                        ("sync", bool({"sync_error", "github_sync_error"} & x["gaps"])),
+                        ("commit", bool(x["jira"] and "missing_code" in x["gaps"])),
+                        ("ci", "ci_failed" in x["gaps"]),
+                        ("tests", bool({"failed", "report_failed", "defect"} & x["gaps"])),
+                        ("stale", "stale" in x["gaps"]),
+                        ("acceptance", ticket == "done" and not passed),
+                    )
+                    if required
+                ],
+                "version": x["version"],
                 "source_checks": [
                     key
                     for key in ("sync_error", "github_sync_error", "github_stale", "jira_stale")

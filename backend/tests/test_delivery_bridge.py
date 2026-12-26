@@ -150,8 +150,58 @@ def test_workday_activities(active):
         assert not workday.activities(s)["added"]
         actor = s.scalar(select(Member).filter_by(organization_id=org.id).order_by(Member.created_at))
         data = briefing.summarize(s, actor)
-        assert any(x["accept"] for x in data["items"])
+        assert any(x["accept"] and "acceptance" in x["evidence_checks"] for x in data["items"])
+        assert any("tests" in x["evidence_checks"] and x["prs"] and x["jira"] for x in data["items"])
         assert data["decisions"] and any(g["owner"] == "Eric Huang" for g in data["overlaps"])
         for table in [Defect, Report, Source, Case, Execution, Link]:
             assert s.scalar(select(table).where(table.organization_id == org.id))
         assert not s.scalar(select(Decision))
+
+
+def test_workday_final(active, monkeypatch):
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from app.db import Delivery
+    from app.rc import advice, briefing, calendar, copilot, workday
+    from app.rc.models import ProjectPlan, Task
+
+    with Session(create_engine("sqlite://"), expire_on_commit=False) as s:
+        Base.metadata.create_all(s.get_bind())
+        org = workday.create_samples(s, private_site=True)
+        workday.activities(s)
+        actor = s.scalar(select(Member).filter_by(organization_id=org.id).order_by(Member.created_at))
+        start = calendar.today()
+        old = s.scalar(select(Task).where(Task.status == "doing"))
+        old.due = start + timedelta(days=50)
+        s.commit()
+        for days in [70, 80]:
+            day = start + timedelta(days=days)
+            monkeypatch.setattr(calendar, "today", lambda day=day: day)
+            monkeypatch.setattr(briefing, "today", lambda day=day: day)
+            assert calendar.refresh(s, actor) > 0
+            s.commit()
+            assert not calendar.refresh(s, actor)
+            assert old.due == start + timedelta(days=50)
+            assert all(p.due > day for p in s.scalars(select(ProjectPlan)))
+            assert all(
+                d.due_date > day for d in s.scalars(select(Delivery).where(Delivery.stage != "done"))
+            )
+            assert briefing.summarize(s, actor)["overlaps"]
+        for question, expected in [
+            ("哪位工程師目前有資源衝突？", "Eric Huang"),
+            ("哪個專案最可能延期？", "Enterprise SSO"),
+            ("如果 Eric 請假三天，會影響哪些專案？", "CRM"),
+            ("哪些需求已完成開發，卻還不能發布？", "UAT"),
+            ("幫我整理本週需要向主管報告的事項。", "待決策"),
+            ("Who leads multiple projects?", "Irene"),
+        ]:
+            answer = copilot.dispatch(s, actor, copilot.Ask(question=question))
+            assert expected in str(answer["sources"]), answer
+            assert all(x["url"].startswith("/") for x in answer["sources"])
+        context = advice.facts(s, actor, advice.Preview(kind="assistant", question="Eric 請假三天"))
+        assert "無法推算" in context["limitations"]
+        assert "url" not in str(context)
+        monkeypatch.setenv("APP_ENV", "production")
+        assert not calendar.refresh(s, actor)

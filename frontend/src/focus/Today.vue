@@ -230,6 +230,21 @@ function open(e: MouseEvent, name: string) {
         {{ t("問助手", "Ask assistant") }}<ArrowRight />
       </button>
     </section>
+    <div v-if="s.me?.slug === 'workday'" class="dayShortcuts">
+      <RouterLink to="/tasks">{{
+        t("任務與相依", "Tasks and dependencies")
+      }}</RouterLink>
+      <RouterLink to="/risks">{{ t("風險中心", "Risk center") }}</RouterLink>
+      <RouterLink to="/trace">{{
+        t("交付證據", "Delivery evidence")
+      }}</RouterLink>
+      <RouterLink to="/defects">{{
+        t("處理缺陷", "Review defects")
+      }}</RouterLink>
+      <RouterLink to="/uat">{{
+        t("驗收與發布", "Acceptance and release")
+      }}</RouterLink>
+    </div>
     <Coordination v-if="s.me?.slug === 'workday'" :data="data" />
     <div class="workColumns">
       <section ref="priorities" class="workList priorities">
@@ -427,5 +442,18 @@ function open(e: MouseEvent, name: string) {
   font-size: 12px;
   padding: 3px 6px;
   white-space: nowrap;
+}
+</style>
+
+<style scoped>
+.dayShortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  font-size: 14px;
+  color: #174e98;
+}
+.dayShortcuts a:hover {
+  text-decoration: underline;
 }
 </style>

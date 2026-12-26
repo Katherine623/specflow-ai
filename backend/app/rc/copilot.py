@@ -301,6 +301,179 @@ class Ask(Body):
     en: bool = False
 
 
+def project_question(s, m, body):
+    """使用總覽與發布門檻的同一份資料，保留回查連結。"""
+    from .briefing import report, task_rows
+
+    q = body.question.casefold()
+
+    def t(zh, en):
+        return en if body.en else zh
+
+    release = bool(
+        re.search(
+            "不能發布|不能發版|無法發布|不可發布|不能上線|release block|cannot release|not ready to release",
+            q,
+        )
+    )
+    absence = bool(re.search("請假|休假|on leave|days? off|absent", q))
+    collision = bool(
+        re.search(
+            "資源衝突|人力衝突|交期衝突|撞期|交期重疊|資源不足|resource conflict|overlap|double.book", q
+        )
+    )
+    owners = bool(re.search("多個專案|幾個專案|兩個專案|跨案負責|multiple projects", q))
+    delay = bool(re.search("可能延期|容易延誤|可能延遲|likely to slip|at risk of delay", q))
+    weekly = bool(re.search("向主管|主管報告|weekly summary|management update", q))
+    if not any((release, absence, collision, owners, delay, weekly)):
+        return None
+    scope = body.project or ""
+    data = summarize(s, m)
+    projects = {p["name"]: p for p in data["projects"] if not scope or p["name"] == scope}
+    check(not scope or projects, "Not found", 404)
+    docs = []
+
+    def add(name, url, detail):
+        docs.append({"label": name, "url": url, "detail": detail})
+
+    def link(name):
+        return "/projects?" + urlencode({"project": name})
+
+    missing = ""
+    if absence:
+        people = {}
+        for task in task_rows(s, m):
+            if task.status == "done" or not task.owner:
+                continue
+            name = task.owner.casefold()
+            if name and (
+                name in q or re.search(r"(?<![a-z])" + re.escape(name.split()[0]) + r"(?![a-z])", q)
+            ):
+                people.setdefault(task.assignee_id, []).append(task)
+        lookup = {x["id"]: x["project"] for x in data["items"]}
+        names = {p["project_id"]: p["name"] for p in projects.values()}
+        if len(people) == 1:
+            for task in next(iter(people.values())):
+                project = lookup.get(task.requirement_id) or names.get(task.project_id)
+                if project in projects:
+                    add(
+                        project,
+                        "/tasks?task=" + task.id,
+                        f"{task.owner} · {task.title} · {task.forecast_due or task.due or '—'}",
+                    )
+        summary = t("請假可能影響的未完成工作", "Open work potentially affected by leave")
+        missing = (
+            t(
+                "未核對請假日期、工時與代理人，無法推算確切延誤。",
+                "Leave dates, effort and backup coverage are unknown. No delay estimate.",
+            )
+            if docs
+            else t("請提供完整姓名並確認有未完成的任務。", "Use the full name and check for open tasks.")
+        )
+        action = t("確認代理人及交接順序。", "Confirm backup owners and handoffs.")
+    elif collision:
+        for group in data["overlaps"]:
+            tasks = [x for x in group["tasks"] if x["project"] in projects]
+            if len({x["project"] for x in tasks}) < 2:
+                continue
+            for x in tasks:
+                add(
+                    group["owner"] + " · " + x["project"],
+                    "/tasks?task=" + x["id"],
+                    f"{x['title']} · {x['target']}",
+                )
+        summary = t("跨案交期重疊的任務", "Tasks with overlapping project deadlines")
+        action = t("先協調同週到期任務的優先順序。", "Agree priorities for tasks due in the same week.")
+        missing = t("交期重疊不代表工時超載。", "Overlapping deadlines do not establish overload.")
+    elif owners:
+        by_owner = {}
+        for p in projects.values():
+            if p["status"] == "active" and p["owners"] and p["owner_id"]:
+                by_owner.setdefault(p["owner_id"], []).append(p)
+        for group in by_owner.values():
+            if len(group) > 1:
+                add(
+                    group[0]["owners"][0],
+                    "/projects",
+                    str(len(group)) + " · " + ", ".join(p["name"] for p in group),
+                )
+        summary = t("同時負責多個進行中專案的人數", "People leading multiple active projects")
+        action = t("核對近期里程碑。", "Review upcoming milestones.")
+    elif release:
+        for x in data["items"]:
+            if not x.get("number") or x["project"] not in projects or not x["done"]:
+                continue
+            gate = projects[x["project"]]["readiness"]
+            if gate["ready"]:
+                continue
+            gaps = [c["key"] for c in gate["checks"] if c["state"] != "ready"]
+            add(
+                f"REQ-{x['number']:04} · {x['title']}",
+                "/uat?rid=" + x["id"],
+                f"{x['project']} · SIT {x['sit']} · UAT {x['uat']} · " + ", ".join(gaps),
+            )
+        summary = t(
+            "開發完成但專案未達發布條件的需求", "Completed development awaiting release clearance"
+        )
+        action = t("逐項核對發布準備與人工驗收紀錄。", "Review release checks and acceptance evidence.")
+    elif delay:
+        for p in sorted(
+            projects.values(), key=lambda p: (not p["late"], p["nearest"] or data["today"], p["name"])
+        ):
+            if p["status"] != "active" or not (p["late"] or p["risk"] == "High"):
+                continue
+            issues = [
+                x
+                for x in data["items"]
+                if x["project"] == p["name"] and (x["late"] or x["blocked"] or x["risk"] == "High")
+            ]
+            reasons = [(x.get("next_task") or x["title"]) + " · " + str(x["due"] or "—") for x in issues]
+            add(
+                p["name"],
+                link(p["name"]),
+                t("已逾期", "Overdue") if p["late"] else t("高風險", "High risk"),
+            )
+            docs[-1]["detail"] += " · " + " / ".join(reasons[:3])
+        summary = t("需優先檢查交期的進行中專案", "Active projects to review for delay")
+        action = t(
+            "先查逾期工作，再看最近交期。", "Check overdue work first, then the nearest deadlines."
+        )
+        missing = t("依目前風險排序，沒有預測機率。", "Based on current flags. No probability estimate.")
+    else:
+        if projects:
+            w = report(s, m, scope, None, None, facts=True)
+            add(
+                f"{w['from']} – {w['to']}",
+                "/projects",
+                t(
+                    f"完成任務 {w['completed_tasks']}，逾期 {w['currently_overdue']}，待驗收 {w['awaiting_acceptance']}，待決策 {w['pending_decisions']}",
+                    f"Completed tasks {w['completed_tasks']}, overdue {w['currently_overdue']}, awaiting acceptance {w['awaiting_acceptance']}, decisions {w['pending_decisions']}",
+                ),
+            )
+            for p in projects.values():
+                if p["risk"] == "High":
+                    add(
+                        p["name"],
+                        link(p["name"]),
+                        t("高風險", "High risk") + " · " + str(p["due"] or "—"),
+                    )
+        summary = t("近七天主管摘要與高風險專案", "Seven-day update and high-risk projects")
+        action = t("在週報核對日期及決策。", "Confirm dates and decisions in the weekly report.")
+    if not docs:
+        action = t("目前範圍內沒有符合條件的紀錄。", "No matching records in the current scope.")
+    log(s, m, "copilot", tool="project_evidence", count=len(docs), model=False)
+    s.commit()
+    return {
+        "tool": "project_evidence",
+        "conclusion": f"{summary} · {len(docs)}",
+        "action": action,
+        "missing": missing,
+        "sources": docs[:12],
+        "total": len(docs),
+        "updated": now(),
+    }
+
+
 def dispatch(s, m, body):
     q = body.question
     if body.use_model:
@@ -313,6 +486,10 @@ def dispatch(s, m, body):
             "Model routing disabled",
             403,
         )
+    if not body.tool and not body.rid and not re.search(r"REQ-\d+", q, re.IGNORECASE):
+        result = project_question(s, m, body)
+        if result is not None:
+            return result
     tool = body.tool or choose(q)
     route_by_model = body.use_model and tool not in WORKDAY_QUERIES
     if route_by_model:

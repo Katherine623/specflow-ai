@@ -133,8 +133,10 @@ def sample_name(org):
 
 
 def profile(s, m):
-    o = s.get(Org, m.organization_id)
-    u = s.get(User, m.user_id)
+    return member_profile(m, s.get(Org, m.organization_id), s.get(User, m.user_id))
+
+
+def member_profile(m, o, u):
     return {
         "id": m.id,
         "role": role_of(m),
@@ -150,8 +152,15 @@ def profile(s, m):
 def accounts(s: DB):
     if not DEMO:
         return []
-    rows = s.scalars(select(Member).where(Member.demo.is_(True)).order_by(Member.created_at))
-    result = [profile(s, m) for m in rows if not disabled(m)]
+    rows = s.execute(
+        select(Member, Org, User)
+        .select_from(Member)
+        .join(Org, Member.organization_id == Org.id)
+        .join(User, Member.user_id == User.id)
+        .where(Member.demo.is_(True))
+        .order_by(Member.created_at)
+    )
+    result = [member_profile(m, o, u) for m, o, u in rows if not disabled(m)]
     from . import delivery_bridge
 
     if delivery_bridge.enabled() and env("OWNER_SECRET_ARN") and env("SITE_ENABLED") == "true":
@@ -174,7 +183,11 @@ def login(body: Login, s: DB):
     check(DEMO)
     m = s.get(Member, str(body.id))
     check(m and m.demo and not disabled(m), "Account unavailable", 401)
-    return start_session(s, m, "demo-login")
+    from .rc.calendar import refresh
+    from .requests import me
+
+    refresh(s, m)
+    return {**start_session(s, m, "demo-login"), "profile": me(s, m)}
 
 
 @router.post("/delivery-login")
@@ -188,7 +201,9 @@ def delivery_login(request: Request, s: DB):
     )
     m = s.get(Member, env("CONFLUENCE_MEMBER_ID"))
     check(m and not disabled(m) and delivery_bridge.owner(s.get(Org, m.organization_id).slug, m))
-    return start_session(s, m, "owner-workspace-login")
+    from .requests import me
+
+    return {**start_session(s, m, "owner-workspace-login"), "profile": me(s, m)}
 
 
 def start_session(s, m, event):

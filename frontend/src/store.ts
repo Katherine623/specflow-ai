@@ -481,9 +481,15 @@ export const useStore = defineStore("app", () => {
             account.slug === "delivery-lab" &&
             !account.demo,
         );
-      token = delivery
-        ? (await api("/delivery-login", "POST")).token
-        : (await api("/demo-login", "POST", { id })).token;
+      const session = delivery
+        ? await api("/delivery-login", "POST")
+        : await api("/demo-login", "POST", { id });
+      token = session.token;
+      if (token && session.profile?.id === id) {
+        sessionStorage.token = token;
+        me.value = session.profile;
+        return;
+      }
     }
     if (token) sessionStorage.token = token;
     me.value = await api("/me");

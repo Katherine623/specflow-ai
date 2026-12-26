@@ -65,6 +65,8 @@ def facts(s, m, body):
         data = {"question": body.question, "matches": result["total"]}
         if result["tool"] != "search_knowledge_base":
             data["summary"] = result["conclusion"]
+            data["next_step"] = result["action"]
+            data["limitations"] = result["missing"]
             data["records"] = [fields(x, "label detail") for x in result["sources"]]
         return data
     if kind in ("impact", "followup", "tests"):

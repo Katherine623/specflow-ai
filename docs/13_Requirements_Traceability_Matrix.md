@@ -147,3 +147,4 @@ R7、R8 對應 [PRD](01_Product_Requirements_Document.md)。故事及驗收分�
 |重跑一致性|修正前同庫重跑 17/19，隔離組織後同庫連續兩輪各 19/19|詳見[開發進度](../DEVELOPMENT_STATUS.md)的重跑問題|
 |私人站工作區隔離|test_private_workday_is_isolated 驗證重複初始化、五專案、四項指標、Jira 與 GitHub 隔離|情境資料不列入實際交付成果|
 |跨案人員與交付情境|Coordination.test.ts、test_workday_activities 驗證同名成員隔離、跨案交期、決策與缺陷|限情境工作區，不能視為真人驗收|
+|定版排程、追溯、助理與登入|test_workday_final、test_workday_activities、Assistant.test.ts、session.test.ts|核對工作區來源、手動交期、快速問答、登入相容性。模型品質與冷啟動耗時另行驗證。|

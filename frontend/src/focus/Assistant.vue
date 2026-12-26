@@ -28,7 +28,7 @@ function clearAnswer() {
   model.value?.reset();
   answer.value = undefined;
 }
-watch([q, rid, project, () => s.en], clearAnswer);
+watch([q, rid, project, () => s.en], clearAnswer, { flush: "sync" });
 async function ask() {
   if (!q.value.trim() || asking.value) return;
   if (tools.value?.resetForQuestion() === false) return;
@@ -99,6 +99,27 @@ async function ask() {
           aria-label="Ask assistant"
           required
         />
+        <div class="evidencePrompts" v-if="!rid && !q.trim()">
+          <button
+            type="button"
+            v-for="question in [
+              t('誰有跨案交期重疊？', 'Who has overlapping deadlines?'),
+              t('哪個專案最可能延期？', 'Which projects are likely to slip?'),
+              t(
+                '哪些需求開發完成但不能發布？',
+                'Which completed requests cannot release?',
+              ),
+              t('本週該向主管報告什麼？', 'Prepare a weekly summary'),
+            ]"
+            :key="question"
+            @click="
+              q = question;
+              ask();
+            "
+          >
+            {{ question }}
+          </button>
+        </div>
         <label v-if="s.me?.copilot_model && s.canEdit"
           ><input type="checkbox" v-model="live" />{{
             t(
@@ -166,6 +187,16 @@ async function ask() {
   </Modal>
 </template>
 <style>
+.evidencePrompts {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.evidencePrompts button {
+  font-size: 13px;
+  white-space: normal;
+  text-align: left;
+}
 dialog.aiDrawer {
   margin: 0 0 0 auto;
   height: 100dvh;

@@ -15,7 +15,10 @@ const leads = computed(() => {
   const groups = new Map<string, { name: string; projects: Data[] }>();
   for (const p of data.projects || []) {
     if (!p.owner_id || !p.owners?.[0] || p.status !== "active") continue;
-    const group = groups.get(p.owner_id) || { name: p.owners[0], projects: [] as Data[] };
+    const group = groups.get(p.owner_id) || {
+      name: p.owners[0],
+      projects: [] as Data[],
+    };
     group.projects.push(p);
     groups.set(p.owner_id, group);
   }
@@ -26,6 +29,17 @@ const leads = computed(() => {
 const decisions = computed<Data[]>(() => data.decisions ?? []);
 const lateCount = computed(() => decisions.value.filter((d) => d.late).length);
 const overlaps = computed<Data[]>(() => data.overlaps ?? []);
+const evidence = computed<Data[]>(() =>
+  (data.items || []).filter((item: Data) => item.evidence_checks?.length),
+);
+const reasons: Record<string, [string, string]> = {
+  sync: ["同步失敗", "Sync failed"],
+  commit: ["缺少已確認的程式版本", "No confirmed commit"],
+  ci: ["CI 失敗", "CI failed"],
+  tests: ["測試失敗或缺陷未結案", "Test failure or open defect"],
+  stale: ["測試證據需更新", "Outdated test evidence"],
+  acceptance: ["開發完成，尚未驗收", "Development complete, UAT pending"],
+};
 const checks = computed(() =>
   ((data.items ?? []) as Data[]).flatMap((item) =>
     ((item.source_checks || []) as string[]).map((code) => ({
@@ -43,7 +57,13 @@ const governance = (row: Data) => ({
 </script>
 <template>
   <section
-    v-if="leads.length || decisions.length || overlaps.length || checks.length"
+    v-if="
+      leads.length ||
+      decisions.length ||
+      overlaps.length ||
+      checks.length ||
+      evidence.length
+    "
     class="coord panel"
     :aria-label="t('需要協調', 'Needs coordination')"
   >
@@ -140,6 +160,35 @@ const governance = (row: Data) => ({
           >
         </div>
       </div>
+    </details>
+    <details v-if="evidence.length">
+      <summary>
+        <GitPullRequestArrow /><strong
+          >{{ t("交付待核對", "Delivery checks") }} ·
+          {{ evidence.length }}</strong
+        ><span>{{ evidence[0].title }}</span
+        ><ChevronRight class="angle" />
+      </summary>
+      <RouterLink
+        v-for="item in evidence"
+        :key="item.id"
+        :to="{ path: '/trace', query: { rid: item.id } }"
+        class="entry"
+      >
+        <span
+          ><b>{{ item.title }} · v{{ item.version }}</b
+          ><small>{{
+            [item.jira, ...item.prs.map((n: number) => "PR #" + n)]
+              .filter(Boolean)
+              .join(" · ")
+          }}</small></span
+        >
+        <span>{{
+          item.evidence_checks
+            .map((key: string) => reasons[key]?.[Number(s.en)])
+            .join(" · ")
+        }}</span><ChevronRight />
+      </RouterLink>
     </details>
     <details v-if="checks.length" class="sourceChecks">
       <summary>
