@@ -166,6 +166,13 @@ def synchronize(event, context):
 
         with Session() as s:
             return verify_sources(s)
+    if event == {"action": "provision-workday"}:
+        configure()
+        from .db import Session
+        from .rc.workday import create_samples
+
+        with Session() as s:
+            return {"workspace": create_samples(s, private_site=True).slug}
     if event == {"action": "provision-delivery"}:
         configure()
         from .db import Session

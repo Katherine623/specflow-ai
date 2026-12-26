@@ -1,4 +1,4 @@
-"""建立全新隔離的虛構企業工作區。只允許本機預覽明確呼叫。"""
+"""建立全新隔離的虛構企業工作區。限本機預覽或東京私人站的受控初始化。"""
 
 from datetime import timedelta
 
@@ -106,7 +106,12 @@ CASES = [
 ]
 
 
-def create_samples(s, local=False, org=None):
+def create_samples(s, local=False, org=None, *, private_site=False):
+    if private_site:
+        from ..delivery_bridge import enabled
+
+        if local or org is not None or not DEMO or not enabled() or env("AI_MODE") != "mock":
+            raise RuntimeError("Private workspace unavailable")
     if local:
         if (
             env("APP_ENV", "development") != "development"
@@ -122,7 +127,7 @@ def create_samples(s, local=False, org=None):
             s.flush()
         if s.scalar(select(Requirement).where(Requirement.organization_id == org.id)):
             return org
-    elif not (
+    elif not private_site and not (
         DEMO
         and env("APP_ENV", "development") == "development"
         and env("AI_MODE", "mock") == "mock"

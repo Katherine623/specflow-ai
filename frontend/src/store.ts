@@ -522,8 +522,13 @@ export const useStore = defineStore("app", () => {
       )
         await login(
           (access.value.owner &&
-            accounts.value.find((x) => x.slug === "delivery-lab" && !x.demo)
-              ?.id) ||
+            location.pathname === "/" &&
+            accounts.value.find(
+              (x) => x.role === "PM" && x.slug === "workday" && x.demo,
+            )?.id) ||
+            (access.value.owner &&
+              accounts.value.find((x) => x.slug === "delivery-lab" && !x.demo)
+                ?.id) ||
             accounts.value.find((x) => x.role === "PM" && x.slug === "workday")
               ?.id ||
             accounts.value.find((x) => x.role === "PM" && x.slug === "a")?.id ||

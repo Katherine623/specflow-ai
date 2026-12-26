@@ -110,3 +110,27 @@ def test_no_replay(monkeypatch):
     with b.session("jira", "https://test.invalid/") as c, pytest.raises(httpx.RequestError):
         c.post("issue", json={})
     assert called == ["jira"]
+
+
+def test_private_workday_is_isolated(active, monkeypatch):
+    from sqlalchemy import select
+
+    from app.rc import briefing, workday
+
+    with Session(create_engine("sqlite://")) as s:
+        Base.metadata.create_all(s.get_bind())
+        with pytest.raises(RuntimeError):
+            workday.create_samples(s)
+        org = workday.create_samples(s, private_site=True)
+        assert org.slug == "workday" and workday.create_samples(s, private_site=True).id == org.id
+        actor = s.scalar(select(Member).filter_by(organization_id=org.id).order_by(Member.created_at))
+        assert modes(s, actor)["jira"] == "Mock"
+        assert not providers.allowed("GITHUB", org.slug)
+        result = briefing.summarize(s, actor)
+        assert len(result["projects"]) == len(result["items"]) == 5
+        assert all(
+            any(row[k] for row in result["items"]) for k in ("late", "confirm", "progress", "accept")
+        )
+        monkeypatch.setenv("APP_ENV", "production")
+        with pytest.raises(RuntimeError):
+            workday.create_samples(s, private_site=True)

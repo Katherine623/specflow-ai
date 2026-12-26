@@ -41,12 +41,9 @@ watch(
 const modal = ref(""),
   ownerEntry = computed(
     () =>
-      route.query.owner === "1" ||
-      (route.path === "/login" && s.ownerLocked),
+      route.query.owner === "1" || (route.path === "/login" && s.ownerLocked),
   ),
-  loginEntry = computed(
-    () => route.path === "/login" && !ownerEntry.value,
-  ),
+  loginEntry = computed(() => route.path === "/login" && !ownerEntry.value),
   publicMode = computed(
     () =>
       s.ready &&
@@ -124,6 +121,12 @@ async function presentationMenu() {
   await revokeSession();
   location.replace("/presentation");
 }
+const alternate = computed(() => {
+  if (!s.access.owner || !s.me) return;
+  return s.me.slug === "delivery-lab"
+    ? s.accounts.find((a) => a.slug === "workday" && a.demo && a.role === "PM")
+    : s.accounts.find((a) => a.slug === "delivery-lab" && !a.demo);
+});
 async function switchAccount(id: string) {
   if (!(await leaveCurrentPage())) return;
   modal.value = "";
@@ -258,7 +261,23 @@ async function switchAccount(id: string) {
       <p class="muted">
         {{ s.me.name }} · {{ s.displayName(s.me.org) }} · {{ s.me.role }}
       </p>
-      <p v-if="s.me.owner_bedrock" class="sampleInfo">
+      <p v-if="s.access.owner && s.me.slug === 'workday'" class="sampleInfo">
+        {{
+          t(
+            "此工作區使用情境資料，不含真實客戶或專案，不會寫入 Jira。確認使用 Bedrock 後按用量計費。",
+            "This workspace uses training data with no real customers or projects. Tickets stay in SpecFlow. Confirmed Bedrock requests incur usage charges.",
+          )
+        }}
+      </p>
+      <p v-else-if="s.me.slug === 'delivery-lab'" class="sampleInfo">
+        {{
+          t(
+            "此工作區連接外部測試系統。AI 分析確認後送至東京 Bedrock，按用量計費。",
+            "This workspace connects to external test systems. Confirmed AI requests use Bedrock in Tokyo and incur usage charges.",
+          )
+        }}
+      </p>
+      <p v-else-if="s.me.owner_bedrock" class="sampleInfo">
         {{
           t(
             "AI 分析需確認後才會送至東京區 Amazon Bedrock，按用量計費。工單由 SpecFlow 內建工單追蹤管理。",
@@ -275,6 +294,13 @@ async function switchAccount(id: string) {
         }}
       </p>
       <div class="col accountNav">
+        <button
+          v-if="alternate"
+          :disabled="!!s.busy"
+          @click="switchAccount(alternate.id)"
+        >
+          {{ t("切換至", "Switch to") }} {{ alternate.org }}
+        </button>
         <RouterLink to="/settings" @click="modal = ''"
           ><Settings2 />{{ t("設定", "Settings") }}</RouterLink
         >
@@ -316,11 +342,7 @@ async function switchAccount(id: string) {
     >
   </div>
   <OwnerLogin
-    v-else-if="
-        ownerEntry ||
-      s.access.owner ||
-      !Object.keys(s.access).length
-    "
+    v-else-if="ownerEntry || s.access.owner || !Object.keys(s.access).length"
   />
   <Access v-else />
 </template>
