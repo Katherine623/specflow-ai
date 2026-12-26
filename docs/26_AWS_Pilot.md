@@ -34,7 +34,7 @@ aws lightsail get-blueprints --profile default --region ap-northeast-1 --query '
 ssh -i $KeyFile -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18080:127.0.0.1:18080 "ubuntu@$HostIp"
 ```
 
-4. 保留 SSH 視窗，瀏覽 http://127.0.0.1:18080 及 /api/health。由管理員在受保護的終端取得 SPEC_ADMIN_TOKEN，選「使用登入金鑰」登入。將 root 設定檔與備份交由受控位置保存。切勿把服務金鑰放進 Git、登入截圖、主機啟動紀錄或聊天。日常使用可建立具名成員並以邀請碼設定密碼。正式設定禁自助註冊、Demo 帳號、對外文件及背景整合。
+4. 保留 SSH 視窗，僅在通道啟動後瀏覽 `http://127.0.0.1:18080` 及 `/api/health`。由管理員在受保護的終端取得 SPEC_ADMIN_TOKEN，選「使用登入金鑰」登入。將 root 設定檔與備份交由受控位置保存。切勿把服務金鑰放進 Git、登入截圖、主機啟動紀錄或聊天。日常使用可建立具名成員並以邀請碼設定密碼。正式設定禁自助註冊、Demo 帳號、對外文件及背景整合。
 5. 暫停部署前先在加密且獨立的備份區驗證資料庫可還原，保留前一版映像。試點模板設為 Retain，刪除 CloudFormation 堆疊仍可能留下計費主機。依 [Lightsail 計費規則](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-frequently-asked-questions-faq-billing-and-account-management.html)，停機仍計費。停用時需另行確認備份、資料保留、刪除權限及殘留資源。
 
 ## 驗證界線
