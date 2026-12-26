@@ -1,13 +1,15 @@
 import hmac
 import json
 from datetime import timedelta
+from uuid import uuid4
 
 import httpx
 import pytest
 from sqlalchemy import select
 from test_requests import data
 
-from app.db import Session, Version, now
+from app.auth import start_session
+from app.db import Member, Org, Session, User, Version, now
 from app.rc import connectors as git
 from app.rc import providers
 from app.rc.models import Repo
@@ -15,6 +17,35 @@ from app.rc.models import Repo
 
 @pytest.fixture
 def target(client, pm):
+    return make_target(client, pm)
+
+
+@pytest.fixture
+def knowledge_access(client, access):
+    # 知識搜尋會查詢整個組織。每次測試保留舊資料，另建獨立的空白工作區。
+    slug = uuid4().hex
+    sessions = {}
+    with Session() as s:
+        org = Org(name="Knowledge", slug=slug)
+        s.add(org)
+        s.flush()
+        for role in ("PM", "Viewer", "Engineer"):
+            user = User(name=role, email=f"{role}@{slug}.example")
+            s.add(user)
+            s.flush()
+            member = Member(organization_id=org.id, user_id=user.id, role=role, demo=True)
+            s.add(member)
+            s.flush()
+            token = start_session(s, member, "login")["token"]
+            sessions[role] = {"Authorization": "Bearer " + token}
+
+    def login(role="PM", org=None):
+        return access(role, org) if org else sessions[role]
+
+    return login
+
+
+def make_target(client, pm):
     x = client.post("/api/requirements", headers=pm, json=data).json()
     for _ in range(2):
         x = client.post(
@@ -177,9 +208,12 @@ def test_trace(client, pm, target, repo, access):
     assert b"criterion" in client.get(path + "&fmt=csv", headers=pm).content
 
 
-def test_impact(client, pm, target, access):
+def test_impact(client, knowledge_access):
     from app.rc.impact import static
 
+    access = knowledge_access
+    pm = access()
+    target = make_target(client, pm)
     assert ("Dependency", "db") in static("Code", "from db import Table")
     assert ("Database", "reports") in static("SQL", "alter table reports ADD x text")
     assert ("Frontend", "a.vue") in static("Diff", "+++ b/a.vue")
@@ -256,9 +290,11 @@ def test_crm(client, pm, access):
     assert client.post(url, headers=pm).json()["id"] == client.post(url, headers=pm).json()["id"]
 
 
-def test_wiki(client, pm, access):
+def test_wiki(client, knowledge_access):
     from app.rc.knowledge import conflict, embedding
 
+    access = knowledge_access
+    pm = access()
     assert conflict("報表下載權限七天", "報表下載權限三天")
     assert len(embedding("report")) == 96
     url = "/api/knowledge"

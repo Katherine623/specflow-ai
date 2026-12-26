@@ -29,6 +29,17 @@ CASE_PROJECT = "客戶案件"
 
 def settings(s, m):
     slug = s.get(Org, m.organization_id).slug
+    from .. import delivery_bridge
+
+    if delivery_bridge.workspace(slug):
+        return {
+            k: {
+                "enabled": p.allowed(k, slug),
+                "configured": p.allowed(k, slug),
+                "mode": "Live" if p.allowed(k, slug) else "Disabled",
+            }
+            for k in ("GITHUB", "SALESFORCE", "CONFLUENCE", "GRAPH")
+        }
     return {
         k: {
             "enabled": p.allowed(k, slug),

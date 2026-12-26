@@ -1,0 +1,86 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Private delivery worker for the Tokyo isolated workspace
+Parameters:
+  HttpRole:
+    Type: String
+    AllowedPattern: 'specflow-showcase-HttpRole-[a-zA-Z0-9]+'
+  SyncRole:
+    Type: String
+    AllowedPattern: 'specflow-showcase-SyncRole-[a-zA-Z0-9]+'
+Resources:
+  Jira:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    Properties: {Name: specflow-showcase-delivery/jira}
+  Confluence:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    Properties: {Name: specflow-showcase-delivery/confluence}
+  GitHub:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    Properties: {Name: specflow-showcase-delivery/github}
+  Salesforce:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    Properties: {Name: specflow-showcase-delivery/salesforce}
+  Locks:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: provider, AttributeType: S}]
+      KeySchema: [{AttributeName: provider, KeyType: HASH}]
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: IsolatedSources
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: [!Ref Jira, !Ref Confluence, !Ref GitHub, !Ref Salesforce]
+              - Effect: Allow
+                Action: secretsmanager:PutSecretValue
+                Resource: [!Ref Jira, !Ref Confluence, !Ref Salesforce]
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:DeleteItem]
+                Resource: !GetAtt Locks.Arn
+  Worker:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: specflow-showcase-delivery
+      Runtime: python3.12
+      Role: !GetAtt Role.Arn
+      Handler: app.delivery_worker.handle
+      MemorySize: 768
+      Timeout: 55
+      Environment:
+        Variables:
+          JIRA_SECRET_ARN: !Ref Jira
+          CONFLUENCE_SECRET_ARN: !Ref Confluence
+          SALESFORCE_SECRET_ARN: !Ref Salesforce
+          GITHUB_SECRET_ARN: !Ref GitHub
+          LOCK_TABLE: !Ref Locks
+      Code:
+        ZipFile: |
+          # Bootstrap fails closed until the tested archive is installed.
+          raise RuntimeError("Worker not installed")
+  Invocation:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: SpecFlowInvokeDelivery
+      Roles: [!Ref HttpRole, !Ref SyncRole]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource: !GetAtt Worker.Arn

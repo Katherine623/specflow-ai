@@ -13,3 +13,4 @@
 **/*.dump
 **/reviews.json
 **/*.pyc
+evaluation/local_batch.py

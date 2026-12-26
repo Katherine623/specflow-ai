@@ -131,6 +131,7 @@ def http(event, context):
         failure = authorize(event, owner_key())
         if failure:
             return failure
+        event["verifiedOwner"] = True
     configure()
     return adapter()(event, context)
 
@@ -158,6 +159,21 @@ def analyze_batch(event, context):
 
 
 def synchronize(event, context):
+    if event == {"action": "verify-delivery"}:
+        configure()
+        from .db import Session
+        from .delivery_bridge import verify_sources
+
+        with Session() as s:
+            return verify_sources(s)
+    if event == {"action": "provision-delivery"}:
+        configure()
+        from .db import Session
+        from .delivery_bridge import provision
+
+        with Session() as s:
+            provision(s)
+        return {"provisioned": True}
     if event != {"action": "sync"}:
         raise ValueError("Unsupported event")
     configure()

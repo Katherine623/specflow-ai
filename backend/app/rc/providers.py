@@ -27,6 +27,14 @@ def credential(key):
 
 
 def allowed(provider, slug):
+    from .. import delivery_bridge
+
+    if delivery_bridge.workspace(slug):
+        return (
+            provider in {"GITHUB", "CONFLUENCE", "SALESFORCE"}
+            and env(provider + "_READ_ENABLED") == "true"
+        )
+
     return (
         not DEMO
         and slug == env("LIVE_ORG", "primary")
@@ -35,6 +43,20 @@ def allowed(provider, slug):
 
 
 def session(url, token):
+    from .. import delivery_bridge
+
+    if delivery_bridge.enabled():
+        if url == env("SALESFORCE_URL"):
+            return delivery_bridge.session("salesforce", url)
+        if (
+            url
+            == "https://api.atlassian.com/ex/confluence/"
+            + env("CONFLUENCE_CLOUD_ID", "")
+            + "/wiki/api/v2/"
+        ):
+            return delivery_bridge.session("confluence", url)
+        raise Upstream("denied")
+
     if not token:
         raise Upstream("not_configured")
     return httpx.Client(
@@ -104,6 +126,16 @@ def failure(jobs):
 
 
 def github_live(name):
+    from .. import delivery_bridge
+
+    if delivery_bridge.enabled():
+        if not name or name != env("GITHUB_REPOSITORIES"):
+            raise Upstream("denied")
+        try:
+            return delivery_bridge.invoke("github", {"repo": name})["data"]
+        except (httpx.HTTPError, KeyError):
+            raise Upstream() from None
+
     if name not in env("GITHUB_REPOSITORIES", "").lower().split(","):
         raise Upstream("not_configured")
     with session(

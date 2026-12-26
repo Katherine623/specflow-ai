@@ -6,22 +6,26 @@ import re
 from .db import env
 
 MODEL = "amazon.nova-lite-v1:0"
-PROMPT = "nova-v1"
+PROMPT = "nova-v2"
 CATEGORIES = ("normal", "exception", "permission", "boundary", "validation")
 
 
 def enabled(org, member):
+    from . import delivery_bridge
+
+    private_owner = delivery_bridge.owner(org.slug, member)
     if not (
-        member.demo
-        and member.role in ("PM", "Admin")
+        (
+            private_owner
+            or (member.demo and member.role in ("PM", "Admin") and org.slug in ("a", "workday"))
+        )
         and member.organization_id == org.id
-        and org.slug in ("a", "workday")
         and env("APP_ENV") == "private_demo"
         and env("SPECFLOW_LAMBDA") == "1"
         and env("AWS_REGION") == "ap-northeast-1"
         and env("OWNER_BEDROCK_ENABLED") == "true"
         and env("BEDROCK_MODEL_ID") == MODEL
-        and env("JIRA_MODE") == "mock"
+        and (env("JIRA_MODE") == "mock" or delivery_bridge.enabled())
     ):
         return False
     return bool(
@@ -92,7 +96,12 @@ def convert(data, inputs):
             raise AnalysisError("output_schema", "Missing analysis section")
     features = data["features"]
     for feature in features:
-        strings(feature, "requirement evidence " + " ".join(CATEGORIES))
+        strings(feature, "requirement evidence")
+        for category in CATEGORIES:
+            if isinstance(feature.get(category), dict):
+                strings(feature[category], "given when then")
+            else:
+                strings(feature, category)
     # 引文取逐字片段的開頭，維持可追溯且不超過欄位上限。
     anchor = features[0]["evidence"][:MAX_TEXT]
 
@@ -115,9 +124,10 @@ def convert(data, inputs):
         ref = feature["evidence"][:MAX_TEXT]
         functional.append(item(code, feature["requirement"], "inferred", ref))
         for cat in CATEGORIES:
-            criteria.append(
-                item(f"AC-{len(criteria) + 1:03}", feature[cat], ref=ref, fr_id=code, category=cat)
-            )
+            value = feature[cat]
+            if isinstance(value, dict):
+                value = "Given {given} When {when} Then {then}".format(**value)
+            criteria.append(item(f"AC-{len(criteria) + 1:03}", value, ref=ref, fr_id=code, category=cat))
     for i, risk in enumerate(data["risks"], 1):
         strings(risk, "description mitigation owner probability impact level")
         risks.append(

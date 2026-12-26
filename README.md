@@ -10,11 +10,21 @@ SpecFlow AI helps technical project managers decide whether a change is ready to
 
 ## Business Problem
 
-A Jira ticket can be closed while a customer is still waiting for a fix. A passing build may cover an earlier commit. When the scope changes, a TPM needs to know which evidence still applies and who should act next.
+A customer reports that a manager can export another department’s data. Support captures the case, the specification changes, and engineering closes the ticket. Before promising a release, the TPM still needs to know which rule was approved, which build was tested and who accepted the result.
+
+In a [review of 40 job descriptions](docs/29_TPM_Field_Review.md), 37 mentioned risk and 29 mentioned dependencies. The questions below translate those responsibilities into daily decisions. The example is fictional.
 
 ## Solution
 
-Start with overdue work and blockers. Open a requirement to compare revisions, review the linked issue and check the commit behind the build. Follow each acceptance criterion to its test record before making a release decision.
+| What the TPM needs to know | What to check in SpecFlow AI |
+|---|---|
+| Has someone already logged this request? | Convert a Salesforce case once. Reopening the same case link returns the linked requirement. |
+| Did the scope change after approval? | Check the Confluence page revision against the approved requirement and compare edited versions. |
+| Who needs to act before the deadline? | Identify the owner of a blocking task and the work that depends on it. |
+| Does the passing build cover this fix? | Match the Jira issue and GitHub pull request to the commit tested by CI. |
+| Can we release? | Review failed checks, open defects and missing SIT or UAT decisions before recording the outcome. |
+
+The integration hub illustrates the workflow with built-in records. Live case sync and restricted page imports use separate, authorized connections. See [verification scope](docs/Portfolio_Evidence.md).
 
 ## Key Features
 
@@ -60,11 +70,13 @@ These checks used fictional data. Current connections depend on workspace settin
 |---|---|
 | Jira Cloud | Live sandbox. OAuth, issue creation and status reads. |
 | GitHub App | Live private repository. Read-only access and CI sync verified. |
-| Salesforce | Implemented. Cases and accounts tested with simulated responses only. |
-| Confluence | Implemented. Page import tested with simulated responses only. |
+| Salesforce | Live Developer Edition. An isolated SDK connection imported one test case. A second sync created no duplicate. Two conversions returned the same draft. Account and opportunity data remain unverified. |
+| Confluence | Live Confluence Cloud. A scoped, read-only connection imported the matching specification. Reimporting the same revision returned the same document. |
 | Amazon Bedrock | Live Nova Lite inference on AWS with synthetic requests. |
 | Ollama | Local Llama 3.2 inference verified in an isolated development workspace. |
 | OpenAI | Adapter implemented. Live inference unverified. |
+
+The Tokyo private workspace read one Salesforce Developer Edition case and its Confluence specification. After human approval, the application created one Jira issue for the approved revision. The GitHub App synced the private test pull request and its successful CI run. Business acceptance remains pending.
 
 ## Testing & Validation
 

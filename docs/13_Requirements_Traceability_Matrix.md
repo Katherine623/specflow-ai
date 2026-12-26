@@ -128,3 +128,20 @@ R7、R8 對應 [PRD](01_Product_Requirements_Document.md)。故事及驗收分�
 | UX-08 私人會議待辦與團隊工作分離 | meetings、work、tpm、Sources、MeetingTask、Tasks | test_tpm_followup、tpm-handoff.spec。確認後新增或連結、避免重送、驗證跨組織與角色限制，見[逐頁複查](34_TPM_Workflow_Check.md) |
 | INT-OAUTH 本機 Jira 授權、租戶與專案限制、權杖輪替及 GitHub 同步 | jira_connect、jira_oauth、jira_oauth_store、jira_client、jira_read、sync、providers | test_jira_oauth、test_jira_scoped、test_rc，見[設定與維護](35_Jira_OAuth.md) |
 | INT-LOCAL 隔離工作區本機推論及交付前置驗證 | ollama、ai、requests、workflow、store | test_local_inference 驗證環境限制、模型身分、來源與錯誤輸出。實際推論與分支 CI 證據見本機驗證紀錄，不等同人工簽核。 |
+
+## 2026-12-26 · 私人站交付驗證
+
+| 驗證目標 | 證據 | 結果 |
+|---|---|---|
+| 限制真實串接的工作區及讀取範圍 | backend/tests/test_delivery_bridge.py、AWS 未登入檢查 | 隔離測試通過 |
+| 保留模型輸出並驗證前提、操作及預期結果 | backend/tests/test_owner_nova.py、AWS 重新分析 | 通過，缺欄位仍會被拒絕 |
+| 人工核准後建單、版本對帳 | Jira 專案查詢、同版標記查詢 | 一筆工單 |
+| 追蹤程式版本及測試結果 | 私人 PR、Actions、站內同步 | CI 通過，正式驗收待完成 |
+
+### 2026-12-26 私人站定版複核
+
+|驗證對象|證據|發布判讀|
+|---|---|---|
+|隔離報表需求第 6 版|Jira 唯一工單、人工確認的 PR、CI 13 項通過，另測 5 項匯出行為通過|工單仍在初始狀態，CI 成功不能代替驗收|
+|SIT 與簽核限制|線上驗收頁 3/6 通過、3 項受阻，通過按鈕停用|缺少實際登入、下載及拒絕訊息證據，正式 UAT 待辦|
+|重跑一致性|修正前同庫重跑 17/19，隔離組織後同庫連續兩輪各 19/19|詳見[開發進度](../DEVELOPMENT_STATUS.md)的重跑問題|

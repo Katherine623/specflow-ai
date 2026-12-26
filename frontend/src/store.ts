@@ -472,7 +472,19 @@ export const useStore = defineStore("app", () => {
     }
   }
   async function login(id?: string, token?: string) {
-    if (id) token = (await api("/demo-login", "POST", { id })).token;
+    if (id) {
+      const delivery =
+        access.value.owner &&
+        accounts.value.some(
+          (account) =>
+            account.id === id &&
+            account.slug === "delivery-lab" &&
+            !account.demo,
+        );
+      token = delivery
+        ? (await api("/delivery-login", "POST")).token
+        : (await api("/demo-login", "POST", { id })).token;
+    }
     if (token) sessionStorage.token = token;
     me.value = await api("/me");
   }
@@ -509,8 +521,11 @@ export const useStore = defineStore("app", () => {
         location.pathname !== "/login"
       )
         await login(
-          accounts.value.find((x) => x.role === "PM" && x.slug === "workday")
-            ?.id ||
+          (access.value.owner &&
+            accounts.value.find((x) => x.slug === "delivery-lab" && !x.demo)
+              ?.id) ||
+            accounts.value.find((x) => x.role === "PM" && x.slug === "workday")
+              ?.id ||
             accounts.value.find((x) => x.role === "PM" && x.slug === "a")?.id ||
             accounts.value[0].id,
         );

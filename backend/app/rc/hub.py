@@ -597,12 +597,33 @@ def hub(s: DB, m: Actor):
     autostart(s, m)
     day = today()
     cutoff = reset_at(s, m)
+    from ..delivery_bridge import owner
+    from ..requests import modes
+    from .sources import settings
+
+    private = owner(s.get(Org, m.organization_id).slug, m)
+    providers = settings(s, m) if private else {}
     systems, events = [], []
     for key, name in SYSTEMS.items():
         found, last, summary = FEEDS[key](s, m, day)
         last = last if after(last, cutoff) else None
         active = connected(s, m, key)
-        if not active:
+        configured = private and (
+            (modes(s, m)["jira"] == "Live" and s.get(Org, m.organization_id).jira_enabled)
+            if key == "jira"
+            else providers.get(key.upper(), {}).get("configured", False)
+        )
+        if configured and key == "confluence":
+            last = s.scalar(
+                scoped(Audit, m)
+                .with_only_columns(func.max(Audit.created_at))
+                .where(Audit.action == "wiki-import")
+            )
+            summary = (
+                "開啟知識庫，查看有權限讀取的規格。",
+                "Open the knowledge base to view accessible specifications.",
+            )
+        elif not active and not configured:
             summary = (
                 ("Jira 已在工作區設定中停用", "Jira is turned off in workspace settings")
                 if key == "jira" and switchable(m)
@@ -612,7 +633,7 @@ def hub(s: DB, m: Actor):
             {
                 "key": key,
                 "name": name,
-                "status": "active" if active else "not_configured",
+                "status": "configured" if configured else "active" if active else "not_configured",
                 "last_sync": iso(last),
                 "summary": summary[0],
                 "summary_en": summary[1],

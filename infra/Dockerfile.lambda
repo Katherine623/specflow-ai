@@ -4,6 +4,8 @@ COPY requirements.lock /tmp/locked
 RUN grep -Ev '^(ruff|pytest|iniconfig|pluggy|pygments|watchfiles|uvicorn|uvloop|httptools|websockets)==' /tmp/locked > /tmp/runtime && \
     pip install --no-cache-dir --no-compile --target /asset -r /tmp/runtime
 RUN python -c "import ssl, urllib.request; data=urllib.request.urlopen('https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem', timeout=30).read(); ssl.create_default_context(cadata=data.decode('ascii')); open('rds.pem','wb').write(data)"
+ARG DELIVERY_WORKER=0
+RUN if [ "$DELIVERY_WORKER" = "1" ]; then pip install --no-cache-dir --no-compile --target /asset --no-deps PyJWT==2.15.1 cryptography==51.0.1 && python -B -c 'import jwt; from cryptography.hazmat.primitives.asymmetric import rsa'; fi
 COPY app/ app/
 COPY migrations/ migrations/
 COPY evaluation/ evaluation/

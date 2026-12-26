@@ -68,7 +68,14 @@ const name = (system: string | HubSystem) =>
   systemName(system, hub.value?.systems);
 const text = (item: object | null | undefined, field: string) =>
   s.displayName(pick(item, field, s.en));
+const livePaths: Record<string, string> = {
+  salesforce: "/crm",
+  confluence: "/knowledge",
+  jira: "/jira",
+  github: "/github",
+};
 function statusLabel(status: string) {
+  if (status === "configured") return t("已設定", "Configured");
   return status === "active"
     ? t("已連線", "Connected")
     : t("尚未設定", "Not configured");
@@ -240,7 +247,7 @@ async function reset() {
           <p v-if="notes[x.key]" class="hubNote" role="status">
             {{ notes[x.key] }}
           </p>
-          <p v-else-if="x.status !== 'active'" class="hubNote">
+          <p v-else-if="x.status === 'not_configured'" class="hubNote">
             {{
               t(
                 "管理員在伺服器完成連線設定後即可同步。",
@@ -248,8 +255,14 @@ async function reset() {
               )
             }}
           </p>
+          <RouterLink
+            v-if="x.status === 'configured' && livePaths[x.key]"
+            class="hubSync"
+            :to="livePaths[x.key]"
+            >{{ t("查看", "Open") }} {{ name(x) }} <ArrowRight
+          /></RouterLink>
           <button
-            v-if="s.canEdit"
+            v-else-if="s.canEdit"
             class="hubSync"
             :disabled="x.status !== 'active' || !!syncing || resetting"
             :aria-label="t('立即同步 ', 'Sync now: ') + name(x)"

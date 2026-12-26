@@ -61,6 +61,10 @@ test("S9–13 S19–20 • delegated access, failed CI, confirmed fix, retest an
     await p.getByLabel("證據", { exact: true }).fill("測試紀錄 QA-" + n);
     await submit(p, "記錄執行", "/quality/run");
   }
+  await execute(1, "Passed");
+  await execute(2, "Blocked");
+  await expect(p.locator(".metrics")).toContainText("1 / 6");
+  await expect(p.locator(".metrics")).toContainText("受阻 1");
   await execute(0, "Failed");
   await go("github");
   await p.getByLabel("Git scenario").selectOption("fixed");

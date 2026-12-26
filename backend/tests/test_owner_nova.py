@@ -118,6 +118,14 @@ def test_nova_structured_validation():
     inputs = {"original": "主管匯出月報"}
     result = nova.convert(raw, inputs)
     assert len(result.criteria) == 5 and result.functional[0].id == "FR-001"
+    parts = {"given": "主管", "when": "匯出", "then": "提供月報"}
+    raw["features"][0]["normal"] = parts
+    assert nova.convert(raw, inputs).criteria[0].content == "Given 主管 When 匯出 Then 提供月報"
+    assert raw["features"][0]["normal"] == parts
+    parts["then"] = ""
+    with pytest.raises(ValueError):
+        nova.convert(raw, inputs)
+    parts["then"] = "提供月報"
     raw["features"][0]["evidence"] = "非原文"
     with pytest.raises(ValueError, match="Untraceable"):
         nova.convert(raw, inputs)

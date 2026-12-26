@@ -36,6 +36,13 @@ const checked = ref<string[]>([]),
 const tr = (k: string) => label(k, s.en);
 const cases = computed<Data[]>(() => d.value.cases || []),
   item = computed(() => cases.value.find((x) => x.id === selected.value));
+const blockedCount = computed(() => {
+  const results = Object.assign(
+    {},
+    ...(d.value.criteria ?? []).map((row: Data) => row.results),
+  );
+  return Object.values(results).filter((status) => status === "Blocked").length;
+});
 const nextCheck = computed(() => {
   if (!["SIT", "UAT"].includes(phase) || decision.value !== "Passed") return;
   const missing: string[] = d.value.pass_blockers?.[phase] ?? [];
@@ -156,7 +163,14 @@ const readiness = computed(() =>
       }}<b>{{ pct(d.metrics.acceptance.value) }}</b>
     </div>
     <div>
-      {{ t("通過率", "Pass rate") }}<b>{{ pct(d.metrics.pass.value) }}</b>
+      {{ t("已通過／已確認案例", "Passed / confirmed cases") }}
+      <b
+        >{{ d.metrics.pass.numerator }} /
+        {{ d.metrics.execution.denominator }}</b
+      >
+      <span v-if="blockedCount"
+        >{{ t("受阻", "Blocked") }} {{ blockedCount }}</span
+      >
     </div>
     <div>
       SIT<b>{{ tr(d.criteria[0].sit) }}</b>

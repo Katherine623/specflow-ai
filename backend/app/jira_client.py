@@ -34,6 +34,19 @@ def target(settings):
 
 
 def client(settings):
+    from . import delivery_bridge
+
+    if delivery_bridge.enabled():
+        if (
+            settings["jira"] != "Live"
+            or settings["project_key"] != env("JIRA_PROJECT_KEY")
+            or not re.fullmatch(
+                r"https://api\.atlassian\.com/ex/jira/[a-f0-9-]{36}", env("JIRA_API_ORIGIN", "")
+            )
+        ):
+            raise httpx.RequestError("Invalid project")
+        return delivery_bridge.session("jira", env("JIRA_API_ORIGIN") + "/rest/api/3/")
+
     base = target(settings).rsplit("/", 1)[0]
     if oauth_enabled():
         from .jira_oauth import AuthProblem, JiraAuth, binding

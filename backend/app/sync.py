@@ -249,7 +249,13 @@ def run_due(limit=25):
         .limit(limit)
     )
     allowed = Issue.mode == "Mock"
-    if not DEMO and env("JIRA_READ_ENABLED", "false").lower() == "true" and env("JIRA_MODE") == "live":
+    from . import delivery_bridge
+
+    if (
+        (not DEMO or delivery_bridge.enabled())
+        and env("JIRA_READ_ENABLED", "false").lower() == "true"
+        and env("JIRA_MODE") == "live"
+    ):
         allowed = or_(allowed, and_(Issue.mode == "Live", Org.slug == env("LIVE_ORG", "primary")))
     query = query.where(allowed)
     with Session() as s:

@@ -5,7 +5,7 @@ from secrets import token_urlsafe
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
@@ -97,6 +97,10 @@ def auth(
         )
     )
     check(m and (DEMO or not m.demo) and not disabled(m), "Session expired", 401)
+    from . import delivery_bridge
+
+    if not m.demo and DEMO and env("APP_ENV") == "private_demo":
+        check(delivery_bridge.owner(s.get(Org, m.organization_id).slug, m), "Session expired", 401)
     return m
 
 
@@ -147,7 +151,18 @@ def accounts(s: DB):
     if not DEMO:
         return []
     rows = s.scalars(select(Member).where(Member.demo.is_(True)).order_by(Member.created_at))
-    return [profile(s, m) for m in rows if not disabled(m)]
+    result = [profile(s, m) for m in rows if not disabled(m)]
+    from . import delivery_bridge
+
+    if delivery_bridge.enabled() and env("OWNER_SECRET_ARN") and env("SITE_ENABLED") == "true":
+        owner = s.get(Member, env("CONFLUENCE_MEMBER_ID"))
+        if (
+            owner
+            and not disabled(owner)
+            and delivery_bridge.owner(s.get(Org, owner.organization_id).slug, owner)
+        ):
+            result.insert(0, profile(s, owner))
+    return result
 
 
 class Login(BaseModel):
@@ -160,6 +175,20 @@ def login(body: Login, s: DB):
     m = s.get(Member, str(body.id))
     check(m and m.demo and not disabled(m), "Account unavailable", 401)
     return start_session(s, m, "demo-login")
+
+
+@router.post("/delivery-login")
+def delivery_login(request: Request, s: DB):
+    from . import delivery_bridge
+
+    check(
+        DEMO
+        and delivery_bridge.enabled()
+        and request.scope.get("aws.event", {}).get("verifiedOwner") is True
+    )
+    m = s.get(Member, env("CONFLUENCE_MEMBER_ID"))
+    check(m and not disabled(m) and delivery_bridge.owner(s.get(Org, m.organization_id).slug, m))
+    return start_session(s, m, "owner-workspace-login")
 
 
 def start_session(s, m, event):

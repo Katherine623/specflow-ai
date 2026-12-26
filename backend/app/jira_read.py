@@ -99,8 +99,10 @@ class RemoteIssue(BaseModel):
 
 
 def live_settings(org):
+    from . import delivery_bridge
+
     if (
-        DEMO
+        (DEMO and not delivery_bridge.workspace(org.slug))
         or org.slug != env("LIVE_ORG", "primary")
         or env("JIRA_MODE") != "live"
         or env("JIRA_READ_ENABLED", "false").lower() != "true"

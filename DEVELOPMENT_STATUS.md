@@ -1,10 +1,25 @@
 # SpecFlow AI 開發進度
+## 2026-12-26 定版複核
+
+**結論**　私人站可展示跨系統追蹤與阻擋簽核。報表匯出需求仍未達發布條件。
+
+- 隔離工作區的需求第 6 版對應唯一 Jira 工單與已確認的 PR。工單仍在初始狀態。GitHub CI 通過 13 項，同一提交在隔離環境重跑 13 項，另加 5 項行為檢查均通過。線上 SIT 仍為 3 項通過、3 項受阻，UAT 通過按鈕停用。尚需實際登入、下載及拒絕訊息的介面證據，之後才能由驗收人簽核。
+- AWS 手動同步成功，兩個排程已啟用，尚待觀察自動執行。5 個受保護端點未登入時均回傳 401。Bedrock 沿用先前已核准的分析，這輪未再次送出。
+- SQLite、PostgreSQL 16 各通過同一組 280 項 pytest。獨立資料庫啟用 pgvector 通過其中 19 項。Vitest 48、Playwright 33、基礎設施 12 項通過。Alembic 升級與結構比對、Ruff、ESLint、型別、前端建置及三組 Compose 設定均通過。
+- **重跑問題（已修正）**　沿用同一個已有資料的測試庫再次執行 `tests/test_rc.py` 時，`test_impact`、`test_wiki` 的初始資料假設不成立，17 項通過、2 項失敗。兩項測試各自建立空白組織，保留同租戶角色及跨租戶檢查。修正後在同一 PostgreSQL 16 資料庫先關閉再開啟向量搜尋，兩輪各 19/19 通過，未刪除先前資料。
+- 本機基底為 `2313b43`。比對線上主要 Lambda 程式與前端首頁，背景工作封裝的共用模組仍有版本差異。此為整合前的比對紀錄，實際部署結果以該提交的 GitHub Actions 紀錄為準。
+
+## 2026-12-26 晚間 · 東京私人站驗證
+
+已核對人工確認的 PR 與 Jira 工單對應至同一需求第 6 版。在相同提交重跑 13 項測試，另跑 5 項匯出檢查，全數通過。SIT 計畫 6 項中 3 項通過，3 項受阻。測試庫未提供報表登入介面及錯誤訊息顯示，不能推定完成使用者驗收。
+
+已部署隔離工作區、唯讀來源與 Jira 建單。網站已將一筆 Salesforce 測試案件轉成需求，Bedrock 重新分析成功後由擁有者核准，Jira 對帳查得唯一工單。已讀回 Confluence 規格第 1 版與 GitHub 私人庫 5 個 PR、8 次執行。排程已啟用，首次依時觸發仍待觀察。自動化回歸通過 280 項 pytest、48 項 Vitest、33 項 Playwright、12 項基礎設施測試。後續更新提示詞與顯示文字後重跑 23 項相關後端測試及 2 項模型橋接測試，均為前述套件子集。正式驗收仍待簽核。此版本由本機部署，主分支尚未包含這些變更。
 
 ## 2026-12-26 · 作品集核對
 
 [主分支 CI](https://github.com/Katherine623/specflow-ai/actions/runs/51292049166)（2026-12-23，`480b5ae`）已通過測試與部署。SQLite 270 通過，PostgreSQL 16 重跑 269 通過、1 略過，pgvector 子集 19 通過。Vitest 48、Playwright 33 通過。基礎設施本機重跑 12 通過，含 CI 執行的 10 項。`f2f6fd7` 與該版本僅有說明文件和圖片差異。
 
-Jira OAuth、GitHub App、Ollama 及 Bedrock 各有真實試跑紀錄。Salesforce、Confluence 只核對模擬情境。詳見[證據與限制](docs/Portfolio_Evidence.md)。下列紀錄依當時版本保留，較早的待辦及部署狀態不代表現況。
+Jira OAuth、GitHub App、Ollama 及 Bedrock 各有真實試跑紀錄。Salesforce 已在隔離環境用官方 SDK 同步 Developer Edition 測試案件兩次，未重複建立。已透過 Confluence Cloud API 匯入同一測試案件的規格，重讀同一版時文件識別碼不變。兩項均在本機隔離版驗證，沒有部署到 AWS。詳見[證據與限制](docs/Portfolio_Evidence.md)。下列紀錄依當時版本保留，較早的待辦及部署狀態不代表現況。
 
 ## Sprint 0 · 規格與架構
 已檢查空白工作區，建立獨立 Git 目錄及保存規格。Windows / Python 3.12.6 / Node 22.19 / Docker Desktop。外部 API 與企業 UAT 待驗證。

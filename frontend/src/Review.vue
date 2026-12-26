@@ -733,9 +733,9 @@ function updateLabels(item: Data, e: Event) {
               {{
                 key === "criteria" && !technical
                   ? x.content
-                      .replace(/^Given /i, t("當", "For "))
+                      .replace(/^Given /i, t("前提：", "For "))
                       .replace(/ When /i, t("，", ", when "))
-                      .replace(/ Then /i, t("，應", ", expect "))
+                      .replace(/ Then /i, t("，預期：", ", expect "))
                   : x.content
               }}
             </p>
