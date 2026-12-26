@@ -80,16 +80,17 @@ The Tokyo private workspace read one Salesforce Developer Edition case and its C
 
 ## Testing & Validation
 
-[CI run on 2026-12-23](https://github.com/Katherine623/specflow-ai/actions/runs/51292049166) · `480b5ae` · [Evidence and earlier results](docs/Portfolio_Evidence.md)
+[CI run #36](https://github.com/Katherine623/specflow-ai/actions/runs/51979200699) · `main` at `37058b8` · 2026-12-27 (Taipei) · [Local results and earlier runs](docs/Portfolio_Evidence.md)
 
-| Check | Verified result |
+| Check | Verified CI result |
 |---|---|
-| pytest | 270 passed on SQLite. PostgreSQL 16 reran the same suite with 269 passed and 1 skipped. The 19 pgvector checks are a subset. |
-| Vitest | 17 files, 48 tests passed. |
+| pytest | SQLite passed all 283 tests. PostgreSQL 16 ran the same suite with 282 passed and 1 skipped. |
+| pgvector | All 19 tests passed. These are a subset of the 283 backend tests. |
+| Vitest | 50 tests passed across 17 files. |
 | Playwright | 33 Chromium scenarios passed. |
-| Infrastructure | On 2026-12-26, 12 tests passed locally. CI runs 10 deployment tests. The other 2 cover the Bedrock bridge. |
+| Infrastructure | 10 deployment tests passed. The local suite also covers 2 Bedrock bridge tests. |
 
-Automated tests cover release blocking and sign-off rules. Sandbox integration checks and UAT rehearsals used fictional data. Formal enterprise acceptance remains open.
+Automation checks release blocking and sign-off rules. The separate sandbox exercise used fictional data. Of the 6 SIT cases, 3 passed and 3 remained blocked. UAT rehearsals do not establish formal enterprise acceptance.
 
 ## Getting Started
 
@@ -129,7 +130,7 @@ cd ../frontend && npm test && npm run e2e
 
 ## Documentation
 
-- [Three-minute walkthrough](docs/Three_Minute_Demo.md) · [User guide](docs/17_User_Manual.md) · [Local tests](docs/V1_TEST_REPORT.md)
+- [Three-minute walkthrough](docs/Three_Minute_Demo.md) · [User guide](docs/17_User_Manual.md) · [Test report](docs/V1_TEST_REPORT.md)
 - [Architecture](docs/05_System_Architecture.md) · [API](docs/07_API_Specification.md) · [Data model](docs/06_Database_ERD.md) · [AWS deployment](docs/27_AWS_Serverless.md)
 - [Evaluation method](docs/10_AI_Evaluation_Plan.md) · [Development history](DEVELOPMENT_STATUS.md)
 

@@ -1,8 +1,30 @@
 # SpecFlow AI 測試報告
 
-## 2026-12-26 核對 · 程式版本 480b5ae
+## 2026-12-27 · 最新驗證
 
-[主分支執行紀錄](https://github.com/Katherine623/specflow-ai/actions/runs/51292049166) 顯示 SQLite 270 項通過，PostgreSQL 同一套 269 項通過、1 項略過，另重跑 pgvector 子集 19 項通過。Vitest 48 項、Playwright 33 項通過。部署保護 10 項在 CI 通過，另於本機與 Bedrock 橋接 2 項合計重跑 12 項通過。詳見[測試範圍及整合證據](Portfolio_Evidence.md)。
+[GitHub Actions Run #36](https://github.com/Katherine623/specflow-ai/actions/runs/51979200699) · `main` · `37058b8`。執行於 2026-12-27 01:00–01:07（台北時間，UTC 為 2026-12-26 17:00–17:07）。測試與私人站部署均成功。
+
+| 測試範圍 | CI 第 36 次執行 | 同版本本機重跑 |
+|---|---|---|
+| pytest · SQLite | 283 通過 | 283 通過 |
+| pytest · PostgreSQL 16 | 282 通過、1 略過 | 283 通過 |
+| pgvector · 後端子集 | 19 通過 | 19 通過 |
+| Vitest | 17 個檔案，50 通過 | 17 個檔案，50 通過 |
+| Playwright · Chromium | 33 通過 | 33 通過 |
+| 基礎設施 | 10 項部署測試通過 | 12 項通過，含 10 項部署測試及 2 項 Bedrock 橋接測試 |
+
+本機重跑日期同為 2026-12-27。SQLite 與 PostgreSQL 使用相同的 283 個 pytest 案例。[pgvector 步驟](../backend/tests/test_rc.py)只重跑其中 19 項。跨資料庫、子集和本機重跑均不累加。
+
+### 日誌核對方式與限制
+
+- 在 [CI 工作流程](../.github/workflows/ci.yml)的 `test` 工作中，依序核對 `Backend and migrations`、`Frontend and Chromium`、`Compose and PostgreSQL`、`PostgreSQL vector search` 及 `Test release guards`。
+- 三次 pytest 執行各有 1 則警告。PostgreSQL 容器的原始日誌未列出略過的案例名稱或原因，無法由摘要確認。保留該次略過紀錄，即使本機重跑全數通過。
+- CI 的 unittest 指令只執行 [test_deploy.py](../infra/test_deploy.py)。本機另跑 [test_bedrock_bridge.py](../infra/test_bedrock_bridge.py)。封裝檢查與部署作業不計入測試數。
+- 真實沙箱串接另見[作品實測證據](Portfolio_Evidence.md)。2026-12-26 報表需求第 6 版的 6 項 SIT 中，3 項通過、3 項受阻。測試角色已演練 UAT，正式企業使用者尚未簽核。
+
+## 歷史紀錄 · 2026-12-26 核對 · 程式版本 480b5ae
+
+[2026-12-23 主分支執行紀錄](https://github.com/Katherine623/specflow-ai/actions/runs/51292049166) 顯示 SQLite 270 項通過，PostgreSQL 同一套 269 項通過、1 項略過，另重跑 pgvector 子集 19 項通過。Vitest 48 項、Playwright 33 項通過。部署保護 10 項在 CI 通過，2026-12-26 本機以 `f2f6fd7` 另加 Bedrock 橋接 2 項，合計 12 項通過。詳見[測試範圍及整合證據](Portfolio_Evidence.md)。
 
 ## 歷史報告 · 1.0.0-rc.1
 

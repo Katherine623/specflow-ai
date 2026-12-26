@@ -80,16 +80,17 @@ Vue 前端透過同源 API 呼叫 FastAPI。後端核對租戶成員身分與角
 
 ## 測試與驗證
 
-[2026-12-23 CI 紀錄](https://github.com/Katherine623/specflow-ai/actions/runs/51292049166) · `480b5ae` · [實測證據與歷史結果](docs/Portfolio_Evidence.md)
+[CI 第 36 次執行](https://github.com/Katherine623/specflow-ai/actions/runs/51979200699) · `main` 版本 `37058b8` · 2026-12-27（台北時間） · [本機實測與歷史結果](docs/Portfolio_Evidence.md)
 
-| 檢查 | 核實結果 |
+| 檢查 | CI 核實結果 |
 |---|---|
-| pytest | SQLite 通過 270 項。PostgreSQL 16 重跑同一套，269 項通過、1 項略過。pgvector 通過的 19 項是子集。 |
-| Vitest | 17 個檔案，48 項通過。 |
+| pytest | SQLite 283 項全數通過。PostgreSQL 16 重跑同一套，282 項通過、1 項略過。 |
+| pgvector | 19 項全數通過，屬於上述 283 項後端測試的子集。 |
+| Vitest | 17 個檔案，50 項通過。 |
 | Playwright | 33 個 Chromium 情境通過。 |
-| 基礎設施 | 2026-12-26 本機 12 項通過。CI 執行其中 10 項部署測試，另外 2 項驗證 Bedrock 橋接。 |
+| 基礎設施 | 10 項部署測試通過。本機套件另含 2 項 Bedrock 橋接測試。 |
 
-自動化測試涵蓋發布阻擋與簽核規則。沙箱整合驗證和 UAT 演練使用虛構資料，正式企業驗收仍待完成。
+自動化測試涵蓋發布阻擋與簽核規則。另以虛構資料進行沙箱演練，6 項 SIT 案例中 3 項通過、3 項受阻。UAT 流程已演練，正式企業驗收仍待完成。
 
 ## 快速開始
 
@@ -129,7 +130,7 @@ cd ../frontend && npm test && npm run e2e
 
 ## 文件
 
-- [三分鐘展示](docs/Three_Minute_Demo.md) · [操作手冊](docs/17_User_Manual.md) · [本機測試](docs/V1_TEST_REPORT.md)
+- [三分鐘展示](docs/Three_Minute_Demo.md) · [操作手冊](docs/17_User_Manual.md) · [測試報告](docs/V1_TEST_REPORT.md)
 - [系統架構](docs/05_System_Architecture.md) · [API](docs/07_API_Specification.md) · [資料庫 ERD](docs/06_Database_ERD.md) · [AWS 部署](docs/27_AWS_Serverless.md)
 - [評估方法](docs/10_AI_Evaluation_Plan.md) · [開發紀錄](DEVELOPMENT_STATUS.md)
 
