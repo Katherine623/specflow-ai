@@ -969,7 +969,7 @@ docker compose up --build
 預設：
 
 Frontend：http://localhost:5173
-Backend：http://localhost:8000
+Backend：`http://localhost:8000`（[健康檢查](http://localhost:8000/api/health)）
 API Docs：http://localhost:8000/docs
 
 提供不需要付費 API 的 Demo Mode。

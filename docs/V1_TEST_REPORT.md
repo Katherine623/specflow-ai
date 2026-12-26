@@ -1,4 +1,10 @@
-# 1.0.0-rc.1 本機測試報告
+# SpecFlow AI 測試報告
+
+## 2026-12-26 核對 · 程式版本 480b5ae
+
+[主分支執行紀錄](https://github.com/Katherine623/specflow-ai/actions/runs/51292049166) 顯示 SQLite 270 項通過，PostgreSQL 同一套 269 項通過、1 項略過，另重跑 pgvector 子集 19 項通過。Vitest 48 項、Playwright 33 項通過。部署保護 10 項在 CI 通過，另於本機與 Bedrock 橋接 2 項合計重跑 12 項通過。詳見[測試範圍及整合證據](Portfolio_Evidence.md)。
+
+## 歷史報告 · 1.0.0-rc.1
 
 2026-12-20，Windows、Docker Desktop、Python 3.12、Chromium。原始提交 b33692a。先在未修改工作區執行回歸，再於隔離庫驗證候選版。所有上游 HTTP 契約均為攔截、替身或本機情境。測試帳號的簽核僅供功能驗證。
 

@@ -1,0 +1,126 @@
+# SpecFlow AI
+
+[English](README.md) · **繁體中文**
+
+## 專案概覽
+
+SpecFlow AI 協助技術專案經理判斷一項變更能否發布。從客戶原文出發，逐版追蹤核准範圍、工程進度、測試結果與驗收決定。介面支援繁體中文與英文。
+
+![工作總覽，顯示優先事項、專案風險與外部動態](docs/screenshots/overview-1440.png)
+
+## 業務問題
+
+Jira 工單可能已關閉，客戶卻還在等修正。通過測試的也可能是舊版程式。需求變更時，TPM 需要知道哪些證據仍有效，以及下一步該由誰處理。
+
+## 解決方式
+
+先從逾期與受阻工作著手。打開需求比較版本、檢視關聯工單，核對建置所用的提交，再逐條查看驗收條件和測試紀錄，決定能否發布。
+
+## 核心功能
+
+- **需求管理**　對照原文審閱草稿，釐清問題，核准指定版本。
+- **風險管理**　跨專案追蹤期限、相依性、負責人與下一步行動。
+- **交付追蹤**　在整合中心檢視客戶案件、規格、Jira 工單和 GitHub 檢查結果。
+- **發布判斷**　找出缺漏的測試、未解決的缺陷與待簽核項目。
+- **進度溝通**　整理中英文週報。AWS 私人站每次呼叫付費模型都需使用者確認。
+
+## 端到端流程
+
+```mermaid
+flowchart TD
+    A["客戶提出需求"] --> B["AI 分析"] --> C{"人工核准？"}
+    C -->|修訂| B
+    C -->|核准| D["另行確認 Jira 建單"] --> E["GitHub PR 與 CI"]
+    E --> F["系統整合測試 SIT"] --> G["使用者驗收測試 UAT"]
+    G --> H{"符合發布條件？"}
+    H -->|否| I["暫緩並檢查缺口"]
+    H -->|是| J["記錄發布決定"]
+```
+
+圖中呈現預期審查流程。Jira 完成不會自動通過 UAT，記錄發布決定也不會部署客戶軟體。
+
+## 系統架構
+
+Vue 前端透過同源 API 呼叫 FastAPI。後端核對租戶成員身分與角色權限，保存版本及稽核事件，並同步外部紀錄。AWS 上由 CloudFront 提供 S3 靜態網站，API 請求經 API Gateway 到 Lambda，分析工作由 SQS 排隊處理。
+
+## 技術選型
+
+| 層級 | 技術 |
+|---|---|
+| 前端 | Vue 3, TypeScript, Vite, Pinia, ECharts |
+| API | Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic |
+| 資料 | PostgreSQL, Aurora PostgreSQL, SQLite（本機） |
+| 部署 | Docker Compose, GitHub Actions, AWS SAM |
+
+## 外部整合
+
+以下驗證使用虛構資料，實際連線依工作區設定而定。PM 或管理員首次開啟整合中心時，內建連線會自動同步一次。
+
+| 服務 | 驗證範圍 |
+|---|---|
+| Jira Cloud | 真實沙箱。驗證 OAuth、建立工單及讀取狀態。 |
+| GitHub App | 真實私人儲存庫。驗證唯讀存取與 CI 同步。 |
+| Salesforce | 已實作。案件與客戶僅以模擬回應驗證。 |
+| Confluence | 已實作。頁面匯入僅以模擬回應驗證。 |
+| Amazon Bedrock | 已在 AWS 以虛構需求實際呼叫 Nova Lite。 |
+| Ollama | 已在隔離開發工作區以本機 Llama 3.2 實際推論。 |
+| OpenAI | 已實作介接，實際推論尚待驗證。 |
+
+## 測試與驗證
+
+[2026-12-23 CI 紀錄](https://github.com/Katherine623/specflow-ai/actions/runs/51292049166) · `480b5ae` · [實測證據與歷史結果](docs/Portfolio_Evidence.md)
+
+| 檢查 | 核實結果 |
+|---|---|
+| pytest | SQLite 通過 270 項。PostgreSQL 16 重跑同一套，269 項通過、1 項略過。pgvector 通過的 19 項是子集。 |
+| Vitest | 17 個檔案，48 項通過。 |
+| Playwright | 33 個 Chromium 情境通過。 |
+| 基礎設施 | 2026-12-26 本機 12 項通過。CI 執行其中 10 項部署測試，另外 2 項驗證 Bedrock 橋接。 |
+
+自動化測試涵蓋發布阻擋與簽核規則。沙箱整合驗證和 UAT 演練使用虛構資料，正式企業驗收仍待完成。
+
+## 快速開始
+
+安裝 Docker Compose 後，在專案根目錄執行下列指令。
+
+```bash
+docker compose up --build
+```
+
+開啟 [localhost:5173](http://localhost:5173)，按右上角「登入工作區」，展開「選擇帳號登入」，選 **Meridian Works · Alex Chen（PM）**。預設繁體中文，按地球圖示可切換英文。執行 `docker compose down` 停止服務並保留資料卷。
+
+預設工作區使用虛構資料、規則與內建連線，不需外部帳號。選用外部服務時，將 `.env.example` 複製為 `.env`，停用示範登入，限制 `LIVE_ORG`，私下設定憑證。詳見[連線設定](docs/V1_INTEGRATION_STATUS.md)與 [Windows Jira OAuth](docs/35_Jira_OAuth.md)。
+
+<details>
+<summary>選用外部服務的後端設定</summary>
+
+正式工作區需設定 `APP_ENV=production`、`DEMO_LOGIN=false`，並以至少 32 字元的隨機值設定 `ADMIN_TOKEN`。只開啟需要的服務，請勿將密鑰提交到 Git。
+
+| 服務 | 後端環境變數 |
+|---|---|
+| Jira Cloud | `JIRA_MODE=live`, `JIRA_BASE_URL`, `JIRA_PROJECT_KEY`, `JIRA_EMAIL`, `JIRA_API_TOKEN` |
+| GitHub | `GITHUB_READ_ENABLED`, `GITHUB_INSTALLATION_TOKEN`, `GITHUB_REPOSITORIES` |
+| Salesforce | `SALESFORCE_READ_ENABLED`, `SALESFORCE_URL`, `SALESFORCE_ACCESS_TOKEN` |
+| Confluence | `CONFLUENCE_READ_ENABLED`, `CONFLUENCE_CLOUD_ID`, `CONFLUENCE_TOKEN`, `CONFLUENCE_MEMBER_ID` |
+| OpenAI | `AI_MODE=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL` |
+
+Windows 上可用 Jira OAuth 取代信箱與 API 權杖。本機 Ollama 使用 `APP_ENV=development`、`DEMO_LOGIN=false` 和 `AI_MODE=ollama`，需先安裝 `llama3.2:latest`。
+
+</details>
+
+安裝開發相依套件後，在隔離測試環境執行下列指令。
+
+```bash
+cd backend && python -m pytest -q
+cd ../frontend && npm test && npm run e2e
+```
+
+## 文件
+
+- [三分鐘展示](docs/Three_Minute_Demo.md) · [操作手冊](docs/17_User_Manual.md) · [本機測試](docs/V1_TEST_REPORT.md)
+- [系統架構](docs/05_System_Architecture.md) · [API](docs/07_API_Specification.md) · [資料庫 ERD](docs/06_Database_ERD.md) · [AWS 部署](docs/27_AWS_Serverless.md)
+- [評估方法](docs/10_AI_Evaluation_Plan.md) · [開發紀錄](DEVELOPMENT_STATUS.md)
+
+## 已知限制
+
+現有證據尚不足以證明完整企業導入。模型試跑驗證執行與輸出結構，準確率、節省工時與商業效益仍需獨立評估。

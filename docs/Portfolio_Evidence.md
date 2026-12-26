@@ -1,8 +1,43 @@
 # SpecFlow AI 作品實測證據
 
-2026-12-21 台灣時間。所有畫面均為獨立示範公司，無客戶實績。此頁說明本輪可再現的檢查與限制。
+## 驗證摘要
 
-## 可展示成果
+核對日期為 2026-12-26。[2026-12-23 主分支 CI](https://github.com/Katherine623/specflow-ai/actions/runs/51292049166) 的程式版本為 `480b5ae`。後續至 `f2f6fd7` 的三筆提交只更動 README 和首頁圖片。以下統計按測試套件列出，資料庫重跑與子集不累加。
+
+| 類別 | 已核實結果 | 判讀 |
+|---|---|---|
+| pytest | SQLite 270 通過，PostgreSQL 16 容器 269 通過、1 略過 | 共 270 個案例。容器只打包後端，缺少前端 Nginx 設定時，[安全標頭案例](../backend/tests/test_security.py) 會略過。CI 摘要沒有列出略過案例名稱，此原因依程式與建置範圍判讀。 |
+| pgvector | PostgreSQL 16 上 19 通過 | 只重跑 [RC 子集](../backend/tests/test_rc.py) |
+| Vitest | 17 個檔案，48 通過 | 元件與前端邏輯 |
+| Playwright | Chromium 33 通過 | 瀏覽器自動化，沒有真人簽核 |
+| 基礎設施 | 本機 12 通過 | 2026-12-26 使用 `f2f6fd7` 重跑部署保護 10 項和 Bedrock 橋接 2 項。CI 的 unittest 步驟只跑前 10 項。Lambda 套件檢查另列，不加一項。 |
+
+[工作流程](../.github/workflows/ci.yml) 另有 Ruff、ESLint、TypeScript、建置、遷移及部署檢查。從根目錄可分別執行以下兩組本機測試，不會發布網站。
+
+```bash
+python -m unittest discover -s infra -p test_deploy.py
+python -m unittest discover -s infra -p test_bedrock_bridge.py
+```
+
+## 跨系統驗證的界線
+
+- **真實整合**　2026-12-22 至 23 日，以同一筆虛構報表需求，在隔離工作區用 Ollama 的 Llama 3.2 實際推論。首次輸出驗證失敗，修正後成功。第 3 版經人工核准並另行確認後，在 Jira Cloud 測試專案建立工單。OAuth 已核對專案權限與讀取。GitHub App 曾同步私人庫的 Actions 結果並核對同一提交。建分支與 PR 使用另外授權的開發者身分，App 維持唯讀。私人證據不隨專案公開。
+- **SIT**　已驗證個別系統交換與部分阻擋路徑。報表需求的 PR 測試出現失敗，另一筆需求後續通過的 CI 無法代替原版本的證據。尚不能宣稱同一版本已走完整個跨系統交付流程。
+- **模型**　2026-12-22 東京 Bedrock Nova Lite 以虛構輸入試跑，11 次回應通過結構檢查。這項紀錄只驗證推論與格式。OpenAI 實機結果待驗證。詳見[開發紀錄](../DEVELOPMENT_STATUS.md)。
+- **模擬驗證**　Salesforce、Confluence 已有介接程式與模擬情境。尚未以正式帳號核對權限和資料。
+- **驗收**　測試角色演練 SIT、UAT 簽核及發布阻擋。人工核准需求、測試角色簽核及正式企業使用者驗收是三種不同證據。企業 UAT、準確率、節省工時及商業效益均待驗證。
+
+## 可引用的專案摘要
+
+以 Vue 3、FastAPI 與 PostgreSQL 建置多租戶需求與交付管理平台。在隔離環境驗證 Jira 工單與 GitHub CI 同步，以 270 個後端案例、48 個前端案例與 33 個瀏覽器情境檢查系統，透過 GitHub Actions 部署 AWS 私人站。
+
+## 歷史紀錄
+
+2026-12-23 的本機改版紀錄曾記載兩種資料庫各通過 270 項。該紀錄與上方容器 CI 的環境不同，無法從 CI 重建當時的本機輸出。舊版的雲端資源、入口與效能觀察限於當時環境。
+
+以下為 2026-12-21 TPM Phase 8 版本。SQLite 和 PostgreSQL 各跑同一套 63 項 pytest，Vitest 15 項、Playwright 20 項。當時未實測 Jira OAuth 或 GitHub App。
+
+### 可展示成果
 
 - [桌機工作總覽](screenshots/tpm-aws-home.png)使用資料庫內的需求及兩個有前後關係的工作，顯示工作負責人和專案負責人。
 - [變更評估](screenshots/tpm-aws-change.png)顯示客戶原文、七天補充條件、相關工作及尚無 GitHub 關聯的狀態。
@@ -10,27 +45,17 @@
 - [雙語週報 PDF](screenshots/tpm-weekly.pdf)由正式發布的示範站生成草稿，再由 Chromium 列印。週報保留使用者輸入的原文和證據時間。
 - [三分鐘中英文展示腳本](Three_Minute_Demo.md)供排練。
 
-## 自動化結果
+### 當時的系統檢查
 
 | 項目 | 實測結果 |
 |---|---|
-| pytest | 2026-12-23 SQLite 270 項通過，隔離 PostgreSQL 16 重跑同一套 270 項通過；基礎設施測試 12 項及真實 Lambda 套件整合腳本通過 |
 | 資料庫升級 | Alembic upgrade、check 通過，舊環境前後保留 168 筆需求、344 筆版本、50 筆工單、97 筆核准 |
-| 前端 | 2026-12-23 Vitest 48 項、Playwright Chromium 33 項通過。Ruff、格式、ESLint、TypeScript 與 Vite 建置通過 |
 | 瀏覽器檢查 | 29 個已登入頁面 × 1440×900、1280×720、768×1024、390×844。116 次檢查未偵測到空白頁、文件超寬、空連結或主控台錯誤，另抽看主要頁面截圖 |
 | 雲端實測 | CloudFormation、Lambda、SQS、Aurora PostgreSQL 17.9、S3、CloudFront、API Gateway。兩個獨立瀏覽器工作階段讀回同一筆示範需求。第二個示範組織提交分析，收到 202 並更新版本 |
 | 存取限制 | CloudFront 提供公開登入入口，未登入只回傳 owner-lock 狀態；工作區資料仍由擁有者 Cookie、會員角色和租戶隔離保護。匿名 S3 與直接 API 實測回 403，跨租戶查詢回 404 |
 
 本機重跑請依 README 的環境說明，後端執行 `python -m pytest -q`、`ruff check .`、`ruff format --check .`。前端執行 `npm test`、`npm run lint`、`npm run build`、`npm run e2e`。資料庫驗證請使用隔離測試庫，勿將測試連到示範站。打包與 ZIP 測試見 [AWS 文件](27_AWS_Serverless.md)。
 
-## 使用者路徑
+### 使用者路徑
 
 以 AWS 已登入且已載入案例的首頁作為起點，使用 Chromium 逐一點擊並驗證目標畫面。已逾期篩選 1 次，開啟變更分析 2 次，專案內展開驗收清單 3 次，週報預覽 1 次。此處僅計到達操作入口，填寫、確認及實際簽核另計。首次載入一次約 19.5 秒，隨後一次約 1.8 秒，包含瀏覽器與網路時間。CPU、快取及資料庫暫停狀態都會影響，無服務等級保證。
-
-## 適合寫入履歷的客觀敘述
-
-以 Vue 3、FastAPI 和 PostgreSQL 完成多租戶技術專案管理工作區，支援人工核准、需求變更決策、工作相依與逐條驗收。部署至 AWS 無伺服器私用環境。在 SQLite 與 PostgreSQL 跑過同一套 63 項後端測試，另完成 20 項瀏覽器案例與 4 種尺寸檢查。
-
-## 尚待驗證
-
-未執行正式 Jira、GitHub 或 OpenAI 串接，案例採 Mock、規則與資料庫查詢。未演練備份還原、真實換 IP、長期成本、壓力與企業資安驗收。外部網路實機未測，拒絕 IP 以 CloudFront 函數事件測試。未做真人五秒理解測試、真人三分鐘全流程計時或逐一人工驗證所有按鍵和瀏覽器。不可據此推論節省工時、準確率、商業效益或企業採用。

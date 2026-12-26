@@ -1,4 +1,29 @@
 # 系統架構
+
+## 目前的交付架構 · 480b5ae
+
+前端以工作總覽、需求管理與專案追蹤為主要入口。後端以組織和角色限制讀寫，將需求版本、程式提交、測試與簽核證據分開保存。GitHub 讀取和 Jira 狀態同步不會代替人工驗收。
+
+```mermaid
+flowchart LR
+    UI["Vue 3"] --> API["FastAPI · 租戶與角色檢查"]
+    API --> Req["需求版本與人工審核"]
+    API --> Hub["整合中心"]
+    Req --> AI["規則或已設定的模型"]
+    Req -->|另行確認建單| Jira["Jira Cloud"]
+    Jira -->|狀態| Hub
+    GH["GitHub PR 與 CI"] --> Hub
+    SF["Salesforce 與 Confluence"] --> Hub
+    Hub --> DB[(PostgreSQL)]
+    Req --> DB
+    DB --> Gate["核對版本、缺陷、SIT 與 UAT"]
+    Gate --> Decision["發布或暫緩"]
+```
+
+圖示為可設定的資料流。實際連線範圍見[實測證據](Portfolio_Evidence.md)。本機 Compose 使用 PostgreSQL，隔離開發可使用 SQLite。AWS 採用[無伺服器架構](27_AWS_Serverless.md)。下列早期架構與試點規劃保留作為版本歷史。
+
+## 初版需求與審核流程
+
 ```mermaid
 flowchart LR
   Browser[Vue / Pinia / ECharts] -->|同源 /api| Proxy[Vite 或 Nginx]

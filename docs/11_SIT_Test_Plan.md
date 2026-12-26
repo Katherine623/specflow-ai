@@ -1,6 +1,6 @@
 # 系統整合測試
 ## 環境與隔離
-本機 Windows、Python 3.12、Node 22、Docker Desktop、PostgreSQL 16 與 Chromium。pytest 預設新建 SQLite 暫存資料庫，TEST_DATABASE_URL 僅指向專用測試庫。Playwright 使用 5174、8010 和獨立暫存 DB。所有 Provider 都用 Mock 或本機回應。命令見 README。
+本機 Windows、Python 3.12、Node 22、Docker Desktop、PostgreSQL 16 與 Chromium。pytest 預設新建 SQLite 暫存資料庫，TEST_DATABASE_URL 僅指向專用測試庫。Playwright 使用 5174、8010 和獨立暫存 DB。這組自動化回歸測試使用模擬或本機回應。獨立沙箱的 Jira、GitHub App 與模型實測另列於[作品實測證據](Portfolio_Evidence.md)，不以 CI 通過推定外部整合已驗收。命令見[測試報告](V1_TEST_REPORT.md)。
 ## 測試層次
 |區域|輸入或故障|通過準則|
 |---|---|---|
