@@ -66,3 +66,33 @@ it("無資料不佔用空間，決策收合仍顯示逾期數，工作連結使�
   expect(page.text()).toContain("Cross-project deadlines");
   expect(page.text()).toContain("Overdue");
 });
+
+it("按成員識別碼彙整進行中的專案，同名不同人不合併", () => {
+  setActivePinia(createPinia());
+  const project = (id: string, owner: string, status = "active") => ({
+    project_id: id,
+    name: id,
+    owners: ["Joy"],
+    owner_id: owner,
+    status,
+  });
+  const page = mount(Coordination, {
+    props: {
+      data: {
+        projects: [
+          project("SSO", "1"),
+          project("CRM", "1"),
+          project("Portal", "2"),
+          project("CRM2", "2", "closed"),
+        ],
+      },
+    },
+    global: { stubs: { RouterLink: { template: "<a><slot/></a>" } } },
+  });
+  expect(page.findAll(".leadRow")).toHaveLength(1);
+  expect(page.get(".leadRow").text()).toContain("2 個專案");
+  expect(page.findAll(".leadRow a").map((x) => x.text())).toEqual([
+    "SSO",
+    "CRM",
+  ]);
+});

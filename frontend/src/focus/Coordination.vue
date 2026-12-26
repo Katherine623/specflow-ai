@@ -10,6 +10,19 @@ import { useStore, type Data } from "../store";
 const { data } = defineProps<{ data: Data }>();
 const s = useStore(),
   { t } = s;
+const expanded = computed(() => s.me?.slug === "workday");
+const leads = computed(() => {
+  const groups = new Map<string, { name: string; projects: Data[] }>();
+  for (const p of data.projects || []) {
+    if (!p.owner_id || !p.owners?.[0] || p.status !== "active") continue;
+    const group = groups.get(p.owner_id) || { name: p.owners[0], projects: [] as Data[] };
+    group.projects.push(p);
+    groups.set(p.owner_id, group);
+  }
+  return [...groups]
+    .filter(([, g]) => g.projects.length > 1)
+    .sort((a, b) => b[1].projects.length - a[1].projects.length);
+});
 const decisions = computed<Data[]>(() => data.decisions ?? []);
 const lateCount = computed(() => decisions.value.filter((d) => d.late).length);
 const overlaps = computed<Data[]>(() => data.overlaps ?? []);
@@ -30,11 +43,26 @@ const governance = (row: Data) => ({
 </script>
 <template>
   <section
-    v-if="decisions.length || overlaps.length || checks.length"
+    v-if="leads.length || decisions.length || overlaps.length || checks.length"
     class="coord panel"
     :aria-label="t('需要協調', 'Needs coordination')"
   >
-    <details v-if="decisions.length" class="requests">
+    <div v-if="leads.length" class="leadPortfolio">
+      <h2>{{ t("跨專案負責人", "People leading multiple projects") }}</h2>
+      <div v-for="[id, lead] in leads" :key="id" class="leadRow">
+        <strong
+          >{{ lead.name }} · {{ lead.projects.length }}
+          {{ t("個專案", "projects") }}</strong
+        >
+        <RouterLink
+          v-for="p in lead.projects"
+          :key="p.project_id"
+          :to="{ path: '/projects', query: { project: p.name } }"
+          >{{ p.name }}</RouterLink
+        >
+      </div>
+    </div>
+    <details v-if="decisions.length" class="requests" :open="expanded">
       <summary>
         <GitPullRequestArrow /><strong
           >{{ t("待決策", "Decisions needed") }} · {{ decisions.length
@@ -64,7 +92,7 @@ const governance = (row: Data) => ({
         ><ChevronRight />
       </RouterLink>
     </details>
-    <details v-if="overlaps.length" class="overlaps">
+    <details v-if="overlaps.length" class="overlaps" :open="expanded">
       <summary>
         <UsersRound /><strong
           >{{ t("跨案交期重疊", "Cross-project deadlines") }} ·
@@ -153,6 +181,39 @@ const governance = (row: Data) => ({
   </section>
 </template>
 <style scoped>
+.leadPortfolio {
+  padding: 16px 20px;
+}
+.leadPortfolio h2 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.leadRow {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 6px 0;
+  font-size: 14px;
+}
+.leadRow strong {
+  min-width: 175px;
+}
+.leadRow a {
+  color: var(--primary, #174e98);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 680px) {
+  .leadRow {
+    display: grid;
+    gap: 6px;
+  }
+  .leadPortfolio {
+    padding: 12px;
+  }
+}
+
 .coord.panel {
   padding: 0 18px;
   margin: 0 0 16px;

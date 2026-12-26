@@ -134,3 +134,23 @@ def test_private_workday_is_isolated(active, monkeypatch):
         monkeypatch.setenv("APP_ENV", "production")
         with pytest.raises(RuntimeError):
             workday.create_samples(s, private_site=True)
+
+
+def test_workday_activities(active):
+    from sqlalchemy import select
+
+    from app.rc import briefing, workday
+    from app.rc.models import Case, Decision, Defect, Execution, Link, Report, Source
+
+    db = create_engine("sqlite://")
+    Base.metadata.create_all(db)
+    with Session(db, expire_on_commit=False) as s:
+        org = workday.create_samples(s, private_site=True)
+        assert workday.activities(s)["added"]
+        assert not workday.activities(s)["added"]
+        actor = s.scalar(select(Member).filter_by(organization_id=org.id).order_by(Member.created_at))
+        data = briefing.summarize(s, actor)
+        assert data["decisions"] and any(g["owner"] == "Eric Huang" for g in data["overlaps"])
+        for table in [Defect, Report, Source, Case, Execution, Link]:
+            assert s.scalar(select(table).where(table.organization_id == org.id))
+        assert not s.scalar(select(Decision))

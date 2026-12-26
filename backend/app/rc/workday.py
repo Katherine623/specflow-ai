@@ -377,3 +377,164 @@ def create_samples(s, local=False, org=None, *, private_site=False):
         )
     s.commit()
     return org
+
+
+def activities(s):
+    """僅補入隔離工作區。服務內部的 commit 使用儲存點，整批成功才提交。"""
+    from sqlalchemy.orm import Session
+
+    from ..delivery_bridge import enabled
+
+    if not DEMO or not enabled() or env("AI_MODE") != "mock":
+        raise RuntimeError("Private workspace unavailable")
+    with s.begin():
+        org = s.scalar(select(Org).where(Org.slug == "workday").with_for_update())
+        if not org or org.name != "Meridian Works":
+            raise RuntimeError("Missing workday workspace")
+        with Session(
+            s.connection(), join_transaction_mode="create_savepoint", expire_on_commit=False
+        ) as child:
+            return _activities(child, org.id)
+
+
+def _activities(s, oid):
+    from datetime import UTC
+
+    from .. import jira
+    from ..requests import current, modes
+    from . import ci, connectors, coordination, quality, sources
+    from .models import Link
+
+    rows = dict(
+        s.execute(
+            select(Scenario.code, Requirement)
+            .join(Requirement, Requirement.id == Scenario.requirement_id)
+            .where(Scenario.organization_id == oid, Requirement.organization_id == oid)
+        ).all()
+    )
+    from ..auth import log
+    from ..db import Audit
+
+    if s.scalar(
+        select(Audit.id).where(Audit.organization_id == oid, Audit.action == "workday-activities-v1")
+    ):
+        return {"added": False}
+    reqs = [rows[f"workday-{n}"] for n in range(5)]
+    members = s.scalars(
+        select(Member)
+        .where(Member.organization_id == oid, Member.demo.is_(True))
+        .order_by(Member.created_at)
+    ).all()
+    pm = members[0]
+    if pm.role != "PM" or modes(s, pm)["jira"] != "Mock":
+        raise RuntimeError("Invalid workday account")
+    log(s, pm, "workday-activities-v1")
+    day = today()
+    monday = day + timedelta(days=7 - day.weekday())
+    for i, title in enumerate(["核對離職停權例外清單", "驗證 CRM 聯絡人去重規則"]):
+        r = reqs[i]
+        task = add(
+            s,
+            pm,
+            Task,
+            requirement_id=r.id,
+            creator_id=pm.id,
+            assignee_id=members[2].id,
+            title=title,
+            due=monday + timedelta(days=i),
+            forecast_due=monday + timedelta(days=1),
+            remaining_days=2,
+            status="blocked" if i == 0 else "doing",
+            priority="high",
+        )
+        add(
+            s,
+            pm,
+            TaskEvent,
+            task_id=task.id,
+            author_id=pm.id,
+            revision=task.revision,
+            changes={"status": [None, task.status]},
+            comment="兩案共用工程師，先確認資安測試時段。",
+        )
+    coordination.propose(
+        coordination.Proposal(
+            project_id=reqs[0].project_id,
+            owner_id=pm.id,
+            question="Eric 的兩項驗證撞期，是否先完成離職停權？",
+            impact="延後停權驗證會壓縮資安複測時間。",
+            due=day,
+            options=["先完成停權驗證，再處理 CRM", "改派另一位工程師支援 CRM"],
+        ),
+        s,
+        pm,
+    )
+    sources.sync_crm(s, pm, mode="Mock")
+    sources.confluence(sources.Page(page="13", mode="Mock"), s, pm)
+    for i, r in enumerate(reqs):
+        v = current(s, r)
+        if not v or not v.result:
+            continue
+        target = {"requirement_id": r.id, "version_id": v.id}
+        ids = quality.plan(quality.Draft(**target, name="交付檢核 · " + r.title), s, pm)["created"]
+        if r.status != "Approved" or not ids:
+            continue
+        jira.create(r.id, jira.Create(confirm=True, revision=r.revision), s, pm)
+        repo = connectors.create(
+            connectors.Create(
+                name="meridian/" + {0: "identity", 1: "customer-sync", 3: "portal"}[i],
+                reference=f"REQ-{r.number:04}",
+                mode="Mock",
+            ),
+            s,
+            pm,
+        )
+        link = s.scalars(
+            select(Link).where(
+                Link.organization_id == oid,
+                Link.repo_id == repo["id"],
+                Link.version_id == v.id,
+                Link.pr > 0,
+            )
+        ).first()
+        if not link:
+            raise RuntimeError("Missing training pull request")
+        connectors.decide(link.id, "Confirmed", s, pm)
+        failure = "<failure/>" if i == 0 else ""
+        ci.ingest(
+            ci.Import(
+                **target,
+                repo_id=repo["id"],
+                sha=link.sha,
+                format="junit",
+                source="Meridian QA",
+                environment="Training",
+                executed=now().replace(tzinfo=UTC),
+                content=f'<testsuite><testcase name="normal"/><testcase name="permission">{failure}</testcase></testsuite>',
+            ),
+            s,
+            pm,
+        )
+        quality.confirm(quality.Confirm(**target, ids=ids, confirm=True), s, pm)
+        for n, cid in enumerate(ids):
+            state = "Failed" if i == 0 and n == 1 else "Blocked" if i == 1 and n == 2 else "Passed"
+            quality.execute(
+                quality.Run(
+                    **target,
+                    case_id=cid,
+                    status=state,
+                    environment="Training",
+                    sha=link.sha,
+                    owner="Eric Huang",
+                    actual={
+                        "Passed": "符合預期",
+                        "Failed": "離職帳號仍可使用舊連線",
+                        "Blocked": "等待 CRM 對照表",
+                    }[state],
+                    evidence=f"Meridian QA · REQ-{r.number:04} · TC-{n + 1}",
+                ),
+                s,
+                pm,
+            )
+    s.commit()
+    return {"added": True}

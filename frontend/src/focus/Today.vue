@@ -15,6 +15,7 @@ import {
 } from "lucide-vue-next";
 import { useStore, type Data } from "../store";
 import { act, reason, focusItems, progress, projectLink } from "./brief";
+import Coordination from "./Coordination.vue";
 import HubDigest from "../hub/HubDigest.vue";
 const { data } = defineProps<{ data: Data }>();
 const s = useStore(),
@@ -168,6 +169,9 @@ function open(e: MouseEvent, name: string) {
         <p>{{ day }}</p>
       </div>
       <div class="dayOps">
+        <RouterLink v-if="s.me?.slug === 'workday'" class="btn" to="/advanced"
+          >{{ t("所有功能", "All tools") }}<ArrowUpRight
+        /></RouterLink>
         <button @click="open($event, 'weekly')">
           <FileText />{{ t("產生週報", "Weekly report") }}
         </button>
@@ -226,6 +230,7 @@ function open(e: MouseEvent, name: string) {
         {{ t("問助手", "Ask assistant") }}<ArrowRight />
       </button>
     </section>
+    <Coordination v-if="s.me?.slug === 'workday'" :data="data" />
     <div class="workColumns">
       <section ref="priorities" class="workList priorities">
         <header>

@@ -7,7 +7,7 @@ const s = useStore(),
   { t } = s;
 const query = ref("");
 const featured = ["/settings", "/meetings", "/reports"];
-const more = ref(false);
+const more = ref(s.me?.slug === "workday");
 function matches(path: string, cn: string, en: string) {
   const term = query.value.trim().toLowerCase();
   const text = [cn, en, ...(notes[path] || [])].join(" ").toLowerCase();

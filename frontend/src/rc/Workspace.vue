@@ -120,7 +120,16 @@ async function refresh() {
       data.value = {};
       return;
     }
-    if (!r.value) rid.value = required ? items.value[0]?.id || "" : "";
+    if (!r.value && required) {
+      const preferred =
+        s.me?.slug === "workday" && quality
+          ? items.value.find(
+              (item) =>
+                item.demo === (page === "uat" ? "workday-3" : "workday-0"),
+            )
+          : undefined;
+      rid.value = preferred?.id || items.value[0]?.id || "";
+    } else if (!r.value) rid.value = "";
     await fetchData();
   } catch {
     error.value = s.error;

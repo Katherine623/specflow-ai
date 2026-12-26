@@ -166,6 +166,13 @@ def synchronize(event, context):
 
         with Session() as s:
             return verify_sources(s)
+    if event == {"action": "workday-activities"}:
+        configure()
+        from .db import Session
+        from .rc.workday import activities
+
+        with Session() as s:
+            return activities(s)
     if event == {"action": "provision-workday"}:
         configure()
         from .db import Session
