@@ -1,13 +1,27 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
-test("私人站送出分析前須確認，取消或只存草稿都不送出", async ({ page }) => {
+async function useBedrockProfile(page: Page) {
+  const flags = { ai: "Bedrock", owner_bedrock: true };
+  await page.route("**/api/demo-login", async (route) => {
+    const response = await route.fetch();
+    const session = await response.json();
+    expect(session.profile.id).toBe(route.request().postDataJSON().id);
+    await route.fulfill({
+      response,
+      json: { ...session, profile: { ...session.profile, ...flags } },
+    });
+  });
   await page.route("**/api/me", async (route) => {
     const response = await route.fetch();
     await route.fulfill({
       response,
-      json: { ...(await response.json()), ai: "Bedrock", owner_bedrock: true },
+      json: { ...(await response.json()), ...flags },
     });
   });
+}
+
+test("私人站送出分析前須確認，取消或只存草稿都不送出", async ({ page }) => {
+  await useBedrockProfile(page);
   let submissions = 0;
   let creates = 0;
   page.on("request", (r) => {
@@ -48,13 +62,7 @@ test("私人站送出分析前須確認，取消或只存草稿都不送出", as
 });
 
 test("助手與週報逐次預覽、取消及確認，草稿不自動覆寫", async ({ page }) => {
-  await page.route("**/api/me", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      json: { ...(await response.json()), owner_bedrock: true, ai: "Bedrock" },
-    });
-  });
+  await useBedrockProfile(page);
   const submitted: string[] = [];
   await page.route("**/api/advice/**", async (route) => {
     const r = route.request();
