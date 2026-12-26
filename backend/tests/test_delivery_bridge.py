@@ -150,6 +150,7 @@ def test_workday_activities(active):
         assert not workday.activities(s)["added"]
         actor = s.scalar(select(Member).filter_by(organization_id=org.id).order_by(Member.created_at))
         data = briefing.summarize(s, actor)
+        assert any(x["accept"] for x in data["items"])
         assert data["decisions"] and any(g["owner"] == "Eric Huang" for g in data["overlaps"])
         for table in [Defect, Report, Source, Case, Execution, Link]:
             assert s.scalar(select(table).where(table.organization_id == org.id))

@@ -394,7 +394,56 @@ def activities(s):
         with Session(
             s.connection(), join_transaction_mode="create_savepoint", expire_on_commit=False
         ) as child:
-            return _activities(child, org.id)
+            result = _activities(child, org.id)
+            _portal_handoff(child, org.id)
+            return result
+
+
+def _portal_handoff(s, oid):
+    from ..auth import log
+    from ..db import Audit, Issue
+    from ..delivery import SyncInput, manual_sync
+    from ..requests import current
+
+    marker = "workday-portal-handoff"
+    if s.scalar(select(Audit.id).where(Audit.organization_id == oid, Audit.action == marker)):
+        return
+    r = s.scalar(
+        select(Requirement)
+        .join(Scenario, Scenario.requirement_id == Requirement.id)
+        .where(
+            Requirement.organization_id == oid,
+            Scenario.organization_id == oid,
+            Scenario.code == "workday-3",
+        )
+    )
+    if not r or r.status != "Jira Created" or r.version != 2:
+        return
+    issue = s.scalar(
+        select(Issue).where(
+            Issue.organization_id == oid, Issue.version_id == current(s, r).id, Issue.mode == "Mock"
+        )
+    )
+    pm = s.scalar(
+        select(Member).where(
+            Member.organization_id == oid,
+            Member.user_id == r.owner_id,
+            Member.role == "PM",
+            Member.demo.is_(True),
+        )
+    )
+    if (
+        not pm
+        or not issue
+        or s.scalar(
+            select(Task.id).where(
+                Task.organization_id == oid, Task.requirement_id == r.id, Task.status != "done"
+            )
+        )
+    ):
+        return
+    log(s, pm, marker, r)
+    manual_sync(r.id, SyncInput(issue_id=issue.id, scenario="done"), s, pm)
 
 
 def _activities(s, oid):
